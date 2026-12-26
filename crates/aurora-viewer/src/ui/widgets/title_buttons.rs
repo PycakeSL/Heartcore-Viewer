@@ -36,12 +36,10 @@ use std::sync::Mutex;
 #[cfg(not(test))]
 use std::sync::RwLock;
 
-/// Collapse on an open window, or its compact view on a window that has one
-/// (`Floater::compact_when_minimized`).
+/// Collapse on an open window.
 pub const COLLAPSE: &str = "collapse";
-/// Expand on a collapsed window's bar, or its full view on a window in its
-/// compact view: a key of its own, so that the bars of collapsed windows
-/// can go without it (a double click on the title and the right-click menu
+/// Expand on a collapsed window's bar: a key of its own, so that the bars of
+/// collapsed windows can go without it (a double click on the title and the right-click menu
 /// still expand them).
 pub const EXPAND: &str = "expand";
 /// The "?" with the window's help in its tooltip.
@@ -445,7 +443,7 @@ pub(super) enum Pick {
 pub(super) struct MenuWindow<'a> {
     pub id: &'a str,
     /// The icon and the words of its collapse button as it stands
-    /// (collapse, expand, compact or full view).
+    /// (collapse or expand).
     pub collapse: (&'static str, &'static str),
     /// (place in `Floater::actions`, icon, tooltip) of each of its own
     /// buttons the menu lists.

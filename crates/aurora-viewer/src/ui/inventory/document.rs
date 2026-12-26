@@ -578,7 +578,7 @@ mod tests {
         assert!(((rects[1].min - rects[0].min) - egui::Vec2::splat(32.0)).length() < 1.0);
         crate::ui::widgets::minimize_floater(&ctx, &ids[0]);
         assert!(!state.open_document(&ctx, items[0], 7, None));
-        assert!(crate::ui::widgets::floater_expand_pending(&ctx, &ids[0]));
+        assert!(crate::ui::widgets::floater_expand_asked(&ctx, &ids[0]));
         for _ in 0..8 {
             frame += 1;
             let mut output = ctx.run_ui(

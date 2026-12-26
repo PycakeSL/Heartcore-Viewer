@@ -739,21 +739,13 @@ pub struct App {
     rlva_edit: bool,
     /// "Always run" (Ctrl+R).
     always_run: bool,
-    /// The Controls window (`ui/controls.rs`), the keys its buttons and
-    /// joysticks hold this frame, and its "Object view": a left click in the
-    /// world focuses the camera, as with Alt (LLToolCamera).
+    /// The Controls window (`ui/controls.rs`) and the keys its buttons and
+    /// joysticks hold this frame.
     controls_ui: ui::controls::ControlsUi,
     controls_held: Vec<Action>,
     controls_pad_yaw: f32,
-    /// AURORA_DEMO_CONTROLS=compact… and movement-compact: the compact forms
-    /// of the run, never saved; `None` until the window is drawn
-    demo_compact: Option<controls::DemoCompact>,
     /// Its free camera joysticks this frame: move, look.
     controls_free: (egui::Vec2, egui::Vec2),
-    object_view: bool,
-    /// The build tools' state the object view last saw (`app/controls.rs`,
-    /// `object_view_ends`).
-    object_view_build: controls::BuildState,
     /// Double click on the ground (src/autopilot.rs): the presses of the
     /// left button on the world, whether the one being handled is the
     /// second of a double click, and the walk it may have started.
@@ -2258,10 +2250,7 @@ impl App {
             controls_ui: Default::default(),
             controls_held: Vec::new(),
             controls_pad_yaw: 0.0,
-            demo_compact: None,
             controls_free: (egui::Vec2::ZERO, egui::Vec2::ZERO),
-            object_view: false,
-            object_view_build: (false, crate::build::Tool::Edit, crate::build::EditMode::Move),
             double_click: Default::default(),
             double_press: false,
             autopilot: None,
@@ -5741,13 +5730,8 @@ impl App {
     /// Unlike LLToolPie::startCameraSteering (indra/newview/lltoolpie.cpp), this
     /// Aurora option requires both buttons; a lone world press keeps its use.
     fn arm_world_mouse_walk(&mut self) {
-        self.world_mouse_walk_pending = self.settings.world_mouse_walk
-            && !self.alt
-            && !self.object_view
-            && !self.ctrl
-            && !self.shift
-            && !self.build.open
-            && !self.camera.mouselook();
+        self.world_mouse_walk_pending =
+            self.settings.world_mouse_walk && !self.alt && !self.ctrl && !self.shift && !self.build.open && !self.camera.mouselook();
         self.start_world_mouse_walk();
     }
 
@@ -6180,7 +6164,7 @@ impl App {
         if self.plate_press(picked.tag) {
             return;
         }
-        let alt = self.alt || self.object_view;
+        let alt = self.alt;
         // (the modifiers of the press, which a click run again has restored)
         self.scene.rigged_clicks = self.rigged_clicks();
         // a rigged mesh the click has nothing to do with lets it through
@@ -8556,17 +8540,11 @@ impl App {
             } else if mode.starts_with("buy-touch-menu") {
                 self.on_ctx_action(ui::context::CtxAction::Buy(crate::demo::action_id(id)));
                 log::info!("demo menu purchase: prim={id}, dialog={}", self.interactions.dialog.is_some());
-            } else if mode.starts_with("ignore-alt") || mode == "ignore-object-view" {
+            } else if mode.starts_with("ignore-alt") {
                 if mode.ends_with("-build") {
                     self.build.open_build(crate::build::Tool::Edit);
                 }
-                self.alt = mode.starts_with("ignore-alt");
-                if mode == "ignore-object-view" {
-                    self.panels.camera_controls = true;
-                    self.object_view = true;
-                    // set with Build already open: not a change of tool
-                    self.object_view_build = controls::build_state(&self.build);
-                }
+                self.alt = true;
                 self.on_left_press();
                 self.alt = false;
             } else if mode.ends_with("-build") {
@@ -8712,17 +8690,13 @@ impl App {
         }
         // the import window's preview anchor: the click places its cube, as
         // the Create tool's would, with the build tools closed
-        if self.anchor_armed() && !self.alt && !self.object_view && !self.build.open && self.gfx.is_some() {
+        if self.anchor_armed() && !self.alt && !self.build.open && self.gfx.is_some() {
             self.left_down = true;
             self.place_preview_anchor();
             return true;
         }
-        // Object view takes the camera tool even while Build is open, as
-        // activate_camera_tool / LLToolMgr::getCurrentTool give the transient
-        // LLToolCamera priority (llfloatercamera.cpp / lltoolmgr.cpp, LGPL 2.1).
         if !self.build.open
             || self.alt
-            || self.object_view
             || (self.hud_drag_requested() && self.huds_shown() && self.scene.hud_move_pick(&self.world, self.cursor_pos).is_some())
         {
             return false;
@@ -9333,49 +9307,6 @@ impl App {
         self.settings.camera = crate::camera::CameraSettings::default();
         self.world.rlva.preserve_camera_settings(&mut self.settings.camera, &before);
         self.camera.reset_to_defaults(&mut self.world.agent, &self.settings.camera);
-    }
-
-    /// The Controls window's reset (LLFloaterCamera::onClickCameraItem
-    /// "reset_view", indra/newview/llfloatercamera.cpp; #4725, #5221):
-    /// Firestorm calls changeCameraToDefault, then switchToPreset("rear_view").
-    /// That name never matches its preset, "Rear View" (PRESETS_REAR_VIEW,
-    /// indra/newview/llpresetsmanager.h): switchToPreset takes
-    /// CAMERA_PRESET_CUSTOM and loadPreset(PRESETS_CAMERA, "rear_view") finds
-    /// no such file, so Rear.xml is never applied and a Firestorm user only
-    /// gets the camera back on the avatar, its zoom reset, in whatever view
-    /// CAMERA_PRESET_CUSTOM holds. Deliberate difference: the camera goes
-    /// back behind the avatar in the Rear view, which is what that code
-    /// plainly means, the way the Rear button gives it (`switch_camera_view`,
-    /// `CameraSettings::reset_view`), plus the view reset (orbit, pitch, zoom,
-    /// the photo free camera; `Camera::reset_controls_view`). No Preferences
-    /// value changes: the Viewing angle and "camera
-    /// tracks the object it is focused on" stay the user's (a loaded "Rear
-    /// View" preset would carry the user's own CameraAngle and
-    /// TrackFocusObject anyway), and so do the limits and the follows.
-    /// Preferences › Camera keeps the full reset (`reset_camera_all`).
-    ///
-    /// Under RLVa's preset lock the view stays (switchToPreset returns), but
-    /// unlike Firestorm the orbit and the zoom still reset: the lock holds
-    /// the view's offsets, which `reset_to_defaults` leaves as they are.
-    fn reset_camera_to_rear_view(&mut self) {
-        if !self.world.rlva.camera_preset_locked(uuid::Uuid::nil()) {
-            // a view forced by RLVa goes even when the Rear view is already
-            // the one in use (switchCameraPreset leaves CAMERA_RLV_SETCAM_VIEW)
-            self.world.rlva.user_chose_camera_view();
-            let before = self.settings.camera.clone();
-            self.settings.camera.reset_view(&self.settings.camera_views);
-            if self.settings.camera != before {
-                self.settings.save();
-            }
-        }
-        // first what the old reset view button cleared (ResetOrbit,
-        // reset_camera_view): the autopilot stops
-        self.stop_autopilot(true);
-        let was = self.camera.mouselook();
-        self.camera.reset_controls_view(&mut self.world.agent, &self.settings.camera);
-        if was && !self.camera.mouselook() {
-            self.set_mouselook_grab(false);
-        }
     }
 
     /// LLAgent::toggleFlying → setFlying (indra/newview/llagent.cpp): only
@@ -18984,7 +18915,7 @@ impl App {
                         // lowers the rate (app/power_saving.rs)
                         self.options_ui.power_limit.map(|held| held.fps),
                     ),
-                    camera_preset: self.settings.camera.shown_view(&self.settings.camera_views),
+                    camera_preset: self.settings.camera.shown_view(),
                     interface_hidden: self.interface.hidden,
                     interface_keys: self.interface_keys(),
                     edit_particles: self.particle_editor_target().is_some(),

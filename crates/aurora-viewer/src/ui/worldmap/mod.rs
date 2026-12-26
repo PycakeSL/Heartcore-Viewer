@@ -2171,7 +2171,7 @@ mod reshow_tests {
         assert!(map.take_show(&ctx), "the expand still waits");
         assert!(!map.focus_search);
         // the floater, drawn again, applies the expand
-        widgets::cancel_expand(&ctx, "worldmap");
+        widgets::expand_applied(&ctx, "worldmap");
         map.take_show(&ctx);
         assert!(!map.take_show(&ctx), "nothing waits any more");
         assert!(!map.focus_search);
@@ -2214,7 +2214,7 @@ mod reshow_tests {
         widgets::show_floater_quietly(&ctx, "worldmap", &mut open);
         assert!(map.take_show(&ctx));
         // the floater, drawn, applies the expand
-        widgets::cancel_expand(&ctx, "worldmap");
+        widgets::expand_applied(&ctx, "worldmap");
         widgets::show_floater(&ctx, "worldmap", &mut open);
         assert!(!map.take_show(&ctx));
         assert!(map.focus_search);

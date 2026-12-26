@@ -60,7 +60,6 @@
 //! steady rate, to measure a click's cost in a loaded scene.
 
 use super::*;
-use crate::world::objects::ObjKey;
 use std::collections::VecDeque;
 use uuid::Uuid;
 
@@ -135,8 +134,6 @@ pub(super) enum DemoNote {
     Media((f32, f32), u64),
     /// AURORA_DEMO_MMO: the mouse mode after the press on the avatar.
     Mmo,
-    /// Object view with Build open: retain this selection while focusing.
-    ObjectView(Vec<ObjKey>),
 }
 
 /// The cursor ray and the depth under the cursor of a click, both of the
@@ -558,9 +555,7 @@ impl App {
         // LLToolCamera::handleMouseDown: displayed surfaces, including the
         // transparency overlay. Posed geometry avoids an attachment's bind pose.
         // (Alt in mouselook frees the cursor for the grab tool, not the camera.)
-        let camera = (self.alt && !matches!(click, Click::Gun { .. }))
-            || self.object_view
-            || (self.build.open && self.build.tool == crate::build::Tool::Focus);
+        let camera = (self.alt && !matches!(click, Click::Gun { .. })) || (self.build.open && self.build.tool == crate::build::Tool::Focus);
         let through_ignored =
             !self.build.open && matches!(click, Click::Press | Click::World) && ray.is_some_and(|r| self.scene.may_pick_ignored(r));
         // The comparison diagnostic still measures the main view's depth.
@@ -907,20 +902,6 @@ impl App {
             return;
         }
         match note {
-            DemoNote::ObjectView(selection) => {
-                let unchanged = self.build.selection == selection;
-                let focused = self.mouse_mode == MouseMode::FocusOrbit;
-                let pass = self.object_view && self.build.open && unchanged && focused;
-                log::info!(
-                    "demo object view: {}; build={}, selection_unchanged={}, selected={}, mouse={:?}, focus={:?}",
-                    if pass { "PASS" } else { "FAIL" },
-                    self.build.open,
-                    unchanged,
-                    self.build.selection.len(),
-                    self.mouse_mode,
-                    self.camera.focus_point(),
-                );
-            }
             DemoNote::Camera(frame) => log::info!(
                 "demo camera f{frame}: {} (mouse {:?}, agent yaw {:.2}, right orbit={}, menu={}, down={}, cursor held={}, alt free={}, typing={})",
                 self.camera.describe(),
@@ -984,7 +965,7 @@ impl App {
     fn click_target(&self, click: Click, ray: Option<(Vec3, Vec3)>, depth: Option<Vec3>) -> Target {
         let now = Instant::now();
         let build = self.build.open;
-        let tools = build && !self.alt && !self.object_view && matches!(click, Click::Press | Click::Build);
+        let tools = build && !self.alt && matches!(click, Click::Press | Click::Build);
         let selection_pick = if click == Click::Menu {
             Scene::selection_pick
         } else {
@@ -1005,7 +986,7 @@ impl App {
                 (depth, depth.and_then(|p| self.scene.pick_at(&self.world, p, now)))
             } else {
                 let point = self.scene.action_point(&self.world, ray, depth, build, self.settings.draw_distance);
-                let idx = if self.alt || self.object_view {
+                let idx = if self.alt {
                     point.and_then(|p| self.scene.interaction_at(&self.world, p, now, build))
                 } else {
                     point
@@ -1108,7 +1089,7 @@ impl App {
             DemoKind::Alt => self.alt = true,
             // (the menu of the click before)
             DemoKind::Menu => self.context_menu = None,
-            DemoKind::Build | DemoKind::Focus | DemoKind::ObjectView => {
+            DemoKind::Build | DemoKind::Focus => {
                 let tool = if spec.kind == DemoKind::Focus {
                     crate::build::Tool::Focus
                 } else {
@@ -1119,18 +1100,7 @@ impl App {
                 }
             }
         }
-        let selection = (spec.kind == DemoKind::ObjectView).then(|| {
-            self.object_view = true;
-            // set with Build already open: not a change of tool
-            self.object_view_build = super::controls::build_state(&self.build);
-            self.panels.camera_controls = true;
-            self.build.selection.clone()
-        });
         self.mouse_input(button, true, false);
-        if let Some(selection) = selection {
-            // Wait behind the real GPU pick and before the button's release.
-            self.demo_note(DemoNote::ObjectView(selection));
-        }
         // (a short human click)
         self.clicks.demo.up = Some(now + Duration::from_millis(60).min(spec.period / 2));
     }
@@ -1174,7 +1144,7 @@ impl App {
     }
 }
 
-/// AURORA_DEMO_CLICKS="<ms>[,x,y|sweep|rigged][,clickable][,left|alt|menu|build|focus|object-view]": a
+/// AURORA_DEMO_CLICKS="<ms>[,x,y|sweep|rigged][,clickable][,left|alt|menu|build|focus]": a
 /// click on the world every `ms` milliseconds (250 if it is not a number)
 /// once the world shows, held 60 ms: at pixel (x, y) of the window (a
 /// quarter of the width, near the bottom, by default), or with `sweep` at a
@@ -1212,7 +1182,6 @@ enum DemoKind {
     Menu,
     Build,
     Focus,
-    ObjectView,
 }
 
 fn demo_spec(var: &str) -> DemoSpec {
@@ -1223,7 +1192,6 @@ fn demo_spec(var: &str) -> DemoSpec {
         Some("menu") => DemoKind::Menu,
         Some("build") => DemoKind::Build,
         Some("focus") => DemoKind::Focus,
-        Some("object-view") => DemoKind::ObjectView,
         _ => DemoKind::Left,
     };
     let at = match numbers[..] {
@@ -1650,7 +1618,6 @@ mod tests {
             (Duration::from_millis(100), DemoAt::Sweep, DemoKind::Build)
         );
         assert_eq!(demo_spec("250,focus").kind, DemoKind::Focus);
-        assert_eq!(demo_spec("250,object-view").kind, DemoKind::ObjectView);
         let d = demo_spec("300,rigged,menu");
         assert_eq!((d.at, d.kind, d.clickable), (DemoAt::Rigged, DemoKind::Menu, false));
         let d = demo_spec("300,rigged,clickable,left");

@@ -1,13 +1,8 @@
 // Original copyright notices of the code this file ports or follows, from the
 // Second Life viewer and Firestorm sources (indra/):
 //   newview/llfloatercamera.cpp, newview/llfloatercamera.h,
-//   newview/llfloatersavecamerapreset.cpp,
-//   newview/llfloatersavecamerapreset.h, newview/llmoveview.cpp,
-//   newview/llmoveview.h
+//   newview/llmoveview.cpp, newview/llmoveview.h
 //     Copyright (C) 2010-2020, Linden Research, Inc.
-//     originally LGPL 2.1 only
-//   [Second Life viewer] newview/llfloatertools.cpp, newview/lltoolmgr.cpp
-//     Copyright (C) 2010, Linden Research, Inc.
 //     originally LGPL 2.1 only
 // Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
 // Project, Inc. Translated to Rust and modified by the Aurora Viewer
@@ -17,28 +12,19 @@
 
 //! The Controls window in the app (`ui/controls.rs`): what its buttons and
 //! joysticks do, as the keys and the menus do (LLFloaterCamera,
-//! LLFloaterMove, LLFloaterSaveCameraPreset).
+//! LLFloaterMove).
 
 use super::App;
 use crate::theme::Palette;
-use crate::ui::controls::{ControlAction, FreeView, View};
+use crate::ui::controls::{ControlAction, View};
 use aurora_net::{NetCommand, control};
 
 impl App {
     pub(super) fn controls_window(&mut self, ctx: &egui::Context, p: &Palette) {
-        let build = build_state(&self.build);
-        if object_view_ends(self.object_view_build, build) {
-            self.object_view = false;
-        }
-        self.object_view_build = build;
         self.controls_demo();
-        let flight = self.snapshots.ui.free;
         let view = View {
             zoom: self.camera.zoom_fraction(),
             roll: self.camera.roll,
-            preset: self.settings.camera.shown_view(&self.settings.camera_views),
-            shots: &self.settings.camera_shots,
-            views: &self.settings.camera_views,
             flying: self.world.agent.flying,
             always_run: self.always_run,
             seated: self.world.agent.seated,
@@ -50,54 +36,15 @@ impl App {
                 .world
                 .rlva_allows_command(&NetCommand::OneShotControl(control::STAND_UP), uuid::Uuid::nil()),
             mouselook: self.camera.mouselook(),
-            object_view: self.object_view,
             keys: &self.settings.keybinds,
-            free: self.camera.free().map(|_| FreeView {
-                speed: flight.speed,
-                no_collisions: flight.no_collisions,
-            }),
+            free: self.camera.free().map(|_| self.snapshots.ui.free.speed),
         };
-        let saved = crate::ui::controls::Compact {
-            camera: self.settings.compact_controls,
-            movement: self.settings.compact_movement_controls,
-        };
-        // AURORA_DEMO_CONTROLS=compact… and movement-compact: the forms of
-        // the run, never saved (`DemoCompact`)
-        if self.demo
-            && self.demo_compact.is_none()
-            && let Some(camera) = demo_compact()
-        {
-            self.demo_compact = Some(DemoCompact::start(saved, camera));
-        }
-        let before = match self.demo_compact.as_mut() {
-            Some(run) => run.shown(saved),
-            None => saved,
-        };
-        let mut compact = before;
-        let out = self.controls_ui.show(
-            ctx,
-            p,
-            &mut self.panels.camera_controls,
-            &mut self.panels.movement_controls,
-            &mut compact,
-            &view,
-        );
-        if compact != before {
-            if let Some(run) = self.demo_compact.as_mut() {
-                run.run = compact;
-            } else {
-                self.settings.compact_controls = compact.camera;
-                self.settings.compact_movement_controls = compact.movement;
-                self.settings.save();
-            }
-        }
+        let out = self
+            .controls_ui
+            .show(ctx, p, &mut self.panels.camera_controls, &mut self.panels.movement_controls, &view);
         self.controls_held = out.held;
         self.controls_pad_yaw = out.pad_yaw;
         self.controls_free = (out.free_move, out.free_look);
-        // the object view ends with the window (LLFloaterCamera::onClose)
-        if !self.panels.camera_controls && !self.panels.movement_controls {
-            self.object_view = false;
-        }
         for action in out.actions {
             self.control_action(action);
         }
@@ -116,28 +63,13 @@ impl App {
     }
 
     fn control_action(&mut self, action: ControlAction) {
-        if self.world.rlva.camera_preset_locked(uuid::Uuid::nil())
-            && matches!(
-                action,
-                ControlAction::Preset(_)
-                    | ControlAction::UseShot(_)
-                    | ControlAction::SaveShot(_)
-                    | ControlAction::SaveView(_)
-                    | ControlAction::RestoreView(_)
-            )
-        {
-            return;
-        }
         match action {
             ControlAction::FreeSpeed(speed) => self.snapshots.ui.free.speed = speed,
-            ControlAction::FreeCollisions(on) => self.snapshots.ui.free.no_collisions = on,
             ControlAction::FreeExit => {
                 self.snapshots.ui.free.on = false;
                 self.photo_free_camera();
             }
-            ControlAction::Preset(preset) => self.switch_camera_view(preset),
             ControlAction::ResetOrbit => self.reset_camera_view(),
-            ControlAction::ResetCamera => self.reset_camera_to_rear_view(),
             ControlAction::RollBy(delta) => {
                 if self.in_world() && !self.camera.mouselook() && self.camera.free().is_none() {
                     self.camera.roll += delta;
@@ -145,8 +77,6 @@ impl App {
             }
             ControlAction::LevelRoll => self.camera.roll = 0.0,
             ControlAction::Zoom(fraction) => self.camera.set_zoom_fraction(fraction),
-            ControlAction::Mouselook => self.toggle_mouselook(),
-            ControlAction::ObjectView => self.object_view = !self.object_view,
             ControlAction::Walk | ControlAction::Run => {
                 // @alwaysrun: the Run mode is greyed (LLFloaterMove::
                 // sUpdateMovementStatus), and a refused Run must not land
@@ -161,66 +91,21 @@ impl App {
             }
             ControlAction::Fly => self.toggle_fly(),
             ControlAction::StandUp => self.send(NetCommand::OneShotControl(control::STAND_UP)),
-            ControlAction::UseShot(i) => {
-                self.apply_camera_preset(i);
-            }
-            ControlAction::SaveShot(name) => {
-                // a view's name replaces the view, as in the Legacy Viewer
-                if let Some(view) = crate::camera::CameraPreset::from_preset_name(&name) {
-                    self.save_camera_view(view);
-                    return;
-                }
-                self.save_camera_preset(name);
-            }
-            ControlAction::DeleteShot(i) => self.delete_camera_preset(i),
-            ControlAction::SaveView(view) => self.save_camera_view(view),
-            ControlAction::RestoreView(view) => self.restore_camera_view(view),
         }
     }
 
-    /// AURORA_DEMO_CONTROLS=camera | roll | movement | compact |
-    /// compact-move | compact-close | compact-move-back | movement-compact |
-    /// free | free-compact: the window open (minimized for
-    /// `compact`; `compact-move` also, then Move pressed 40 frames later as
-    /// the toolbar does, #1815; `compact-close` the camera's toolbar button
-    /// pressed at 640, which closes it, and again at 680, which opens it
-    /// compact, #3904; `compact-move-back` Move pressed at 640, then the
-    /// window's Camera tab at 660: compact again, logged at 680, #3904;
-    /// `movement-compact` the Movement tab shown compact at 640, the run's
-    /// form, its saved choice left as it is: the movement pad and walk / run
-    /// / fly); `free` the
-    /// photo window's free camera on, which opens it, `free-compact` the
-    /// same minimized; 40 frames later the free camera has flown 2 m to the
-    /// left and 1 m up and turned toward the avatar, which stayed.
-    /// AURORA_DEMO_CONTROLS=views (issue #2755): the
-    /// window open at 600; the camera
-    /// turned away at 610 and saved as the Front view at 620, as its right
-    /// click does; the Rear view at 640, the Front view again at 660. The log
-    /// gives the camera when saved and at 700: the same place.
-    fn controls_views_demo(&mut self) {
-        if !matches!(std::env::var("AURORA_DEMO_CONTROLS").as_deref(), Ok("views")) {
-            return;
-        }
-        let preset = crate::camera::CameraPreset::Front;
-        match self.frame_count {
-            610 => self.camera.demo_orbit(0.9, 0.25, Some(4.0), &self.settings.camera),
-            620 => {
-                log::info!("demo controls: camera at {:.2?} when saved", self.camera.position);
-                self.control_action(ControlAction::SaveView(preset));
-            }
-            640 => self.control_action(ControlAction::Preset(crate::camera::CameraPreset::Rear)),
-            660 => self.control_action(ControlAction::Preset(preset)),
-            700 => log::info!("demo controls: camera at {:.2?} on the saved Front view", self.camera.position),
-            _ => {}
-        }
-    }
-
+    /// AURORA_DEMO_CONTROLS=camera | roll | movement | free: the window
+    /// open on the camera, on a camera rolled by 15 degrees, on the movement
+    /// pad, or driving the photo window's free camera, which opens it; 40
+    /// frames later the free camera has flown 2 m to the left and 1 m up and
+    /// turned toward the avatar, which stayed.
     fn controls_demo(&mut self) {
         if !self.demo {
             return;
         }
+        let mode = std::env::var("AURORA_DEMO_CONTROLS").unwrap_or_default();
         if self.frame_count == 640
-            && std::env::var("AURORA_DEMO_CONTROLS").is_ok_and(|m| m.starts_with("free"))
+            && mode == "free"
             && let Some(cam) = self.camera.free_mut()
         {
             let left = glam::Vec3::new(-cam.yaw.sin(), cam.yaw.cos(), 0.0);
@@ -228,253 +113,23 @@ impl App {
             cam.turn(-0.35, -0.15);
             log::info!("demo free camera: flown to {:.1?}", cam.position);
         }
-        if self.frame_count == 640 && std::env::var("AURORA_DEMO_CONTROLS").as_deref() == Ok("compact-move") {
-            self.request_controls(true, true);
-            log::info!("demo controls: Move pressed on the minimized window");
-        }
-        if std::env::var("AURORA_DEMO_CONTROLS").as_deref() == Ok("compact-move-back") {
-            let compact = || crate::ui::widgets::floater_minimized(&self.egui_ctx, crate::ui::controls::WINDOW);
-            match self.frame_count {
-                640 => self.request_controls(true, true),
-                660 => {
-                    log::info!("demo controls: Move pressed, compact {}", compact());
-                    // the window's Camera tab clicked
-                    self.controls_ui.tab = crate::ui::controls::Tab::Camera;
-                }
-                680 => log::info!(
-                    "demo controls: back by the Camera tab, camera {} compact {}",
-                    self.panels.camera_controls,
-                    compact()
-                ),
-                _ => {}
-            }
-        }
-        if self.frame_count == 640 && std::env::var("AURORA_DEMO_CONTROLS").as_deref() == Ok("movement-compact") {
-            // the run's Movement form, applied to the open tab at once
-            // as a Preferences switch is; nothing saved
-            if let Some(run) = self.demo_compact.as_mut() {
-                run.run.movement = true;
-            }
-            log::info!("demo controls: the Movement tab shown compact");
-        }
-        if std::env::var("AURORA_DEMO_CONTROLS").as_deref() == Ok("compact-close") {
-            let compact = || crate::ui::widgets::floater_minimized(&self.egui_ctx, crate::ui::controls::WINDOW);
-            match self.frame_count {
-                640 => {
-                    self.request_controls(false, true);
-                    log::info!("demo controls: camera pressed on the compact window");
-                }
-                660 => log::info!("demo controls: open {} after the press", self.panels.camera_controls),
-                680 => self.request_controls(false, true),
-                700 => log::info!(
-                    "demo controls: open {}, compact {} when pressed again",
-                    self.panels.camera_controls,
-                    compact()
-                ),
-                _ => {}
-            }
-        }
-        self.controls_views_demo();
         if self.frame_count != 600 {
             return;
         }
-        match std::env::var("AURORA_DEMO_CONTROLS").as_deref() {
-            Ok(mode @ ("free" | "free-compact")) => {
+        match mode.as_str() {
+            "free" => {
                 self.panels.snapshot = true;
                 self.panels.chat = false;
                 self.panels.people = false;
                 self.snapshots.ui.free.on = true;
-                if mode == "free-compact" {
-                    crate::ui::widgets::minimize_floater(&self.egui_ctx, crate::ui::controls::WINDOW);
-                }
             }
-            Ok("camera") => self.panels.camera_controls = true,
-            Ok("roll") => {
+            "camera" => self.panels.camera_controls = true,
+            "roll" => {
                 self.panels.camera_controls = true;
                 self.camera.roll = 15.0_f32.to_radians();
             }
-            Ok("movement" | "movement-compact") => self.panels.movement_controls = true,
-            // compact for this run only (`DemoCompact`, AGENTS.md section 4)
-            Ok("compact" | "compact-move" | "compact-move-back" | "compact-close") => self.panels.camera_controls = true,
-            Ok("views") => self.panels.camera_controls = true,
+            "movement" => self.panels.movement_controls = true,
             _ => {}
         }
-    }
-}
-
-/// What of the build tools ends the object view: whether they are open,
-/// their tool, and the Edit tool's Move / Rotate / Stretch / Select face /
-/// Align radio. The Ctrl and Ctrl+Shift overrides are left out: they are
-/// LLToolMgr::getOverrideTool in the Second Life viewer, which does not go
-/// through setCurrentTool, so holding Ctrl keeps the object view.
-pub(super) type BuildState = (bool, crate::build::Tool, crate::build::EditMode);
-
-pub(super) fn build_state(build: &crate::build::BuildTool) -> BuildState {
-    (build.open, build.tool, build.edit_mode)
-}
-
-/// Opening the build tools, choosing another of their tools or another
-/// Edit radio, or closing them ends the object view: LLToolMgr::setCurrentTool
-/// drops the transient LLToolCamera that the Object view button set
-/// (indra/newview/lltoolmgr.cpp, llfloatercamera.cpp). The Edit radio gets
-/// there through LLFloaterTools::setEditTool and LLToolset::selectTool, and
-/// closing through LLFloaterTools::onClose, which sets the basic toolset (the
-/// Second Life viewer, Firestorm and Alchemy alike; llfloatertools.cpp). So
-/// the handles take the drag again (#6225). The object view turned on with
-/// the tools already open keeps the camera, as in the viewers.
-fn object_view_ends(last: BuildState, now: BuildState) -> bool {
-    (last.0 || now.0) && last != now
-}
-
-/// AURORA_DEMO_CONTROLS=compact | compact-move | compact-move-back |
-/// compact-close | movement-compact: the run keeps its own compact forms
-/// (`DemoCompact`), whatever the saved choices; `Some(true)` when the camera
-/// starts compact, `Some(false)` for `movement-compact` (its Movement tab
-/// made compact at 640).
-fn demo_compact() -> Option<bool> {
-    static ON: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| match std::env::var("AURORA_DEMO_CONTROLS").as_deref() {
-        Ok("compact" | "compact-move" | "compact-move-back" | "compact-close") => Some(true),
-        Ok("movement-compact") => Some(false),
-        _ => None,
-    })
-}
-
-/// The compact forms of a demo run (AGENTS.md section 4: a test never
-/// changes the shared settings). The window's title button switches the
-/// run's form, never the saved one; a Preferences switch (the saved choice
-/// changing) still takes over its tab, as it does outside the demo.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct DemoCompact {
-    /// The forms the window shows for the run.
-    pub run: crate::ui::controls::Compact,
-    /// The saved choices of the last frame, to see a Preferences switch.
-    saved: crate::ui::controls::Compact,
-}
-
-impl DemoCompact {
-    /// The run's start: the camera compact or not, the movement full.
-    fn start(saved: crate::ui::controls::Compact, camera: bool) -> Self {
-        Self {
-            run: crate::ui::controls::Compact { camera, movement: false },
-            saved,
-        }
-    }
-
-    /// The forms to show this frame: a saved choice changed since the last
-    /// frame (Preferences) replaces the run's form of its tab.
-    fn shown(&mut self, saved: crate::ui::controls::Compact) -> crate::ui::controls::Compact {
-        if saved.camera != self.saved.camera {
-            self.run.camera = saved.camera;
-        }
-        if saved.movement != self.saved.movement {
-            self.run.movement = saved.movement;
-        }
-        self.saved = saved;
-        self.run
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::DemoCompact;
-    use crate::ui::controls::Compact;
-
-    /// #3904: a demo run keeps its own compact forms (AGENTS.md section 4),
-    /// and a Preferences switch of a saved choice takes over that tab.
-    #[test]
-    fn a_demo_run_keeps_its_forms_until_preferences_switch_one() {
-        let saved = Compact {
-            camera: false,
-            movement: true,
-        };
-        let mut run = DemoCompact::start(saved, true);
-        assert_eq!(
-            run.shown(saved),
-            Compact {
-                camera: true,
-                movement: false
-            },
-            "the run's start"
-        );
-        // the title button switched the run's camera to full
-        run.run.camera = false;
-        assert_eq!(
-            run.shown(saved),
-            Compact {
-                camera: false,
-                movement: false
-            },
-            "kept, the saved choices unchanged"
-        );
-        // Preferences turns compact movement off, then compact camera on
-        let saved = Compact {
-            camera: false,
-            movement: false,
-        };
-        assert_eq!(
-            run.shown(saved),
-            Compact {
-                camera: false,
-                movement: false
-            },
-            "movement as saved"
-        );
-        let saved = Compact {
-            camera: true,
-            movement: false,
-        };
-        assert_eq!(
-            run.shown(saved),
-            Compact {
-                camera: true,
-                movement: false
-            },
-            "camera as saved"
-        );
-        run.run.movement = true;
-        assert_eq!(
-            run.shown(saved),
-            Compact {
-                camera: true,
-                movement: true
-            },
-            "the title button again"
-        );
-    }
-
-    #[test]
-    fn the_object_view_ends_when_the_build_tools_open_or_change_tool() {
-        use super::object_view_ends;
-        use crate::build::{EditMode::*, Tool};
-        assert!(
-            object_view_ends((false, Tool::Edit, Move), (true, Tool::Edit, Move)),
-            "the tools open"
-        );
-        assert!(
-            object_view_ends((true, Tool::Edit, Move), (true, Tool::Focus, Move)),
-            "another tool"
-        );
-        assert!(
-            object_view_ends((true, Tool::Edit, Move), (true, Tool::Edit, Rotate)),
-            "Move to Rotate"
-        );
-        assert!(
-            object_view_ends((true, Tool::Edit, Stretch), (true, Tool::Edit, Face)),
-            "Stretch to Select face"
-        );
-        assert!(
-            !object_view_ends((true, Tool::Edit, Move), (true, Tool::Edit, Move)),
-            "nothing changed"
-        );
-        assert!(
-            object_view_ends((true, Tool::Edit, Move), (false, Tool::Edit, Move)),
-            "the tools close"
-        );
-        assert!(!object_view_ends((false, Tool::Edit, Move), (false, Tool::Edit, Move)), "closed");
-        assert!(
-            !object_view_ends((false, Tool::Edit, Move), (false, Tool::Focus, Move)),
-            "closed, its tool changed"
-        );
     }
 }

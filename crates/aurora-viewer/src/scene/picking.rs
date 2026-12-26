@@ -240,7 +240,7 @@ impl Scene {
         select_probes: bool,
         far: f32,
     ) -> (Option<Vec3>, Option<usize>) {
-        self.selection_pick_mode(world, ray, depth, build, select_probes, far, FacePick::Surface, false)
+        self.selection_pick_mode(world, ray, depth, build, select_probes, far, FacePick::Surface)
     }
 
     pub fn left_selection_pick(
@@ -252,18 +252,10 @@ impl Scene {
         select_probes: bool,
         far: f32,
     ) -> (Option<Vec3>, Option<usize>) {
-        self.selection_pick_mode(world, ray, depth, build, select_probes, far, FacePick::Left, false)
+        self.selection_pick_mode(world, ray, depth, build, select_probes, far, FacePick::Left)
     }
 
-    /// The photo camera's probe: the first object face within `far` m along
-    /// `ray`, as Build's search finds it, what is not drawn included (a wall
-    /// left out of the picture still stops the camera).
-    pub fn photo_probe(&self, world: &World, ray: (Vec3, Vec3), far: f32) -> Option<Vec3> {
-        self.selection_pick_mode(world, Some(ray), None, true, false, far, FacePick::Surface, true)
-            .0
-    }
-
-    #[allow(clippy::too_many_arguments)] // Selection inputs, the button's alpha policy and the probe's.
+    #[allow(clippy::too_many_arguments)] // Selection inputs and the button's alpha policy.
     fn selection_pick_mode(
         &self,
         world: &World,
@@ -273,7 +265,6 @@ impl Scene {
         select_probes: bool,
         far: f32,
         mode: FacePick,
-        meets_hidden: bool,
     ) -> (Option<Vec3>, Option<usize>) {
         let now = Instant::now();
         let mut candidates = Vec::new();
@@ -289,17 +280,15 @@ impl Scene {
             // Up to the surface drawn under the cursor, wherever it is: the
             // GPU draws an object whose bounds reach into the draw distance
             // (cull.wgsl), so a large one shows surfaces beyond it, and a
-            // click there selected nothing (#4869). With no depth (the sky,
-            // the photo camera's probe), the draw distance bounds the ray as
+            // click there selected nothing (#4869). With no depth (the sky),
+            // the draw distance bounds the ray as
             // before; with a depth, the depth does (`drawn_at`). A hit
             // farther than `DEPTH_NEAR` behind the depth is taken only when
             // it is the surface drawn there (`drawn_at`), at the depth's
             // point (read its surface on `surface_ray`). What is not drawn is
             // not clicked, with a depth or only the sky behind it: a hidden
             // rendering type, or what the photo or RLVa leaves out, as
-            // `pick_objects` skips them. The photo camera's probe still meets
-            // them (`photo_probe`): a wall left out of the picture stops it
-            // as before. The Legacy Viewer casts
+            // `pick_objects` skips them. The Legacy Viewer casts
             // a CPU ray: LLPickInfo::fetchResults (llviewerwindow.cpp) 512 m
             // whatever the draw distance, over what LLOctreeIntersect::check
             // (llspatialpartition.cpp) finds drawn (its rendering type on,
@@ -310,7 +299,8 @@ impl Scene {
                 let g = self.gpu.get(idx)?;
                 let o = world.objects.get(idx)?;
                 if g.hud
-                    || (!meets_hidden && (g.hidden || g.rlva_hidden))
+                    || g.hidden
+                    || g.rlva_hidden
                     || g.is_avatar
                     || g.rigged
                     || (g.owner_avatar.is_some() && o.visual_volume().is_mesh() && !worn_unrigged_mesh(o, g))
@@ -3170,9 +3160,6 @@ pub(crate) mod tests {
                 (Some(back), Some(back)),
                 "flag {n}, no depth"
             );
-            // the photo camera's probe still meets it, at the front cube
-            let probe = scene.photo_probe(&world, ray, 256.0);
-            assert!(probe.is_some_and(|p| p.x < 3.0), "flag {n}, probe {probe:?}");
             hide(&mut scene.gpu[front], false);
         }
         // The front cube's bounds start at 2.134 m from the ray's origin on
@@ -3184,7 +3171,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_click_takes_the_draw_distance_as_the_gpu_does_and_a_probe_its_length() {
+    fn a_click_takes_the_draw_distance_as_the_gpu_does() {
         let (world, mut scene, front, back) = indexed_scene_with_two_objects();
         for (idx, x, radius) in [(front, 3.0, 0.75f32.sqrt()), (back, 7.0, 5.5)] {
             scene.gpu[idx].center = Vec3::new(x, 0.0, 50.0);
@@ -3199,9 +3186,8 @@ pub(crate) mod tests {
             scene.selection_pick(&world, Some(ray), Some(behind), false, false, 2.1),
             (Some(behind), Some(back))
         );
-        // The photo camera's collision probe (no depth) meets the front
-        // cube within its length, even with its kept bounds left behind
-        // where it was: the probe is bounded by its length alone.
+        // With no depth the ray meets the front cube within the distance,
+        // even with its kept bounds left behind where it was.
         scene.gpu[front].center = Vec3::new(5.0, 0.0, 50.0);
         scene.pick.set(front, super::super::hover::PickEntry::of(&scene.gpu[front]));
         assert_eq!(

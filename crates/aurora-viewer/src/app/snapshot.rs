@@ -2262,7 +2262,7 @@ impl App {
             if mouselook {
                 self.set_mouselook_grab(false);
             }
-            // the Controls window drives it, on its camera tab
+            // the Controls window drives it
             self.snapshots.free_opened_controls = !self.panels.camera_controls && !self.panels.movement_controls;
             self.panels.camera_controls = true;
             self.panels.movement_controls = false;
@@ -2287,10 +2287,8 @@ impl App {
     }
 
     /// The free camera this frame: the movement keys, the Controls window's
-    /// buttons (`i`, held like the keys) and its joysticks move it; Shift
-    /// faster, Ctrl slower; with
-    /// collisions it stops short of the objects and the ground and slides
-    /// along them.
+    /// buttons (`i`, held like the keys) and its joysticks move it, through
+    /// walls and the ground; Shift faster, Ctrl slower.
     pub(super) fn photo_free_move(&mut self, i: &crate::agent::MoveInput, dt: f32) {
         use crate::camera::free::{self, FreeMove};
         let Some(mut cam) = self.camera.free().copied() else {
@@ -2307,42 +2305,12 @@ impl App {
             slow: self.ctrl,
         };
         cam.turn(-look.x * free::LOOK_RATE * dt, look.y * free::LOOK_RATE * dt);
-        let flight = self.snapshots.ui.free;
         if !m.is_still() {
-            let delta = cam.step(m, flight.speed, dt);
-            cam.position += if flight.no_collisions {
-                delta
-            } else {
-                self.photo_free_collide(cam.position, delta)
-            };
+            cam.position += cam.step(m, self.snapshots.ui.free.speed, dt);
         }
         if let Some(f) = self.camera.free_mut() {
             *f = cam;
         }
-    }
-
-    /// `delta` from `from`, stopped short of the objects (their real
-    /// triangles, the ones a click finds, phantom ones included) and of the
-    /// ground.
-    fn photo_free_collide(&self, from: glam::Vec3, delta: glam::Vec3) -> glam::Vec3 {
-        use crate::camera::free::{CLEARANCE, collide};
-        let (world, scene) = (&self.world, &self.scene);
-        let moved = collide(from, delta, |at, dir, length| {
-            let hit = scene.photo_probe(world, (at, dir), length);
-            let mut room = hit.map_or(length, |p| (p - at).dot(dir).clamp(0.0, length));
-            if dir.z < 0.0
-                && let Some(land) = world.ground_height(at)
-            {
-                room = room.min(((at.z - land) / -dir.z).max(0.0));
-            }
-            room
-        });
-        // a slope under a level move
-        let mut to = from + moved;
-        if let Some(land) = world.ground_height(to) {
-            to.z = to.z.max(land + CLEARANCE);
-        }
-        to - from
     }
 
     /// The photo's quick light (`snapshot::light`) while the window is open;

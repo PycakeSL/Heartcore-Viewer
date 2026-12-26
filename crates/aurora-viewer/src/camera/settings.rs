@@ -5,9 +5,7 @@
 //     originally LGPL 2.1 only
 //   newview/llagent.cpp, newview/llagent.h, llmath/llcamera.cpp,
 //   llmath/llcamera.h, newview/llfloatercamera.cpp, newview/llfloatercamera.h,
-//   newview/llfloatersavecamerapreset.cpp,
-//   newview/llfloatersavecamerapreset.h, newview/llpresetsmanager.cpp,
-//   newview/llpresetsmanager.h, newview/llviewercamera.cpp,
+//   newview/llviewercamera.cpp,
 //   newview/llviewercamera.h, newview/llviewermenu.cpp
 //     Copyright (C) 2010-2020, Linden Research, Inc.
 //     originally LGPL 2.1 only
@@ -65,7 +63,7 @@ mod loading_tests {
         let loaded: CameraSettings = serde_json::from_str(old).unwrap();
         assert_eq!(loaded.preset, CameraPreset::Rear);
         assert_eq!((loaded.camera_offset, loaded.fov), ([-4.0, 0.5, 1.0], 1.2));
-        assert_eq!(loaded.shown_view(&SavedViews::default()), None, "moved away from the Rear view");
+        assert_eq!(loaded.shown_view(), None, "moved away from the Rear view");
     }
 }
 
@@ -107,128 +105,13 @@ impl CameraPreset {
             CameraPreset::Shoulder => ([-3.0, -0.4, -0.2], [0.9, -0.7, 0.2], 1.1),
         }
     }
-
-    /// The view as the user saved it, else its template: the Legacy Viewer
-    /// loads "<Name> View.xml" of user_settings/presets/camera, a copy of
-    /// the template until "Save as preset" replaced it
-    /// (LLFloaterCamera::switchToPreset, LLPresetsManager::loadPreset and
-    /// createDefaultCameraPreset).
-    pub fn view(self, saved: &SavedViews) -> ViewValues {
-        saved.get(self).unwrap_or_else(|| {
-            let (camera_offset, focus_offset, offset_scale) = self.values();
-            ViewValues {
-                camera_offset,
-                focus_offset,
-                offset_scale,
-            }
-        })
-    }
-
-    /// The view a preset name stands for: the Legacy Viewer's file names
-    /// ("Front View", PRESETS_FRONT_VIEW; "TPP View" for the shoulder) or
-    /// the view's own label, whatever the case. Saving a new preset under
-    /// such a name replaces the view (LLFloaterSaveCameraPreset::onBtnSave
-    /// hides the views from its name check, LLPresetsManager::savePreset
-    /// then writes over "Front View.xml").
-    pub fn from_preset_name(name: &str) -> Option<CameraPreset> {
-        let name = name.trim();
-        [
-            (CameraPreset::Rear, "Rear View"),
-            (CameraPreset::Front, "Front View"),
-            (CameraPreset::Side, "Side View"),
-            (CameraPreset::Shoulder, "TPP View"),
-        ]
-        .into_iter()
-        .find(|(view, legacy)| name.eq_ignore_ascii_case(legacy) || name.to_lowercase() == view.label().to_lowercase())
-        .map(|(view, _)| view)
-    }
-}
-
-/// What a view holds: CameraOffsetRearView, FocusOffsetRearView and
-/// CameraOffsetScale, the parts of a Legacy Viewer camera preset that place
-/// the camera behind the avatar.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct ViewValues {
-    pub camera_offset: [f32; 3],
-    pub focus_offset: [f32; 3],
-    pub offset_scale: f32,
-}
-
-/// The user's own Rear, Front, Side and Shoulder views, saved over their
-/// templates (the Legacy Viewer's "Rear View.xml", "Front View.xml",
-/// "Side View.xml" and "TPP View.xml"); none: the template. Kept apart
-/// from `CameraSettings`, which "Reset" sets back, as the Legacy Viewer's
-/// reset keeps its preset files.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct SavedViews {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rear: Option<ViewValues>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub front: Option<ViewValues>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub side: Option<ViewValues>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub shoulder: Option<ViewValues>,
-}
-
-impl SavedViews {
-    fn slot(&mut self, view: CameraPreset) -> &mut Option<ViewValues> {
-        match view {
-            CameraPreset::Rear => &mut self.rear,
-            CameraPreset::Front => &mut self.front,
-            CameraPreset::Side => &mut self.side,
-            CameraPreset::Shoulder => &mut self.shoulder,
-        }
-    }
-
-    pub fn get(&self, view: CameraPreset) -> Option<ViewValues> {
-        match view {
-            CameraPreset::Rear => self.rear,
-            CameraPreset::Front => self.front,
-            CameraPreset::Side => self.side,
-            CameraPreset::Shoulder => self.shoulder,
-        }
-    }
-
-    /// Replace `view` with `values`.
-    pub fn set(&mut self, view: CameraPreset, values: ViewValues) {
-        *self.slot(view) = Some(values);
-    }
-
-    /// Back to the template (LLPresetsManager::resetCameraPreset); true if
-    /// the view had been saved.
-    pub fn restore(&mut self, view: CameraPreset) -> bool {
-        self.slot(view).take().is_some()
-    }
-
-    /// Values from an edited file: a broken view goes back to its template.
-    pub fn sanitize(&mut self) {
-        for view in CameraPreset::ALL {
-            let slot = self.slot(view);
-            if slot.is_some_and(|v| !v.is_sound()) {
-                *slot = None;
-            }
-        }
-    }
-}
-
-impl ViewValues {
-    fn is_sound(&self) -> bool {
-        let finite = |v: [f32; 3]| v.iter().all(|x| x.is_finite());
-        finite(self.camera_offset)
-            && finite(self.focus_offset)
-            && Vec3::from(self.camera_offset).length() >= 0.01
-            && self.offset_scale.is_finite()
-            && (0.5..=3.0).contains(&self.offset_scale)
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CameraSettings {
-    /// The view chosen last; the Ctrl and Shift wheel and a saved position
-    /// move the offsets away from it (`shown_view`).
+    /// The view chosen last; the Ctrl and Shift wheel move the offsets away
+    /// from it (`shown_view`).
     pub preset: CameraPreset,
     /// CameraOffsetRearView: camera offset from the avatar (x forward, y left, z up).
     pub camera_offset: [f32; 3],
@@ -320,15 +203,6 @@ impl Default for CameraSettings {
     }
 }
 
-/// A camera preset saved by name (LLFloaterSaveCameraPreset): the camera
-/// and its focus where they are, in the avatar's frame.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CameraShot {
-    pub name: String,
-    pub camera_offset: [f32; 3],
-    pub focus_offset: [f32; 3],
-}
-
 /// LLZoomer (indra/newview/llviewermenu.cpp) changes the saved default lens,
 /// bounded by LLCamera::getMinView/getMaxView and any RLVa limits.
 pub fn zoom_lens(fov: f32, factor: Option<f32>, aspect: f32, limits: Option<(f32, f32)>) -> f32 {
@@ -340,16 +214,6 @@ pub fn zoom_lens(fov: f32, factor: Option<f32>, aspect: f32, limits: Option<(f32
         (a, b.clamp(a, high))
     });
     factor.map_or(DEFAULT_FOV, |factor| fov * factor).clamp(low, high)
-}
-
-impl CameraSettings {
-    /// The view of `shot` (Firestorm loads the preset's offsets).
-    pub fn apply_shot(&mut self, shot: &CameraShot) {
-        self.camera_offset = shot.camera_offset;
-        self.focus_offset = shot.focus_offset;
-        // the saved offset is where the camera was: at its own distance
-        self.offset_scale = 1.0;
-    }
 }
 
 /// DEFAULT_FIELD_OF_VIEW (60°).
@@ -371,55 +235,18 @@ impl CameraSettings {
         Vec3::from(self.focus_offset)
     }
 
-    /// Switch to `preset`: its offsets as the user saved them, else its
-    /// template (`CameraPreset::view`).
-    pub fn apply_view(&mut self, preset: CameraPreset, saved: &SavedViews) {
-        let v = preset.view(saved);
+    /// Switch to `preset`: its offsets.
+    pub fn apply_view(&mut self, preset: CameraPreset) {
         self.preset = preset;
-        self.camera_offset = v.camera_offset;
-        self.focus_offset = v.focus_offset;
-        self.offset_scale = v.offset_scale;
+        (self.camera_offset, self.focus_offset, self.offset_scale) = preset.values();
     }
 
-    /// The view the camera shows: the one chosen, unless the wheel or a
-    /// saved position moved its offsets since. The distance is apart: it is
-    /// a setting of its own in Preferences.
-    pub fn shown_view(&self, saved: &SavedViews) -> Option<CameraPreset> {
-        let v = self.preset.view(saved);
-        (self.camera_offset == v.camera_offset && self.focus_offset == v.focus_offset).then_some(self.preset)
-    }
-
-    /// The Controls window's reset (#4725, #5221): the Rear view, as the
-    /// Rear button gives it (its offsets as the user saved them, else its
-    /// template: CameraOffsetRearView, FocusOffsetRearView,
-    /// CameraOffsetScale), and nothing else. Firestorm's button means to load
-    /// app_settings/camera/Rear.xml (switchToPreset("rear_view")) but never
-    /// does, the name not matching its "Rear View" preset (`App::
-    /// reset_camera_to_rear_view`); even loaded, that preset carries the
-    /// user's own CameraAngle and TrackFocusObject. So the Viewing angle,
-    /// the tracking, the camera's limits, its follows and the rest of
-    /// Preferences › Camera stay as chosen. The camera's zoom is
-    /// `Camera::reset_to_defaults`'s.
-    pub fn reset_view(&mut self, saved: &SavedViews) {
-        self.apply_view(CameraPreset::Rear, saved);
-    }
-
-    /// The camera where it is becomes `view` (LLFloaterSaveCameraPreset::
-    /// onBtnSave over "Front View"): the offsets of the camera as it is,
-    /// at its own distance, which the view shows from now on. False when
-    /// that place is none (`ViewValues::is_sound`).
-    pub fn save_view(&mut self, view: CameraPreset, camera_offset: [f32; 3], focus_offset: [f32; 3], saved: &mut SavedViews) -> bool {
-        let values = ViewValues {
-            camera_offset,
-            focus_offset,
-            offset_scale: 1.0,
-        };
-        if !values.is_sound() {
-            return false;
-        }
-        saved.set(view, values);
-        self.apply_view(view, saved);
-        true
+    /// The view the camera shows: the one chosen, unless the wheel moved its
+    /// offsets since. The distance is apart: it is a setting of its own in
+    /// Preferences.
+    pub fn shown_view(&self) -> Option<CameraPreset> {
+        let (camera_offset, focus_offset, _) = self.preset.values();
+        (self.camera_offset == camera_offset && self.focus_offset == focus_offset).then_some(self.preset)
     }
 
     /// Settings coming from an edited or older file: finite and in range.
@@ -441,148 +268,6 @@ impl CameraSettings {
         self.dynamic_strength = fix(self.dynamic_strength, 0.0, 30.0, d.dynamic_strength);
         self.mouselook_iff_range = fix(self.mouselook_iff_range, 0.0, 500.0, d.mouselook_iff_range);
         self
-    }
-}
-
-#[cfg(test)]
-mod saved_view_tests {
-    use super::*;
-
-    /// Issue #2755: a Front view saved by the user is the one the Front
-    /// button gives back, after a restart too, until it is restored.
-    #[test]
-    fn a_saved_view_comes_back_after_a_restart_until_restored() {
-        let mut camera = CameraSettings::default();
-        let mut saved = SavedViews::default();
-        let (cam, focus) = ([1.8, -0.6, 0.4], [0.2, 0.1, 0.9]);
-        assert!(camera.save_view(CameraPreset::Front, cam, focus, &mut saved));
-        assert_eq!(
-            (camera.preset, camera.camera_offset, camera.focus_offset, camera.offset_scale),
-            (CameraPreset::Front, cam, focus, 1.0)
-        );
-
-        // elsewhere, then back to the Front view
-        camera.apply_view(CameraPreset::Rear, &saved);
-        assert_eq!(camera.camera_offset, CameraPreset::Rear.values().0);
-        camera.apply_view(CameraPreset::Front, &saved);
-        assert_eq!((camera.camera_offset, camera.focus_offset), (cam, focus));
-
-        // the settings file keeps it
-        let json = serde_json::to_string(&saved).unwrap();
-        let mut loaded: SavedViews = serde_json::from_str(&json).unwrap();
-        loaded.sanitize();
-        assert_eq!(loaded, saved);
-        let mut fresh = CameraSettings::default();
-        fresh.apply_view(CameraPreset::Front, &loaded);
-        assert_eq!((fresh.camera_offset, fresh.focus_offset), (cam, focus));
-
-        // restored: the template again; the other views never moved
-        assert!(loaded.restore(CameraPreset::Front));
-        assert!(!loaded.restore(CameraPreset::Front));
-        fresh.apply_view(CameraPreset::Front, &loaded);
-        let (t_cam, t_focus, t_scale) = CameraPreset::Front.values();
-        assert_eq!(
-            (fresh.camera_offset, fresh.focus_offset, fresh.offset_scale),
-            (t_cam, t_focus, t_scale)
-        );
-        assert_eq!(loaded, SavedViews::default());
-    }
-
-    #[test]
-    fn broken_views_are_never_kept() {
-        let mut camera = CameraSettings::default();
-        let mut saved = SavedViews::default();
-        assert!(!camera.save_view(CameraPreset::Side, [f32::NAN, 0.0, 0.0], [0.0; 3], &mut saved));
-        assert!(!camera.save_view(CameraPreset::Side, [0.0; 3], [0.0; 3], &mut saved));
-        assert_eq!(saved, SavedViews::default());
-        assert_eq!(camera, CameraSettings::default());
-        // an edited file: the broken view goes back to its template
-        let mut edited: SavedViews =
-            serde_json::from_str(r#"{"side":{"camera_offset":[0,0,0],"focus_offset":[0,0,0],"offset_scale":1},"rear":{"camera_offset":[-2,0,1],"focus_offset":[1,0,1],"offset_scale":9}}"#)
-                .unwrap();
-        edited.sanitize();
-        assert_eq!(edited, SavedViews::default());
-        // older settings have none
-        let old: SavedViews = serde_json::from_str("{}").unwrap();
-        assert_eq!(old, SavedViews::default());
-    }
-
-    #[test]
-    fn the_legacy_view_names_and_the_labels_name_the_views() {
-        assert_eq!(CameraPreset::from_preset_name("Front View"), Some(CameraPreset::Front));
-        assert_eq!(CameraPreset::from_preset_name(" rear view "), Some(CameraPreset::Rear));
-        assert_eq!(CameraPreset::from_preset_name("TPP View"), Some(CameraPreset::Shoulder));
-        assert_eq!(CameraPreset::from_preset_name(CameraPreset::Side.label()), Some(CameraPreset::Side));
-        // the templates' own names and the saved positions are not views
-        assert_eq!(CameraPreset::from_preset_name("Front"), None);
-        assert_eq!(CameraPreset::from_preset_name("My front"), None);
-    }
-}
-
-#[cfg(test)]
-mod reset_view_tests {
-    use super::*;
-
-    /// #4725, #5221: the Controls window's reset gives the Rear view back,
-    /// never the Viewing angle, the tracking, the camera's limits or its
-    /// follows (#4725 review).
-    #[test]
-    fn the_controls_reset_keeps_every_setting_outside_the_rear_view() {
-        let chosen = CameraSettings {
-            preset: CameraPreset::Front,
-            camera_offset: [2.0, 0.5, 1.0],
-            focus_offset: [-1.0, 0.0, 0.5],
-            offset_scale: 2.0,
-            fov: 30.0f32.to_radians(),
-            track_focus_object: false,
-            disable_constraints: true,
-            ignore_sim_constraints: true,
-            click_avatar_keeps_camera: true,
-            smoothing: 40.0,
-            dynamic_strength: 0.0,
-            ..Default::default()
-        };
-        let mut reset = chosen.clone();
-        reset.reset_view(&SavedViews::default());
-        let defaults = CameraSettings::default();
-        // the Rear view, as the Rear button gives it
-        assert_eq!(reset.preset, CameraPreset::Rear);
-        assert_eq!(reset.camera_offset, defaults.camera_offset);
-        assert_eq!(reset.focus_offset, defaults.focus_offset);
-        assert_eq!(reset.offset_scale, defaults.offset_scale);
-        // the Viewing angle and the tracking survive
-        assert_eq!(reset.fov, 30.0f32.to_radians());
-        assert_ne!(reset.fov, defaults.fov);
-        assert!(!reset.track_focus_object);
-        // everything else as the user chose it
-        let kept = CameraSettings {
-            preset: reset.preset,
-            camera_offset: reset.camera_offset,
-            focus_offset: reset.focus_offset,
-            offset_scale: reset.offset_scale,
-            ..chosen.clone()
-        };
-        assert_eq!(reset, kept);
-        assert!(reset.disable_constraints && reset.ignore_sim_constraints);
-        // the same settings as the Rear button
-        let mut rear_button = chosen.clone();
-        rear_button.apply_view(CameraPreset::Rear, &SavedViews::default());
-        assert_eq!(reset, rear_button);
-    }
-
-    /// A Rear view the user saved is the one the reset gives back, as
-    /// switchToPreset loads the user's "Rear View" preset over the template.
-    #[test]
-    fn the_controls_reset_uses_the_saved_rear_view() {
-        let mut camera = CameraSettings::default();
-        let mut saved = SavedViews::default();
-        let (cam, focus) = ([-2.5, 0.4, 1.2], [0.5, 0.0, 1.1]);
-        assert!(camera.save_view(CameraPreset::Rear, cam, focus, &mut saved));
-        camera.apply_view(CameraPreset::Side, &saved);
-        camera.reset_view(&saved);
-        assert_eq!(camera.preset, CameraPreset::Rear);
-        assert_eq!(camera.camera_offset, cam);
-        assert_eq!(camera.focus_offset, focus);
     }
 }
 

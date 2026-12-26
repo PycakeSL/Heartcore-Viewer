@@ -1532,19 +1532,6 @@ pub struct Settings {
     /// teal of the interface (`crate::interface_colors`), each the skin's
     /// by default.
     pub interface_colors: crate::interface_colors::InterfaceColors,
-    /// The Controls window opens compact on the camera: its joysticks, zoom
-    /// and roll (the title button's compact / full, kept: #3904).
-    pub compact_controls: bool,
-    /// The Controls window's Movement tab opens compact: the movement
-    /// buttons and walk / run / fly (its title button, kept: #3904).
-    pub compact_movement_controls: bool,
-    /// Camera presets, saved from the Controls window (Firestorm's camera
-    /// presets, `camera::presets`); kept apart from
-    /// `camera`, which "Reset" sets back.
-    pub camera_shots: Vec<crate::camera::CameraShot>,
-    /// The user's own Rear, Front, Side and Shoulder views (`camera::SavedViews`,
-    /// issue #2755), kept by "Reset" like `camera_shots`.
-    pub camera_views: crate::camera::SavedViews,
     /// The look of the Conversations window.
     pub chat_style: ChatStyle,
     /// The column of the conversations' workspace stays a rail at any
@@ -2781,10 +2768,6 @@ impl Default for Settings {
             disable_glass: false,
             scroll_bars: crate::scroll_bars::ScrollBars::DEFAULT,
             interface_colors: Default::default(),
-            compact_controls: false,
-            compact_movement_controls: false,
-            camera_shots: Vec::new(),
-            camera_views: Default::default(),
             plates_friends_only_full: false,
             plates_friend_tint: true,
             plates_hover_expand: true,
@@ -3341,8 +3324,6 @@ impl Settings {
         self.lookat = self.lookat.sanitized();
         self.group_snooze_minutes = self.group_snooze_minutes.min(GROUP_SNOOZE_MAX_MINUTES);
         self.camera = std::mem::take(&mut self.camera).sanitized();
-        crate::camera::presets::sanitize(&mut self.camera_shots);
-        self.camera_views.sanitize();
         self.fps_limit = self.fps_limit.clamp(10, 500);
         self.mute_list_limit = crate::world::mutes::clamp_limit(self.mute_list_limit);
         self.background_fps_limit = self.background_fps_limit.clamp(1, 120);

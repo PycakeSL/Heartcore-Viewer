@@ -94,7 +94,7 @@ pub(crate) use drag_autoscroll::{drag_autoscroll, text_drag_autoscroll, text_edi
 pub(crate) use modal_keys::{default_button, enter_pressed};
 pub use pills::{
     chip_row, clearable_search_box, clearable_search_box_with_id, dot_pill, dot_pill_width, filter_field, filter_pill, filter_pill_at,
-    filter_pill_width, pill_tab, pill_tab_wide, reveal_search_selection, search_cleared, search_list_item, search_scroll_to_row,
+    filter_pill_width, pill_tab, reveal_search_selection, search_cleared, search_list_item, search_scroll_to_row,
     search_text_edit, search_text_edit_with_margin, select_on_focus,
 };
 pub use text_field::text_field;
@@ -868,10 +868,6 @@ pub struct Floater<'a> {
     /// The violet laid over the minimized bar while `attention` (its
     /// strength, and whether it moves: a flash under way).
     pub attention_flash: Option<(f32, bool)>,
-    /// Minimized, the window keeps a compact body under its title bar
-    /// instead of the bar alone, at this width: the body is still drawn and
-    /// asks `floater_minimized` what to show.
-    pub compact_minimized: Option<f32>,
     /// The body reaches the window's edges under its title bar (the
     /// Conversations workspace: its column and panes are the window).
     pub flush_body: bool,
@@ -927,7 +923,6 @@ impl<'a> Floater<'a> {
             compact_header: false,
             attention: false,
             attention_flash: None,
-            compact_minimized: None,
             flush_body: false,
             steady_size: false,
             aspect: None,
@@ -1017,21 +1012,14 @@ impl<'a> Floater<'a> {
     }
 
     /// The title bar's right-click menu's view of this window.
-    fn menu_window(&self, minimized: bool, compact: bool) -> title_buttons::MenuWindow<'_> {
-        let compact_view = self.compact_minimized.is_some();
-        let label = match (compact_view, minimized || compact) {
-            (true, true) => aurora_i18n::tr!("common-full-view"),
-            (true, false) => aurora_i18n::tr!("common-compact-view"),
-            (false, true) => aurora_i18n::tr!("common-expand"),
-            (false, false) => aurora_i18n::tr!("common-collapse"),
-        };
-        let collapse = (minimize_title_icon(compact_view, minimized || compact), label);
+    fn menu_window(&self, minimized: bool) -> title_buttons::MenuWindow<'_> {
+        let collapse = minimize_title_button(minimized);
         title_buttons::MenuWindow {
             id: self.id,
             collapse,
-            // the bar (minimized, no compact body) leaves the size buttons out
+            // the bar leaves the size buttons out
             actions: (self.actions.iter().enumerate())
-                .filter(|(i, _)| !(minimized && !compact && self.size_actions.contains(i)))
+                .filter(|(i, _)| !(minimized && self.size_actions.contains(i)))
                 .map(|(i, (icon, tip, _))| (i, *icon, *tip))
                 .collect(),
             help: self.help,
@@ -1073,12 +1061,6 @@ impl<'a> Floater<'a> {
 
     pub fn compact_header(mut self) -> Self {
         self.compact_header = true;
-        self
-    }
-
-    /// Minimized, keep a compact body `width` wide (see `compact_minimized`).
-    pub fn compact_when_minimized(mut self, width: f32) -> Self {
-        self.compact_minimized = Some(width);
         self
     }
 
@@ -1197,8 +1179,6 @@ impl<'a> Floater<'a> {
         }
         // persisted with the UI layout (ui_layout.ron)
         let minimized = ctx.data_mut(|d| d.get_persisted::<bool>(min_id)).unwrap_or(false);
-        // minimized with its compact body: sized by that body
-        let compact = minimized && self.compact_minimized.is_some();
         if !self.silent {
             super::sound_cues::floater_shown(ctx, egui::Id::unique(self.id));
         }
@@ -1225,10 +1205,10 @@ impl<'a> Floater<'a> {
                 egui::Margin {
                     left: 0,
                     right: 0,
-                    top: if minimized && !compact { 4 } else { 5 },
-                    bottom: if minimized && !compact { 4 } else { 0 },
+                    top: if minimized { 4 } else { 5 },
+                    bottom: if minimized { 4 } else { 0 },
                 }
-            } else if minimized && !compact {
+            } else if minimized {
                 egui::Margin {
                     top: 4,
                     bottom: 4,
@@ -1369,9 +1349,7 @@ impl<'a> Floater<'a> {
         // otherwise retains the old height when the body disappears, and then
         // forgets it when clamped to the header. Restore that size once.
         // Aurora keeps the dragged bar's current position when restoring.
-        if let Some(width) = self.compact_minimized.filter(|_| compact) {
-            w = w.auto_sized().min_width(width).max_width(width);
-        } else if minimized {
+        if minimized {
             w = w.fixed_size(Vec2::new(
                 minimized_width(expanded.x),
                 if self.framed_header.is_some() { 40.0 } else { 38.0 },
@@ -1521,7 +1499,7 @@ impl<'a> Floater<'a> {
                     // a fixed floater is as wide as its title; a resizable one
                     // cuts a long title short before the buttons (LLFloater
                     // titles end with an ellipsis)
-                    let truncate = self.resizable || (minimized && !compact) || self.auto_height;
+                    let truncate = self.resizable || minimized || self.auto_height;
                     if !truncate {
                         glyph(ui, workspace::window_icon(self.id), p.violet_light, 18.0);
                         title_name_rect = Some(floater_title_name(
@@ -1544,16 +1522,7 @@ impl<'a> Floater<'a> {
                         if title_button(ui, p, "x").on_hover_text(aurora_i18n::tr!("common-close")).clicked() {
                             close = true;
                         }
-                        // a window with a compact body when minimized says
-                        // so with the Performance window's compact / full
-                        // icons rather than a collapse (#1035)
-                        let icon = minimize_title_icon(self.compact_minimized.is_some(), minimized);
-                        let tip = match (self.compact_minimized.is_some(), minimized) {
-                            (true, true) => aurora_i18n::tr!("common-full-view"),
-                            (true, false) => aurora_i18n::tr!("common-compact-view"),
-                            (false, true) => aurora_i18n::tr!("common-expand"),
-                            (false, false) => aurora_i18n::tr!("common-collapse"),
-                        };
+                        let (icon, tip) = minimize_title_button(minimized);
                         // collapse and expand each with its own choice
                         let minimize_shown = shows(if minimized {
                             title_buttons::EXPAND
@@ -1572,12 +1541,10 @@ impl<'a> Floater<'a> {
                         // The minimized bar leaves help out, so
                         // the name keeps room (#4756): LLFloater::
                         // updateTitleButtons (indra/llui/llfloater.cpp)
-                        // hides help on a minimized floater. A compact
-                        // view is no bar and keeps them.
-                        let bar = minimized && !compact;
+                        // hides help on a minimized floater.
                         let (size_actions, menu_actions) = (&self.size_actions, &self.menu_actions);
                         for (_, (icon, tip, clicked)) in (self.actions.iter_mut().enumerate())
-                            .filter(|(i, _)| !(bar && size_actions.contains(i) || menu_actions.contains(i)))
+                            .filter(|(i, _)| !(minimized && size_actions.contains(i) || menu_actions.contains(i)))
                         {
                             let response = title_button(ui, p, icon).on_hover_text(*tip);
                             #[cfg(test)]
@@ -1587,7 +1554,7 @@ impl<'a> Floater<'a> {
                                 **clicked = true;
                             }
                         }
-                        if let Some(h) = self.help.filter(|_| !bar && shows(title_buttons::HELP)) {
+                        if let Some(h) = self.help.filter(|_| !minimized && shows(title_buttons::HELP)) {
                             let response = title_button(ui, p, "help-circle-filled").on_hover_text(h);
                             #[cfg(test)]
                             ui.ctx()
@@ -1639,7 +1606,7 @@ impl<'a> Floater<'a> {
                     });
                 });
                 primary_title_rect = Some(title_row.response.rect);
-                if !minimized || compact {
+                if !minimized {
                     header_rows(
                         ui,
                         p,
@@ -1711,7 +1678,7 @@ impl<'a> Floater<'a> {
                 // included, and the choice of the buttons
                 let mut pick = None;
                 crate::ui::menu::context_menu(&title_response, p, |ui| {
-                    pick = title_buttons::menu(ui, p, &self.menu_window(minimized, compact));
+                    pick = title_buttons::menu(ui, p, &self.menu_window(minimized));
                 });
                 match pick {
                     Some(title_buttons::Pick::Collapse) => toggle_min = true,
@@ -1753,11 +1720,7 @@ impl<'a> Floater<'a> {
                     title_response.with_new_rect(rect).on_hover_text(tooltip);
                 }
             }
-            if compact {
-                divider(ui, p);
-                ui.add_space(UNDER_DIVIDER);
-                body(ui);
-            } else if !minimized {
+            if !minimized {
                 if flush {
                     ui.add_space(5.0);
                 } else if framed_header.is_none() {
@@ -2634,14 +2597,6 @@ pub fn expand_floater(ctx: &egui::Context, id: &str) {
     to_front(ctx, id);
 }
 
-/// Will the floater `id` change its minimized state at its next frame for a
-/// reason other than its title button: an expand asked for
-/// (`expand_floater`) or a "Reset window positions and sizes" not yet
-/// applied to it.
-pub fn floater_expand_pending(ctx: &egui::Context, id: &str) -> bool {
-    floater_expand_asked(ctx, id) || super::layout::reset_pending(ctx, egui::Id::unique(id))
-}
-
 /// A button, link or shortcut asked the floater `id` to expand
 /// (`expand_floater`) and it has not drawn since: not its title button, not
 /// a window reset.
@@ -2649,9 +2604,10 @@ pub fn floater_expand_asked(ctx: &egui::Context, id: &str) -> bool {
     ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(id).with(EXPAND))).unwrap_or(false)
 }
 
-/// Drops an expand asked for by `expand_floater` that the floater `id` has
-/// not shown yet (a window reset's is left).
-pub fn cancel_expand(ctx: &egui::Context, id: &str) {
+/// What the floater `id` does on its next frame: the expand it was asked
+/// for is applied.
+#[cfg(test)]
+pub(crate) fn expand_applied(ctx: &egui::Context, id: &str) {
     ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique(id).with(EXPAND)));
 }
 
@@ -2859,15 +2815,13 @@ const KEYBOARD: &str = "keyboard";
 /// Root frame of a floater asked to the front (`bring_floater_front`).
 const FRONT: &str = "front";
 
-/// Title-bar minimize / expand icon (#3084). Ordinary floaters: minus while
-/// expanded, square while minimized. Compact bodies (Performance) keep the
-/// arrows-maximize / arrows-minimize pair.
-fn minimize_title_icon(compact: bool, minimized: bool) -> &'static str {
-    match (compact, minimized) {
-        (true, true) => "arrows-maximize",
-        (true, false) => "arrows-minimize",
-        (false, true) => "square",
-        (false, false) => "minus",
+/// Title-bar minimize / expand button (#3084): minus while expanded, square
+/// while minimized, and what it does.
+fn minimize_title_button(minimized: bool) -> (&'static str, &'static str) {
+    if minimized {
+        ("square", aurora_i18n::tr!("common-expand"))
+    } else {
+        ("minus", aurora_i18n::tr!("common-collapse"))
     }
 }
 

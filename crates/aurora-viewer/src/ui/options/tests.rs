@@ -453,8 +453,6 @@ const BEFORE: &[&str] = &[
     "sort_received_items",
     "received_items_since",
     "chat_style",
-    "compact_controls",
-    "compact_movement_controls",
     "lookat.aim",
     "synchronize_animations",
     "plates_hover_expand",

@@ -20,31 +20,25 @@
 
 //! The Controls window: Firestorm's camera controls (LLFloaterCamera,
 //! floater_camera.xml: the orbit and pan joysticks of lljoystickbutton.cpp,
-//! the zoom slider and its buttons, the camera views, object view,
-//! mouselook, the saved camera positions of LLFloaterSaveCameraPreset) and
-//! movement controls (LLFloaterMove, floater_moveview.xml: turn, walk, slide,
-//! fly up and down, walk / run / fly, stop flying, stand up) in one window
-//! with two tabs.
+//! the zoom slider and its buttons, the roll) or movement controls
+//! (LLFloaterMove, floater_moveview.xml: turn, walk, slide, fly up and down,
+//! walk / run / fly, stand up), one window in one compact form
+//! (floater_fs_camera_small.xml): the button pressed says which it shows.
 //! The buttons and the joysticks are held keys: the app moves the avatar and
 //! the camera with them as with the keyboard (`App::update_move_input`).
-//! While the photo window's free camera flies, the camera tab drives it
+//! While the photo window's free camera flies, the window drives it
 //! (Aurora's own: Firestorm has no keyboard free camera, `camera/free.rs`).
 
 use super::widgets::{self, Floater, keycap};
-use crate::camera::{CameraPreset, CameraShot, SavedViews, free};
+use crate::camera::free;
 use crate::keybinds::{Action, Binding, KeyBindings};
 use crate::theme::Palette;
 use egui::{FontId, Pos2, Rect, Sense, Vec2};
 
-/// The Aurora window, and Firestorm's two.
 pub const WINDOW: &str = "controls";
 
-const WIDTH: f32 = 300.0;
-/// The body's width inside the window's margins (`widgets::Floater`).
-#[cfg(test)]
-const INNER: f32 = WIDTH - 24.0;
-/// The minimized window's body: the joysticks and the zoom.
-const COMPACT_WIDTH: f32 = 2.0 * STICK + ZOOM_W + 3.0 * 12.0;
+/// The body: the joysticks and the zoom.
+const WIDTH: f32 = 2.0 * STICK + ZOOM_W + 3.0 * 12.0;
 const STICK: f32 = 88.0;
 const KNOB: f32 = 30.0;
 /// A joystick pulled less than this (of its reach) does nothing
@@ -60,103 +54,28 @@ const ZOOM_BUTTON: f32 = 18.0;
 /// Room between two items of a row of buttons.
 const ROW_GAP: f32 = 4.0;
 const BUTTON_H: f32 = 26.0;
-/// Width of `widgets::icon_button` (the delete button of a saved position).
-const ICON_BUTTON_W: f32 = 20.0;
 /// Room between the body's rows.
 const BODY_GAP: f32 = 8.0;
-/// A key list's row (`caps_rows`).
-const KEY_ROW_H: f32 = 16.0;
-
-// The free camera's tab, from the mockup's third state (maquette-camera,
-// variant A): its body's rows are FREE_GAP apart (`.body` gap); the banner
-// (`.free`) has its padding, its icon, then its text and its button
-// BANNER_GAP apart, and the accent bar on its left; the column between the
-// joysticks holds the up button, the up key, the down key and the down
-// button ROW_GAP apart (`.zoomcol` gap) with KEYS_SPACER between the keys;
-// a field row's label, slider and value are FIELD_GAP apart (`.row`); a key
-// list's keys and what they do are KEYS_LABEL_GAP apart (`.kl`).
-const FREE_GAP: f32 = 10.0;
-const BANNER_PAD_X: f32 = 10.0;
-const BANNER_PAD_Y: f32 = 8.0;
-const BANNER_GAP: f32 = 8.0;
-const BANNER_ICON: f32 = 18.0;
-const BANNER_BAR: f32 = 3.0;
-const KEYS_SPACER: f32 = 8.0;
+/// The free camera's speed: its label, slider and value, this far apart.
 const FIELD_GAP: f32 = 6.0;
-/// "Back"'s padding on each side: in the banner (`.free .btn`) and
-/// minimized (`.btn`).
-const BANNER_BUTTON_PAD: f32 = 8.0;
-const BUTTON_PAD: f32 = 10.0;
 /// The speed's value box at least (`.val` min-width), its text's padding;
 /// the row is as tall as the box.
 const VALUE_MIN_W: f32 = 42.0;
 const VALUE_PAD: Vec2 = Vec2::new(6.0, 3.0);
-const KEYS_LABEL_GAP: f32 = 8.0;
 
+/// What the window shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Tab {
+enum Tab {
     #[default]
     Camera,
     Movement,
 }
 
-/// The compact choice of each tab (#3904): `Settings::compact_controls`
-/// and `Settings::compact_movement_controls`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Compact {
-    pub camera: bool,
-    pub movement: bool,
-}
-
-impl Compact {
-    fn of(self, tab: Tab) -> bool {
-        match tab {
-            Tab::Camera => self.camera,
-            Tab::Movement => self.movement,
-        }
-    }
-
-    fn set(&mut self, tab: Tab, on: bool) {
-        match tab {
-            Tab::Camera => self.camera = on,
-            Tab::Movement => self.movement = on,
-        }
-    }
-}
-
 #[derive(Default)]
 pub struct ControlsUi {
-    pub tab: Tab,
+    tab: Tab,
     /// The flags of the last frame, to see which one was just raised.
     was: (bool, bool),
-    /// The tab shown on the last frame, and whether in the free camera
-    /// (`None`: closed); a tab turned to shows in its saved form.
-    shown: Option<(Tab, bool)>,
-    /// The saved compact choices of the last frame, to apply a change made
-    /// in Preferences while the window is open.
-    compact_seen: Option<Compact>,
-    naming: ShotNaming,
-}
-
-/// The name being typed for a new camera position (the Legacy Viewer's
-/// LLFloaterSaveCameraPreset, inline).
-#[derive(Default)]
-struct ShotNaming {
-    open: bool,
-    /// Give the field the keyboard once, on its next frame. A request on
-    /// every frame interrupts the input method each time (egui's
-    /// `Memory::request_focus`, which egui-winit turns into
-    /// `set_ime_allowed` off then on): a Japanese name could not be
-    /// composed and the IME stalled the viewer (#3889).
-    focus: bool,
-    name: String,
-}
-
-impl ShotNaming {
-    fn start(&mut self) {
-        self.open = true;
-        self.focus = true;
-    }
 }
 
 /// What the window shows of the world.
@@ -165,11 +84,6 @@ pub struct View<'a> {
     pub zoom: f32,
     /// Camera roll in radians.
     pub roll: f32,
-    /// The view the camera shows (`CameraSettings::shown_view`).
-    pub preset: Option<CameraPreset>,
-    pub shots: &'a [CameraShot],
-    /// The views the user saved over their templates.
-    pub views: &'a SavedViews,
     pub flying: bool,
     pub always_run: bool,
     pub seated: bool,
@@ -182,51 +96,27 @@ pub struct View<'a> {
     pub fly_locked: bool,
     pub stand_locked: bool,
     pub mouselook: bool,
-    /// "Object view": a click in the world focuses the camera (Alt+click).
-    pub object_view: bool,
     pub keys: &'a KeyBindings,
-    /// The photo window's free camera, while it flies.
-    pub free: Option<FreeView>,
-}
-
-/// The free camera's settings in the window (the photo window's, never
-/// saved).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct FreeView {
-    /// Metres a second.
-    pub speed: f32,
-    pub no_collisions: bool,
+    /// The photo window's free camera, while it flies: its speed, metres a
+    /// second (never saved).
+    pub free: Option<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ControlAction {
     /// The free camera's speed, metres a second.
     FreeSpeed(f32),
-    FreeCollisions(bool),
     /// "Back": the camera returns to the avatar.
     FreeExit,
-    Preset(CameraPreset),
     /// The orbit joystick's centre (LLJoystickCameraRotate::resetJoystickCamera).
     ResetOrbit,
-    /// The view back (LLFloaterCamera's "reset_view"): the camera behind
-    /// the avatar in the Rear view, its other settings kept.
-    ResetCamera,
     Zoom(f32),
     RollBy(f32),
     LevelRoll,
-    Mouselook,
-    ObjectView,
     Walk,
     Run,
     Fly,
     StandUp,
-    UseShot(usize),
-    SaveShot(String),
-    DeleteShot(usize),
-    /// The camera where it is becomes this view (a view's right click).
-    SaveView(CameraPreset),
-    /// The view back to its template.
-    RestoreView(CameraPreset),
 }
 
 #[derive(Default)]
@@ -242,48 +132,6 @@ pub struct Output {
     pub free_look: Vec2,
 }
 
-/// The Legacy Viewer's camera panel uses icon-only preset cells
-/// (skins/default/xui/en/floater_camera.xml). Aurora also names them:
-/// measure those labels instead of assuming the default font still fits.
-fn controls_width(ctx: &egui::Context, view: &View) -> f32 {
-    let text = |label: &str, font: FontId| ctx.fonts_mut(|f| f.layout_no_wrap(label.to_owned(), font, egui::Color32::PLACEHOLDER).size().x);
-    let regular = |label: &str, size| text(label, FontId::proportional(size));
-    let button_height = (ctx.fonts_mut(|f| f.row_height(&FontId::proportional(12.5))) + 8.0).max(BUTTON_H);
-    let shot = [
-        aurora_i18n::tr!("controls-shots-none"),
-        aurora_i18n::tr!("controls-shots"),
-        aurora_i18n::tr!("controls-use-preset"),
-    ]
-    .into_iter()
-    .map(|label| regular(label, 12.5))
-    .fold(0.0_f32, f32::max)
-        + 46.0
-        // the save square
-        + button_height
-        + ROW_GAP;
-    let tabs = 2.0 * tab_min_width(ctx, view.free.is_some()) + ROW_GAP;
-    (WIDTH).max(tabs + 24.0).max(shot + 24.0)
-}
-
-fn tab_min_width(ctx: &egui::Context, free: bool) -> f32 {
-    let camera = if free {
-        aurora_i18n::tr!("controls-free-title")
-    } else {
-        aurora_i18n::tr!("controls-tab-camera")
-    };
-    let font = FontId::new(12.5, crate::ui::fonts::semibold(ctx));
-    [camera, aurora_i18n::tr!("controls-tab-movement")]
-        .into_iter()
-        .map(|label| {
-            ctx.fonts_mut(|f| {
-                f.layout_no_wrap(label.to_owned(), font.clone(), egui::Color32::PLACEHOLDER)
-                    .size()
-                    .x
-            }) + 44.0
-        })
-        .fold(0.0_f32, f32::max)
-}
-
 /// A button's height at the interface's text size.
 fn control_height(ui: &egui::Ui) -> f32 {
     (ui.painter()
@@ -296,325 +144,48 @@ fn control_height(ui: &egui::Ui) -> f32 {
 
 impl ControlsUi {
     /// The window (`camera` / `movement`: the toolbar's View and Movement,
-    /// the World menu's entries; either opens it on its tab). `compact` is the saved
-    /// compact choice of each tab (`Compact`): the title bar's compact /
-    /// full button (or a double-click on the title bar, as on every window)
-    /// sets the shown tab's, and a tab shows that way.
-    pub fn show(
-        &mut self,
-        ctx: &egui::Context,
-        p: &Palette,
-        camera: &mut bool,
-        movement: &mut bool,
-        compact: &mut Compact,
-        view: &View,
-    ) -> Output {
+    /// the World menu's entries; either turns it to its own controls):
+    /// the camera's joysticks, zoom and roll (floater_fs_camera_small.xml),
+    /// the movement pad (floater_moveview.xml), or the free camera's
+    /// joysticks, speed and way back.
+    pub fn show(&mut self, ctx: &egui::Context, p: &Palette, camera: &mut bool, movement: &mut bool, view: &View) -> Output {
         let mut out = Output::default();
-        // the free camera keeps Aurora's window (Firestorm has none)
-
         sync_tab(self, camera, movement);
         if view.free.is_some() {
             self.tab = Tab::Camera;
         }
         let mut open = *camera || *movement;
         if open {
-            // #3904: compact is a form each tab keeps, chosen by the title
-            // button or in Preferences, not a minimize forgotten on closing:
-            // a tab shows in its saved form whenever it is turned to (the
-            // toolbar, a menu, its tab, an opening) or its choice changes in
-            // Preferences. A difference from the Legacy Viewer, whose small
-            // camera window is a separate floater behind a setting
-            // (FSUseSmallCameraFloater, floater_fs_camera_small.xml): here it
-            // stays the one window, and its title button switches it.
-            // The free camera's compact window is its own.
-            let free = view.free.is_some();
-            let saved = compact.of(self.tab);
-            let entered = self.shown != Some((self.tab, free));
-            let switched = self.compact_seen.is_some_and(|seen| seen.of(self.tab) != saved);
-            // a "Reset window positions and sizes" made while it was closed
-            // expands it at this opening, after the saved form is applied:
-            // applied again at the next frame
-            let reset_on_opening = entered && crate::ui::layout::reset_pending(ctx, egui::Id::unique(WINDOW));
-            if (entered || switched) && !free {
-                // the Movement button's expand (#1815) yields to a compact
-                // movement saved
-                let minimized = widgets::floater_minimized(ctx, WINDOW);
-                if saved {
-                    widgets::cancel_expand(ctx, WINDOW);
-                    if !minimized {
-                        widgets::minimize_floater(ctx, WINDOW);
-                    }
-                } else if minimized {
-                    // an expand asked for, so not the title button
-                    widgets::expand_floater(ctx, WINDOW);
-                }
-            }
-            let shown = self.tab;
             let screen = ctx.content_rect();
-            let minimized = widgets::floater_minimized(ctx, WINDOW);
-            // an expand asked for elsewhere (the Movement button, the photo
-            // window's Controls, a window reset) is not the title button
-            let asked = widgets::floater_expand_pending(ctx, WINDOW);
-            // minimized, the free camera names the window
-            let title = match view.free {
-                Some(_) if minimized => aurora_i18n::tr!("controls-free-title"),
-                _ => aurora_i18n::tr!("controls-title"),
+            let title = match (view.free, self.tab) {
+                (Some(_), _) => aurora_i18n::tr!("controls-free-title"),
+                (None, Tab::Camera) => aurora_i18n::tr!("controls-tab-camera"),
+                (None, Tab::Movement) => aurora_i18n::tr!("controls-tab-movement"),
             };
             Floater::new(
                 WINDOW,
                 title,
-                Pos2::new(screen.left() + 24.0, screen.bottom() - 460.0),
-                Vec2::new(controls_width(ctx, view), 420.0),
+                Pos2::new(screen.left() + 24.0, screen.bottom() - 320.0),
+                Vec2::new(WIDTH + 24.0, 180.0),
             )
             .fixed()
             .auto_height()
-            .compact_when_minimized(COMPACT_WIDTH + 20.0)
             .show(ctx, p, &mut open, |ui| {
-                // minimized: the camera's joysticks, zoom and roll (the
-                // mockup's compact window), the movement pad, or the free
-                // camera's joysticks, speed and way back
-                if widgets::floater_minimized(ui.ctx(), WINDOW) {
-                    match (view.free, self.tab) {
-                        (Some(free), _) => free_compact(ui, p, view, free, &mut out),
-                        // the Movement tab compact: the Legacy Viewer's
-                        // movement window, the pad and walk / run / fly
-                        (None, Tab::Movement) => classic_movement(ui, p, view, &mut out),
-                        (None, Tab::Camera) => {
-                            sticks(ui, p, view, &mut out, COMPACT_WIDTH);
-                            roll_controls(ui, p, view, &mut out);
-                        }
+                ui.set_width(WIDTH);
+                match (view.free, self.tab) {
+                    (Some(speed), _) => free_camera(ui, p, view, speed, &mut out),
+                    (None, Tab::Movement) => movement_pad(ui, p, view, &mut out),
+                    (None, Tab::Camera) => {
+                        sticks(ui, p, view, &mut out);
+                        roll_controls(ui, p, view, &mut out);
                     }
-                } else {
-                    self.body(ui, p, view, &mut out);
                 }
             });
-            // the title button switched it (or a double-click on the title
-            // bar, which every window takes as its button): the one change
-            // kept as the choice (a close expands it too; an expand asked for elsewhere
-            // and the free camera's own compact window are not choices of
-            // the camera's form)
-            let now = widgets::floater_minimized(ctx, WINDOW);
-            let by_title = open && now != minimized && !asked;
-            if let Some(chosen) = compact_choice(by_title, now, free) {
-                compact.set(shown, chosen);
-            }
-            // a tab just clicked shows in its form from the next frame; closed
-            // here (its cross, a close asked for), it opens again as entered
-            self.shown = (open && !reset_on_opening).then_some((shown, free));
-        } else {
-            self.shown = None;
         }
-        if open {
-            *camera = self.tab == Tab::Camera;
-            *movement = self.tab == Tab::Movement;
-        } else {
-            *camera = false;
-            *movement = false;
-        }
+        *camera = open && self.tab == Tab::Camera;
+        *movement = open && self.tab == Tab::Movement;
         self.was = (*camera, *movement);
-        self.compact_seen = Some(*compact);
         out
-    }
-
-    fn body(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
-        ui.spacing_mut().item_spacing.y = BODY_GAP;
-        let width = ui.available_width();
-        let tab_min = tab_min_width(ui.ctx(), view.free.is_some());
-        let tab_width = if width >= 2.0 * tab_min + ROW_GAP {
-            (width - ROW_GAP) / 2.0
-        } else {
-            width
-        };
-        // Two equal tabs, stacked if the screen cannot fit both labels;
-        // the free camera takes the first and greys the other.
-        let free = view.free.is_some();
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::splat(ROW_GAP);
-            for (tab, icon, label) in [
-                (Tab::Camera, "video-filled", aurora_i18n::tr!("controls-tab-camera")),
-                (Tab::Movement, "walk", aurora_i18n::tr!("controls-tab-movement")),
-            ] {
-                let label = if free && tab == Tab::Camera {
-                    aurora_i18n::tr!("controls-free-title")
-                } else {
-                    label
-                };
-                let enabled = !free || tab == Tab::Camera;
-                let why = aurora_i18n::tr!("controls-free-movement-off");
-                if widgets::pill_tab_wide(ui, p, icon, label, self.tab == tab, tab_width, enabled, why).clicked() {
-                    self.tab = tab;
-                }
-            }
-        });
-        match (self.tab, view.free) {
-            (Tab::Camera, Some(free)) => free_tab(ui, p, view, free, out),
-            (Tab::Camera, None) => self.camera_tab(ui, p, view, out),
-            (Tab::Movement, _) => movement_tab(ui, p, view, out),
-        }
-    }
-
-    fn camera_tab(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
-        let width = ui.available_width();
-        sticks(ui, p, view, out, width);
-        roll_controls(ui, p, view, out);
-        // the four views of Preferences › Camera, in one click
-        let presets = [
-            (CameraPreset::Rear, "user"),
-            (CameraPreset::Front, "user-circle"),
-            (CameraPreset::Side, "user-square"),
-            (CameraPreset::Shoulder, "user-scan"),
-        ];
-        let widest = presets
-            .iter()
-            .map(|(preset, _)| {
-                ui.painter()
-                    .layout_no_wrap(short_view(*preset).to_owned(), FontId::proportional(11.0), p.ink)
-                    .size()
-                    .x
-                    + 16.0
-            })
-            .fold(0.0_f32, f32::max);
-        let columns = ((width + ROW_GAP) / (widest + ROW_GAP)).floor().clamp(1.0, 4.0) as usize;
-        let chip_width = (width - ROW_GAP * (columns - 1) as f32) / columns as f32;
-        for row in presets.chunks(columns) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = ROW_GAP;
-                for &(preset, icon) in row {
-                    let chip = view_chip(ui, p, icon, short_view(preset), view.preset == Some(preset), chip_width);
-                    view_menu(&chip, p, view, preset, out);
-                    if chip.on_hover_text(view_tip(preset)).clicked() {
-                        out.actions.push(ControlAction::Preset(preset));
-                    }
-                }
-            });
-        }
-        // Equal action buttons wrap before their text would collide. The
-        // saved positions below still fill the row up to its square button.
-        let height = control_height(ui);
-        let grid = ButtonGrid::with_height(width, height);
-        let key = pad_binding(view.keys, Action::Mouselook);
-        let button_min = widgets::action_button_keyed_content(ui, "box", aurora_i18n::tr!("controls-object-view"), None).max(
-            widgets::action_button_keyed_content(ui, "eye-filled", aurora_i18n::tr!("common-mouselook"), key.as_ref()),
-        ) + 12.0;
-        let button_width = grid.button.max(button_min).min(width);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = Vec2::splat(ROW_GAP);
-            let object = widgets::action_button(
-                ui,
-                p,
-                "box",
-                aurora_i18n::tr!("controls-object-view"),
-                if view.object_view {
-                    widgets::ActionKind::Primary
-                } else {
-                    widgets::ActionKind::Flat
-                },
-                Vec2::new(button_width, height),
-            )
-            .on_hover_text(aurora_i18n::tr!("controls-object-view-tip"));
-            if object.clicked() {
-                out.actions.push(ControlAction::ObjectView);
-            }
-            let mouselook = widgets::action_button_keyed(
-                ui,
-                p,
-                "eye-filled",
-                aurora_i18n::tr!("common-mouselook"),
-                widgets::ActionKind::Flat,
-                Vec2::new(button_width, height),
-                true,
-                pad_binding(view.keys, Action::Mouselook).as_ref(),
-            );
-            if mouselook.clicked() {
-                out.actions.push(ControlAction::Mouselook);
-            }
-            // the icon of the Legacy Viewer's reset_view button and
-            // the previews' "Reset view"
-            if square_button(ui, p, "refresh", aurora_i18n::tr!("controls-reset-rear-view")) {
-                out.actions.push(ControlAction::ResetCamera);
-            }
-        });
-        // no list of the Alt-camera's keys below: they move the camera
-        // without this window (#1035), and floater_camera.xml has none
-        self.shots(ui, p, view, out, &grid);
-    }
-
-    /// The saved camera positions (Firestorm's camera presets): a field
-    /// and the save button under the reset.
-    fn shots(&mut self, ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output, grid: &ButtonGrid) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = ROW_GAP;
-            if self.naming.open {
-                if let Some(name) = name_row(ui, p, &mut self.naming, grid.field) {
-                    out.actions.push(ControlAction::SaveShot(name));
-                }
-                return;
-            }
-            let text = if view.shots.is_empty() {
-                aurora_i18n::tr!("controls-shots-none")
-            } else {
-                aurora_i18n::tr!("controls-shots")
-            };
-            let field = widgets::action_button(
-                ui,
-                p,
-                "bookmark-filled",
-                text,
-                widgets::ActionKind::Flat,
-                Vec2::new(grid.field, control_height(ui)),
-            );
-            egui::Popup::menu(&field).show(|ui| {
-                ui.set_min_width(grid.field);
-                for (i, shot) in view.shots.iter().enumerate() {
-                    ui.horizontal(|ui| {
-                        // the row takes the menu's width less the delete
-                        // button: a full-width row pushed the button out and
-                        // the menu widened by that much every frame (#718)
-                        let room = ui.available_width() - ICON_BUTTON_W - ui.spacing().item_spacing.x;
-                        let used = ui.scope(|ui| {
-                            ui.set_max_width(room);
-                            super::menu::item(ui, p, "bookmark-filled", &shot.name)
-                        });
-                        if used.inner {
-                            out.actions.push(ControlAction::UseShot(i));
-                        }
-                        if widgets::icon_button(ui, p, "trash-filled", aurora_i18n::tr!("controls-shot-delete"), true) {
-                            out.actions.push(ControlAction::DeleteShot(i));
-                        }
-                    });
-                }
-            });
-            if square_button(ui, p, "device-floppy-filled", aurora_i18n::tr!("controls-shot-save-tip")) {
-                self.naming.start();
-            }
-        });
-    }
-}
-
-/// The columns of the camera tab's button rows, from the body's width:
-/// two equal buttons and a square one at the end; the saved positions'
-/// field spans the two buttons, its button sits under the square one.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ButtonGrid {
-    pub button: f32,
-    pub field: f32,
-    /// Left edge of the square button, from the row's left.
-    pub square_left: f32,
-}
-
-impl ButtonGrid {
-    #[cfg(test)]
-    pub fn new(width: f32) -> ButtonGrid {
-        Self::with_height(width, BUTTON_H)
-    }
-
-    fn with_height(width: f32, height: f32) -> ButtonGrid {
-        let button = (width - height - 2.0 * ROW_GAP) / 2.0;
-        ButtonGrid {
-            button,
-            field: 2.0 * button + ROW_GAP,
-            square_left: 2.0 * (button + ROW_GAP),
-        }
     }
 }
 
@@ -630,12 +201,7 @@ pub struct SticksRow {
 
 impl SticksRow {
     pub fn new(row: Rect) -> SticksRow {
-        SticksRow::sized(row, STICK, ZOOM_W)
-    }
-
-    /// Joysticks `stick` wide and a zoom `zoom_w` wide (the Classic
-    /// style's small camera window), spread as `new` spreads them.
-    pub fn sized(row: Rect, stick: f32, zoom_w: f32) -> SticksRow {
+        let (stick, zoom_w) = (STICK, ZOOM_W);
         let gap = (row.width() - 2.0 * stick - zoom_w) / 4.0;
         let y = row.center().y;
         let at = |left: f32, w: f32| Rect::from_center_size(egui::pos2(left + w / 2.0, y), Vec2::new(w, stick));
@@ -646,76 +212,25 @@ impl SticksRow {
     }
 }
 
-/// The free camera's banner, from its top left corner and width: the icon
-/// and the text on the left, the way back on the right, all centred on the
-/// banner's height, which the taller of them sets.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Banner {
-    pub rect: Rect,
-    pub icon: Rect,
-    /// Top left corner of the text.
-    pub text: Pos2,
-    pub button: Rect,
-}
-
-impl Banner {
-    /// What the text may take beside the icon and a button `button_w` wide.
-    pub fn text_width(width: f32, button_w: f32) -> f32 {
-        width - 2.0 * BANNER_PAD_X - BANNER_ICON - 2.0 * BANNER_GAP - button_w
-    }
-
-    pub fn new(min: Pos2, width: f32, button_w: f32, text_h: f32) -> Banner {
-        let inner = text_h.max(BANNER_ICON).max(BUTTON_H);
-        let rect = Rect::from_min_size(min, Vec2::new(width, inner + 2.0 * BANNER_PAD_Y));
-        let y = rect.center().y;
-        let icon = Rect::from_min_size(
-            egui::pos2(rect.left() + BANNER_PAD_X, y - BANNER_ICON / 2.0),
-            Vec2::splat(BANNER_ICON),
-        );
-        let button = Rect::from_min_size(
-            egui::pos2(rect.right() - BANNER_PAD_X - button_w, y - BUTTON_H / 2.0),
-            Vec2::new(button_w, BUTTON_H),
-        );
-        Banner {
-            rect,
-            icon,
-            text: egui::pos2(icon.right() + BANNER_GAP, y - text_h / 2.0),
-            button,
-        }
-    }
-}
-
-/// The free camera's column between the joysticks, centred on `center`:
-/// up, its key, its spacer, the down key, down; minimized, the two buttons
-/// only.
+/// The free camera's up and down buttons, one over the other in the middle
+/// of the joysticks' block.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FreeColumn {
     pub up: Rect,
     pub down: Rect,
-    /// Centres of the up and down keys.
-    pub keys: Option<(Pos2, Pos2)>,
 }
 
 impl FreeColumn {
-    /// `key`: the keys' height (`keycap::HEIGHT`), None without them.
-    pub fn new(center: Pos2, key: Option<f32>) -> FreeColumn {
-        let height = match key {
-            Some(key) => 2.0 * BUTTON_H + 2.0 * key + KEYS_SPACER + 4.0 * ROW_GAP,
-            None => 2.0 * BUTTON_H + ROW_GAP,
-        };
-        let top = center.y - height / 2.0;
-        let up = Rect::from_min_size(egui::pos2(center.x - BUTTON_H / 2.0, top), Vec2::splat(BUTTON_H));
-        let down = Rect::from_min_size(egui::pos2(up.left(), top + height - BUTTON_H), Vec2::splat(BUTTON_H));
-        let keys = key.map(|key| {
-            let up_key = egui::pos2(center.x, up.bottom() + ROW_GAP + key / 2.0);
-            let down_key = egui::pos2(center.x, down.top() - ROW_GAP - key / 2.0);
-            (up_key, down_key)
-        });
-        FreeColumn { up, down, keys }
+    pub fn new(center: Pos2) -> FreeColumn {
+        let half = Vec2::new(0.0, (BUTTON_H + ROW_GAP) / 2.0);
+        FreeColumn {
+            up: Rect::from_center_size(center - half, Vec2::splat(BUTTON_H)),
+            down: Rect::from_center_size(center + half, Vec2::splat(BUTTON_H)),
+        }
     }
 }
 
-/// A field row of the free camera's tab: its name on the left, the value
+/// The free camera's speed row: its name on the left, the value
 /// box against the right, the slider between them, FIELD_GAP apart, all as
 /// tall as the row.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -756,49 +271,30 @@ fn parse_speed(text: &str) -> Option<f64> {
     )
 }
 
-/// The compact choice the title button just made for the tab shown
-/// (`by_title`: the window went `now` compact or full by its title
-/// button), kept outside the free camera, whose compact window is its own
-/// (#3904).
-fn compact_choice(by_title: bool, now: bool, free: bool) -> Option<bool> {
-    (by_title && !free).then_some(now)
-}
-
-/// A flag just raised opens the window on its tab; otherwise it stays.
 /// The camera (`movement` false) or movement controls asked for by a
 /// toolbar button or a shortcut (`toggle`, LLFloaterReg::toggleInstance) or
-/// a menu item that only opens (`toggle` false, LLFloaterReg::showInstance:
-/// the camera presets' Camera controls). Compact, the window shows
-/// the tab it is on (#3904): the button of that tab closes it with
-/// `toggle`, as it closes the full window; the other tab's button turns
-/// to it (#1815), in that tab's saved form (`ControlsUi::show`).
+/// a menu item that only opens (`toggle` false, LLFloaterReg::showInstance).
+/// The button of what the window shows closes it; the other one's turns it
+/// to its own controls (#1815); minimized, it expands.
 pub fn request(ctx: &egui::Context, camera: &mut bool, movement: &mut bool, want_movement: bool, toggle: bool) {
     let other = if want_movement { *camera } else { *movement };
     let open = if want_movement { movement } else { camera };
-    let compact = widgets::floater_minimized(ctx, WINDOW);
-    if *open {
-        if compact && toggle {
-            // as its cross does: it opens again as the saved choice says,
-            // not as it was left
-            widgets::close_floater(ctx, WINDOW);
-        } else if compact {
-            // shown: to the front, compact still
-            ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, egui::Id::unique(WINDOW)));
-        } else if toggle {
-            // (the other tab's button still on, the window stays)
-            *open = false;
-        }
-    } else if other {
-        // (`ControlsUi::show` turns to the tab just asked for, in its form)
+    let shown = *open || other;
+    if shown && widgets::floater_minimized(ctx, WINDOW) {
         *open = true;
-        if compact && want_movement {
-            widgets::expand_floater(ctx, WINDOW);
-        }
+        widgets::expand_floater(ctx, WINDOW);
+    } else if *open && toggle {
+        *open = false;
+    } else if shown {
+        // (`ControlsUi::show` turns to the one just asked for)
+        *open = true;
+        ctx.move_to_top(egui::LayerId::new(egui::Order::Middle, egui::Id::unique(WINDOW)));
     } else {
         widgets::open_floater(ctx, WINDOW, open);
     }
 }
 
+/// A flag just raised turns the window to its controls; otherwise it stays.
 fn sync_tab(ui: &mut ControlsUi, camera: &mut bool, movement: &mut bool) {
     if *movement && !ui.was.1 {
         ui.tab = Tab::Movement;
@@ -868,9 +364,10 @@ fn roll_held(ui: &egui::Ui, response: &egui::Response, direction: f32, out: &mut
 }
 
 /// The orbit and pan joysticks, with zoom between them.
-fn sticks(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output, width: f32) {
+fn sticks(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
     // (drawn in place, then the row is taken: the slider's own ui must not
     // move the parent's cursor)
+    let width = ui.available_width();
     let row = Rect::from_min_size(ui.cursor().min, Vec2::new(width, STICK));
     let at = SticksRow::new(row);
     let orbit = joystick(ui, p, at.orbit, "rotate-360", aurora_i18n::tr!("controls-orbit-tip"));
@@ -930,96 +427,6 @@ fn stick_captions(ui: &egui::Ui, p: &Palette, at: &SticksRow, top: f32, names: [
     height
 }
 
-/// The free camera's tab (the mockup's third state): the banner and its way
-/// back, the move and look joysticks with up / down between them, the
-/// speed, the collisions and the keys.
-fn free_tab(ui: &mut egui::Ui, p: &Palette, view: &View, free: FreeView, out: &mut Output) {
-    banner(ui, p, view, out);
-    ui.spacing_mut().item_spacing.y = FREE_GAP;
-    free_sticks(ui, p, view, out, ui.available_width(), true);
-    speed_row(ui, p, free, out);
-    collisions_row(ui, p, free, out);
-    // the keys, as the keyboard drives the free camera
-    let key = |a: Action| pad_binding(view.keys, a).map(KeyPart::Key);
-    let plain = |code| {
-        KeyPart::Key(Binding {
-            input: crate::keybinds::Input::key(code),
-            ctrl: false,
-            shift: false,
-            alt: false,
-        })
-    };
-    ui.spacing_mut().item_spacing.y = ROW_GAP;
-    key_rows(
-        ui,
-        p,
-        &[
-            (
-                [Action::Forward, Action::Left, Action::Back, Action::Right]
-                    .into_iter()
-                    .filter_map(key)
-                    .collect(),
-                aurora_i18n::tr!("controls-free-keys-move"),
-            ),
-            (
-                [Action::Up, Action::Down].into_iter().filter_map(key).collect(),
-                aurora_i18n::tr!("controls-up-down"),
-            ),
-            (
-                vec![KeyPart::Text(aurora_i18n::tr!("controls-free-keys-mouse"))],
-                aurora_i18n::tr!("controls-free-keys-look"),
-            ),
-            (
-                vec![
-                    plain(winit::keyboard::KeyCode::ShiftLeft),
-                    KeyPart::Text("/"),
-                    plain(winit::keyboard::KeyCode::ControlLeft),
-                ],
-                aurora_i18n::tr!("controls-free-keys-speed"),
-            ),
-        ],
-        KEYS_LABEL_GAP,
-    );
-}
-
-/// The banner on top of the free camera's tab: what flies, and the way back
-/// with its key.
-fn banner(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
-    let key = pad_binding(view.keys, Action::ResetCamera);
-    let back = aurora_i18n::tr!("controls-free-back");
-    let button_w = widgets::action_button_keyed_content(ui, "user-filled", back, key.as_ref()) + 2.0 * BANNER_BUTTON_PAD;
-    let width = ui.available_width();
-    let wrap = Banner::text_width(width, button_w);
-    let title = ui.painter().layout(
-        aurora_i18n::tr!("controls-free-title").to_owned(),
-        FontId::new(12.5, crate::ui::fonts::semibold(ui.ctx())),
-        p.ink,
-        wrap,
-    );
-    let sub = ui.painter().layout(
-        aurora_i18n::tr!("controls-free-stays").to_owned(),
-        FontId::proportional(11.0),
-        p.muted,
-        wrap,
-    );
-    let at = Banner::new(ui.cursor().min, width, button_w, title.size().y + sub.size().y);
-    let (rect, _) = ui.allocate_exact_size(at.rect.size(), Sense::hover());
-    let radius = ui.visuals().window_corner_radius;
-    ui.painter().rect_filled(rect, radius, p.violet.gamma_multiply(0.16));
-    // the accent bar along the left edge, inside the banner's corners
-    let bar = Rect::from_min_size(rect.min, Vec2::new(BANNER_BAR, rect.height()));
-    let left = egui::CornerRadius { ne: 0, se: 0, ..radius };
-    ui.painter().rect_filled(bar, left, p.violet);
-    paint_icon(ui, "video-filled", at.icon.center(), BANNER_ICON, p.violet_light);
-    let title_h = title.size().y;
-    ui.painter().galley(at.text, title, p.ink);
-    ui.painter().galley(at.text + Vec2::new(0.0, title_h), sub, p.muted);
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at.button));
-    if back_button(&mut child, p, key.as_ref(), at.button.width()) {
-        out.actions.push(ControlAction::FreeExit);
-    }
-}
-
 /// "Back" and its key (the reset camera's, Escape by default).
 fn back_button(ui: &mut egui::Ui, p: &Palette, key: Option<&Binding>, width: f32) -> bool {
     widgets::action_button_keyed(
@@ -1036,16 +443,17 @@ fn back_button(ui: &mut egui::Ui, p: &Palette, key: Option<&Binding>, width: f32
     .clicked()
 }
 
-/// The move and look joysticks on the camera tab's line, up and down
-/// between them (with their keys unless minimized).
-fn free_sticks(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output, width: f32, full: bool) {
+/// The move and look joysticks on the camera's line, up and down between
+/// them.
+fn free_sticks(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
+    let width = ui.available_width();
     let row = Rect::from_min_size(ui.cursor().min, Vec2::new(width, STICK));
     let at = SticksRow::new(row);
     out.free_move = past_dead_zone(joystick(ui, p, at.orbit, "arrows-move", aurora_i18n::tr!("controls-free-move-tip")).dir);
     out.free_look = past_dead_zone(joystick(ui, p, at.pan, "eye-filled", aurora_i18n::tr!("controls-free-look-tip")).dir);
     // the column on the middle of the joysticks with their names
     let block = Rect::from_min_size(row.min, Vec2::new(width, STICK + CAPTION_H));
-    let column = FreeColumn::new(egui::pos2(at.zoom.center().x, block.center().y), full.then_some(keycap::HEIGHT));
+    let column = FreeColumn::new(egui::pos2(at.zoom.center().x, block.center().y));
     for (rect, icon, action, tip) in [
         (column.up, "chevrons-up", Action::Up, aurora_i18n::tr!("controls-free-up")),
         (column.down, "chevrons-down", Action::Down, aurora_i18n::tr!("controls-free-down")),
@@ -1058,26 +466,13 @@ fn free_sticks(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output, wi
             out.held.push(action);
         }
     }
-    if let Some((up, down)) = column.keys {
-        for (center, action) in [(up, Action::Up), (down, Action::Down)] {
-            if let Some(b) = pad_binding(view.keys, action) {
-                let caps = keycap::caps(ui, &b, p.panel);
-                let w = keycap::row_width(&caps);
-                keycap::paint_row(ui, p, &caps, egui::pos2(center.x - w / 2.0, center.y), p.panel);
-            }
-        }
-    }
-    let walk = if full {
-        aurora_i18n::tr!("controls-free-move")
-    } else {
-        aurora_i18n::tr!("controls-free-move-short")
-    };
-    let captions = stick_captions(ui, p, &at, row.bottom(), [walk, aurora_i18n::tr!("controls-free-look")]);
+    let names = [aurora_i18n::tr!("controls-free-move-short"), aurora_i18n::tr!("controls-free-look")];
+    let captions = stick_captions(ui, p, &at, row.bottom(), names);
     ui.allocate_rect(Rect::from_min_size(block.min, Vec2::new(width, STICK + captions)), Sense::hover());
 }
 
 /// The free camera's speed: its name, a slider and the value typed or shown.
-fn speed_row(ui: &mut egui::Ui, p: &Palette, free: FreeView, out: &mut Output) {
+fn speed_row(ui: &mut egui::Ui, p: &Palette, free: f32, out: &mut Output) {
     let label = field_label(ui, p, aurora_i18n::tr!("controls-free-speed"));
     // as wide as the widest value, so the slider does not move with it
     let font = ui.style().drag_value_text_style.resolve(ui.style());
@@ -1091,7 +486,7 @@ fn speed_row(ui: &mut egui::Ui, p: &Palette, free: FreeView, out: &mut Output) {
     let at = FieldRow::new(rect, label.size().x, value_w);
     let label_at = crate::ui::widgets::row_text_origin(ui.painter(), &label, at.label.left(), at.label.center().y);
     ui.painter().galley(label_at, label, p.ink);
-    let mut speed = free.speed;
+    let mut speed = free;
     // the slider and the box exactly in their places, as tall as the row
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     child.spacing_mut().slider_width = at.slider.width();
@@ -1119,95 +514,16 @@ fn field_label(ui: &egui::Ui, p: &Palette, text: &str) -> std::sync::Arc<egui::G
     ui.painter().layout_no_wrap(text.to_owned(), FontId::proportional(12.5), p.ink)
 }
 
-/// "No collisions": its name on the left, its switch against the right.
-fn collisions_row(ui: &mut egui::Ui, p: &Palette, free: FreeView, out: &mut Output) {
-    let label = field_label(ui, p, aurora_i18n::tr!("controls-free-no-collisions"));
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), widgets::SWITCH_SIZE.y), Sense::hover());
-    let at = crate::ui::widgets::row_text_origin(ui.painter(), &label, rect.left(), rect.center().y);
-    ui.painter().galley(at, label, p.ink);
-    let switch = Rect::from_min_size(egui::pos2(rect.right() - widgets::SWITCH_SIZE.x, rect.top()), widgets::SWITCH_SIZE);
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(switch));
-    let mut on = free.no_collisions;
-    let sw = widgets::switch(&mut child, p, &mut on);
-    if sw.on_hover_text(aurora_i18n::tr!("controls-free-no-collisions-tip")).changed() {
-        out.actions.push(ControlAction::FreeCollisions(on));
-    }
-}
-
-/// Minimized during the free camera (the mockup's compact state): the two
-/// joysticks, up and down, the speed and the way back.
-fn free_compact(ui: &mut egui::Ui, p: &Palette, view: &View, free: FreeView, out: &mut Output) {
-    ui.set_width(COMPACT_WIDTH);
+/// The free camera: the two joysticks, up and down, the speed and the way
+/// back.
+fn free_camera(ui: &mut egui::Ui, p: &Palette, view: &View, speed: f32, out: &mut Output) {
     ui.spacing_mut().item_spacing.y = BODY_GAP;
-    free_sticks(ui, p, view, out, COMPACT_WIDTH, false);
+    free_sticks(ui, p, view, out);
+    speed_row(ui, p, speed, out);
     let key = pad_binding(view.keys, Action::ResetCamera);
-    let back = aurora_i18n::tr!("controls-free-back");
-    let button_w = widgets::action_button_keyed_content(ui, "user-filled", back, key.as_ref()) + 2.0 * BUTTON_PAD;
-    let (row, _) = ui.allocate_exact_size(Vec2::new(COMPACT_WIDTH, BUTTON_H), Sense::hover());
-    ui.painter().text(
-        egui::pos2(row.left(), row.center().y),
-        egui::Align2::LEFT_CENTER,
-        speed_text(free.speed),
-        egui::FontId::proportional(11.0),
-        p.muted,
-    );
-    let button = Rect::from_min_size(egui::pos2(row.right() - button_w, row.top()), Vec2::new(button_w, BUTTON_H));
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(button));
-    if back_button(&mut child, p, key.as_ref(), button_w) {
+    if back_button(ui, p, key.as_ref(), ui.available_width()) {
         out.actions.push(ControlAction::FreeExit);
     }
-}
-
-fn movement_tab(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
-    pad(ui, p, view, out);
-    modes(ui, p, view, out);
-    // Stop flying and Stand up stay in place, greyed when they do not apply
-    // (panel_stand_stop_flying shows them only then), so the window keeps
-    // its layout
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = ROW_GAP;
-        let w = (ui.available_width() - ROW_GAP) / 2.0;
-        let stop = widgets::action_button_keyed(
-            ui,
-            p,
-            "plane-departure-filled",
-            aurora_i18n::tr!("ui-bars-stop-flying"),
-            widgets::ActionKind::Flat,
-            Vec2::new(w, BUTTON_H),
-            view.flying,
-            pad_binding(view.keys, Action::Fly).as_ref(),
-        );
-        if stop.clicked() && view.flying {
-            out.actions.push(ControlAction::Fly);
-        }
-        let stand = widgets::action_button_if(
-            ui,
-            p,
-            "man-filled",
-            aurora_i18n::tr!("common-stand-up"),
-            widgets::ActionKind::Flat,
-            Vec2::new(w, BUTTON_H),
-            view.seated && !view.stand_locked,
-        );
-        if stand.clicked() && view.seated && !view.stand_locked {
-            out.actions.push(ControlAction::StandUp);
-        }
-    });
-    let first = |a: Action| view.keys.get(a)[0].clone();
-    caps_rows(
-        ui,
-        p,
-        &[
-            (
-                pad_binding(view.keys, Action::AlwaysRun).into_iter().collect(),
-                aurora_i18n::tr!("keybinds-always-run"),
-            ),
-            (
-                first(Action::Up).into_iter().chain(first(Action::Down)).collect(),
-                aurora_i18n::tr!("controls-up-down"),
-            ),
-        ],
-    );
 }
 
 /// Firestorm's eight buttons: turn, forward, turn, up / slide, back,
@@ -1289,33 +605,6 @@ fn pad_opposes(a: Action, b: Action) -> bool {
     )
 }
 
-/// Walk, run, fly (floater_moveview.xml's mode buttons).
-fn modes(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
-    let mut mode = if view.flying {
-        2
-    } else if view.always_run {
-        1
-    } else {
-        0
-    };
-    let options = [
-        ("walk", aurora_i18n::tr!("controls-walk"), ControlAction::Walk),
-        ("run", aurora_i18n::tr!("controls-run"), ControlAction::Run),
-        ("plane-tilt-filled", aurora_i18n::tr!("common-fly"), ControlAction::Fly),
-    ];
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        let w = (ui.available_width() - 8.0) / 3.0;
-        for (n, (icon, label, action)) in options.into_iter().enumerate() {
-            let enabled = !mode_locked(view, &action);
-            if mode_button(ui, p, icon, label, n == mode, enabled, w).clicked() && n != mode && enabled {
-                mode = n;
-                out.actions.push(action);
-            }
-        }
-    });
-}
-
 /// Whether a movement mode's button is greyed (`View::run_locked`,
 /// `View::fly_locked`); Walk never is.
 fn mode_locked(view: &View, action: &ControlAction) -> bool {
@@ -1327,7 +616,7 @@ fn mode_locked(view: &View, action: &ControlAction) -> bool {
 }
 
 /// Firestorm's movement window: the 4 × 2 buttons, then walk / run / fly.
-fn classic_movement(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
+fn movement_pad(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Output) {
     ui.spacing_mut().item_spacing.y = 6.0;
     pad(ui, p, view, out);
     ui.horizontal(|ui| {
@@ -1363,70 +652,6 @@ fn classic_movement(ui: &mut egui::Ui, p: &Palette, view: &View, out: &mut Outpu
             out.actions.push(ControlAction::StandUp);
         }
     });
-}
-
-/// The name of a new camera preset being typed and its save button (the
-/// Legacy Viewer's LLFloaterSaveCameraPreset, inline): Enter or the button
-/// saves, Escape gives up. A view's name ("Front View") replaces that view
-/// (`CameraPreset::from_preset_name`, in the app). The field takes the
-/// keyboard once as it opens, like the dialog's line editor; a click
-/// elsewhere then keeps it.
-///
-/// Gives the name typed when it is saved.
-fn name_row(ui: &mut egui::Ui, p: &Palette, naming: &mut ShotNaming, width: f32) -> Option<String> {
-    let edit = ui.add_sized(
-        Vec2::new(width, control_height(ui)),
-        egui::TextEdit::singleline(&mut naming.name).hint_text(aurora_i18n::tr!("controls-shot-name")),
-    );
-    if std::mem::take(&mut naming.focus) {
-        edit.request_focus();
-    }
-    let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-    let typed = naming.name.trim().to_owned();
-    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-        naming.open = false;
-    }
-    if (square_button(ui, p, "check", aurora_i18n::tr!("controls-shot-save")) || enter) && !typed.is_empty() {
-        naming.open = false;
-        naming.name.clear();
-        return Some(typed);
-    }
-    if enter {
-        // an empty name saves nothing and the editor keeps the keyboard
-        // (LLFloaterSaveCameraPreset::onBtnSave returns on an empty name)
-        naming.focus = true;
-    }
-    None
-}
-
-/// A view's right click: the camera where it is becomes
-/// the view, or the view goes back to its template (the Legacy Viewer's
-/// "Save as preset" over "Front View", and the reset button of its Camera
-/// Presets window, LLFloaterCameraPresets).
-fn view_menu(resp: &egui::Response, p: &Palette, view: &View, preset: CameraPreset, out: &mut Output) {
-    super::menu::context_menu(resp, p, |ui| {
-        let save = aurora_i18n::tr!("controls-view-save", view = preset.label());
-        if super::menu::item(ui, p, "device-floppy-filled", &save) {
-            out.actions.push(ControlAction::SaveView(preset));
-        }
-        let restore = aurora_i18n::tr!("controls-view-restore", view = preset.label());
-        if super::menu::item_if(ui, p, "restore", &restore, view.views.get(preset).is_some()) {
-            out.actions.push(ControlAction::RestoreView(preset));
-        }
-    });
-}
-
-fn view_tip(preset: CameraPreset) -> String {
-    aurora_i18n::tr!("controls-view-tip", view = preset.label())
-}
-
-fn short_view(preset: CameraPreset) -> &'static str {
-    match preset {
-        CameraPreset::Front => aurora_i18n::tr!("controls-view-front"),
-        CameraPreset::Side => aurora_i18n::tr!("controls-view-side"),
-        CameraPreset::Shoulder => aurora_i18n::tr!("controls-view-shoulder"),
-        _ => aurora_i18n::tr!("controls-view-rear"),
-    }
 }
 
 fn tr_key(key: &str) -> &'static str {
@@ -1574,13 +799,6 @@ fn hold_icon(ui: &mut egui::Ui, p: &Palette, rect: Rect, icon: &str, tip: &str, 
     // 15 px, smaller on the small camera window's 14 px buttons
     paint_icon(ui, icon, rect.center(), (rect.height() - 3.0).min(15.0), ink);
     held
-}
-
-/// A square icon button as tall as the row's buttons (the reset, the save).
-fn square_button(ui: &mut egui::Ui, p: &Palette, icon: &str, tip: &str) -> bool {
-    widgets::action_button(ui, p, icon, "", widgets::ActionKind::Flat, Vec2::splat(control_height(ui)))
-        .on_hover_text(tip)
-        .clicked()
 }
 
 /// A captured movement-pad press. Forward and Back use its starting point
@@ -1754,58 +972,6 @@ fn paint_icon(ui: &egui::Ui, icon: &str, center: Pos2, size: f32, tint: egui::Co
     }
 }
 
-/// A movement mode: its icon and its name, the accent's face when chosen,
-/// dimmed and deaf to clicks when not `enabled`.
-fn mode_button(ui: &mut egui::Ui, p: &Palette, icon: &str, label: &str, on: bool, enabled: bool, width: f32) -> egui::Response {
-    let sense = if enabled { Sense::click() } else { Sense::hover() };
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, BUTTON_H + 2.0), sense);
-    let fill = match (on, resp.hovered() && enabled) {
-        (true, _) => p.violet,
-        (false, true) => p.raised.gamma_multiply(1.3),
-        (false, false) => p.raised,
-    };
-    ui.painter().rect_filled(rect, ui.visuals().widgets.inactive.corner_radius, fill);
-    let color = match (on, enabled) {
-        (true, _) => p.on_accent,
-        (false, true) => p.muted,
-        (false, false) => p.muted_dim.gamma_multiply(0.7),
-    };
-    let galley = ui
-        .painter()
-        .layout_no_wrap(label.to_owned(), egui::FontId::proportional(12.0), color);
-    let total = 16.0 + 5.0 + galley.size().x;
-    let left = rect.center().x - total / 2.0;
-    paint_icon(ui, icon, egui::pos2(left + 8.0, rect.center().y), 15.0, color);
-    let at = crate::ui::widgets::row_text_origin(ui.painter(), &galley, left + 21.0, rect.center().y);
-    ui.painter().galley(at, galley, color);
-    resp
-}
-
-/// A view's chip, its icon over its name: lit while it is the one in use.
-fn view_chip(ui: &mut egui::Ui, p: &Palette, icon: &str, label: &str, on: bool, width: f32) -> egui::Response {
-    let ink = if on { p.ink } else { p.muted };
-    let galley = ui
-        .painter()
-        .layout(label.to_owned(), FontId::proportional(11.0), ink, (width - 8.0).max(1.0));
-    let height = (17.0 + ROW_GAP + galley.size().y + 8.0).max(42.0);
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
-    let fill = match (on, resp.hovered()) {
-        (true, _) => p.violet.gamma_multiply(0.35),
-        (false, true) => p.raised.gamma_multiply(1.3),
-        (false, false) => p.raised,
-    };
-    let radius = ui.visuals().widgets.inactive.corner_radius;
-    ui.painter().rect_filled(rect, radius, fill);
-    if on {
-        ui.painter()
-            .rect_stroke(rect, radius, egui::Stroke::new(1.0, p.violet_light), egui::StrokeKind::Inside);
-    }
-    paint_icon(ui, icon, egui::pos2(rect.center().x, rect.top() + 4.0 + 8.5), 17.0, p.ink);
-    let pos = egui::pos2(rect.center().x - galley.size().x / 2.0, rect.bottom() - 4.0 - galley.size().y);
-    ui.painter().galley(pos, galley, ink);
-    resp
-}
-
 /// The binding a movement button shows: the letter of the user's layout
 /// first (Z on AZERTY), else the other key. The slides have none by
 /// default: Shift with the turn's letter, as the keyboard does.
@@ -1840,182 +1006,9 @@ fn key_tip(keys: &KeyBindings, action: Action) -> String {
     }
 }
 
-/// Keycaps and what they do, one row each (the mockup's list); a row
-/// without a key is left out.
-fn caps_rows(ui: &mut egui::Ui, p: &Palette, rows: &[(Vec<Binding>, &str)]) {
-    let rows: Vec<(Vec<KeyPart>, &str)> = rows
-        .iter()
-        .map(|(bs, label)| (bs.iter().cloned().map(KeyPart::Key).collect(), *label))
-        .collect();
-    key_rows(ui, p, &rows, 10.0);
-}
-
-/// A piece of a key list's row: a key's caps, or words (a mouse gesture,
-/// the slash between two keys).
-enum KeyPart<'a> {
-    Key(Binding),
-    Text(&'a str),
-}
-
-/// What a `KeyPart` draws.
-enum Piece {
-    Caps(Vec<keycap::Keycap>),
-    Text(std::sync::Arc<egui::Galley>),
-}
-
-impl Piece {
-    fn width(&self) -> f32 {
-        match self {
-            Piece::Caps(caps) => keycap::row_width(caps),
-            Piece::Text(galley) => galley.size().x,
-        }
-    }
-}
-
-/// `caps_rows` with words among the keys; what they do starts `gap` after
-/// the widest keys.
-fn key_rows(ui: &mut egui::Ui, p: &Palette, rows: &[(Vec<KeyPart>, &str)], gap: f32) {
-    let font = egui::FontId::proportional(11.0);
-    let pieces: Vec<Option<Vec<Piece>>> = rows
-        .iter()
-        .map(|(parts, _)| {
-            (!parts.is_empty()).then(|| {
-                parts
-                    .iter()
-                    .map(|part| match part {
-                        KeyPart::Key(b) => Piece::Caps(keycap::caps(ui, b, p.panel)),
-                        KeyPart::Text(t) => Piece::Text(ui.painter().layout_no_wrap((*t).to_owned(), font.clone(), p.muted)),
-                    })
-                    .collect()
-            })
-        })
-        .collect();
-    let width = |row: &[Piece]| row.iter().map(Piece::width).sum::<f32>() + keycap::GAP * row.len().saturating_sub(1) as f32;
-    let column = pieces.iter().flatten().map(|r| width(r)).fold(0.0f32, f32::max);
-    for ((_, label), row) in rows.iter().zip(pieces) {
-        let Some(row) = row else {
-            continue;
-        };
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), KEY_ROW_H), Sense::hover());
-        let y = rect.center().y;
-        let mut x = rect.left();
-        for piece in row {
-            let w = piece.width();
-            match piece {
-                Piece::Caps(caps) => keycap::paint_row(ui, p, &caps, egui::pos2(x, y), p.panel),
-                Piece::Text(galley) => {
-                    let h = galley.size().y;
-                    ui.painter().galley(egui::pos2(x, y - h / 2.0), galley, p.muted);
-                }
-            }
-            x += w + keycap::GAP;
-        }
-        ui.painter().text(
-            egui::pos2(rect.left() + column + gap, y),
-            egui::Align2::LEFT_CENTER,
-            *label,
-            font.clone(),
-            p.muted,
-        );
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Runs the camera preset's name field for one frame with these events.
-    fn name_frame(
-        ctx: &egui::Context,
-        p: &Palette,
-        naming: &mut ShotNaming,
-        events: Vec<egui::Event>,
-    ) -> (Output, Option<egui::output::IMEOutput>) {
-        let mut out = Output::default();
-        let mut output = ctx.run_ui(
-            egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 200.0))),
-                events,
-                ..Default::default()
-            },
-            |ui| {
-                ui.horizontal(|ui| {
-                    if let Some(name) = name_row(ui, p, naming, 200.0) {
-                        out.actions.push(ControlAction::SaveShot(name));
-                    }
-                });
-            },
-        );
-        // no renderer here: the font atlas would trip TexturesDelta's drop check
-        output.textures_delta.clear();
-        (out, output.platform_output.ime)
-    }
-
-    fn key(key: egui::Key) -> egui::Event {
-        egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        }
-    }
-
-    #[test]
-    fn a_camera_preset_name_composed_with_an_ime_is_saved() {
-        let ctx = egui::Context::default();
-        let theme = crate::theme::Theme::default();
-        theme.apply(&ctx, 1.0);
-        let p = theme.palette();
-        let mut naming = ShotNaming::default();
-        naming.start();
-        name_frame(&ctx, &p, &mut naming, vec![]);
-        assert!(ctx.memory(|m| m.focused().is_some()), "the field takes the keyboard as it opens");
-        // #3889: a focus request on every frame interrupted the composition
-        for _ in 0..5 {
-            let (_, ime) = name_frame(&ctx, &p, &mut naming, vec![]);
-            let ime = ime.expect("the focused field drives the IME");
-            assert!(!ime.should_interrupt_composition, "an open field must leave the IME composing");
-        }
-        let preedit = egui::ImeEvent::Preedit {
-            text: "かめら".to_owned(),
-            active_range_chars: Some(0..3),
-        };
-        name_frame(&ctx, &p, &mut naming, vec![egui::Event::Ime(preedit)]);
-        let (_, ime) = name_frame(
-            &ctx,
-            &p,
-            &mut naming,
-            vec![egui::Event::Ime(egui::ImeEvent::Commit("カメラ".to_owned()))],
-        );
-        assert!(!ime.is_some_and(|i| i.should_interrupt_composition));
-        assert_eq!(naming.name, "カメラ");
-        let (out, _) = name_frame(&ctx, &p, &mut naming, vec![key(egui::Key::Enter)]);
-        assert!(matches!(out.actions.as_slice(), [ControlAction::SaveShot(name)] if name == "カメラ"));
-        assert!(!naming.open && naming.name.is_empty());
-    }
-
-    #[test]
-    fn the_camera_preset_name_field_focuses_once() {
-        let ctx = egui::Context::default();
-        let theme = crate::theme::Theme::default();
-        theme.apply(&ctx, 1.0);
-        let p = theme.palette();
-        let mut naming = ShotNaming::default();
-        naming.start();
-        name_frame(&ctx, &p, &mut naming, vec![]);
-        // Enter on an empty name saves nothing and keeps the keyboard
-        let (out, _) = name_frame(&ctx, &p, &mut naming, vec![key(egui::Key::Enter)]);
-        assert!(out.actions.is_empty());
-        name_frame(&ctx, &p, &mut naming, vec![]);
-        assert!(naming.open && ctx.memory(|m| m.focused().is_some()));
-        // the keyboard given elsewhere is not taken back
-        ctx.memory_mut(|m| m.stop_text_input());
-        for _ in 0..3 {
-            name_frame(&ctx, &p, &mut naming, vec![]);
-        }
-        assert!(naming.open && ctx.memory(|m| m.focused().is_none()));
-    }
 
     #[test]
     fn a_long_roll_press_never_drags_or_snaps_its_floater() {
@@ -2027,9 +1020,6 @@ mod tests {
         let view = View {
             zoom: 0.5,
             roll: 0.0,
-            preset: Some(CameraPreset::Rear),
-            shots: &[],
-            views: &SavedViews::default(),
             flying: false,
             always_run: false,
             seated: false,
@@ -2037,7 +1027,6 @@ mod tests {
             fly_locked: false,
             stand_locked: false,
             mouselook: false,
-            object_view: false,
             keys: &keys,
             free: None,
         };
@@ -2406,9 +1395,6 @@ mod tests {
             let view = View {
                 zoom: 0.5,
                 roll: 0.3,
-                preset: Some(CameraPreset::Rear),
-                shots: &[],
-                views: &SavedViews::default(),
                 flying: false,
                 always_run: false,
                 seated: false,
@@ -2416,7 +1402,6 @@ mod tests {
                 fly_locked: false,
                 stand_locked: false,
                 mouselook,
-                object_view: false,
                 keys: &keys,
                 free: None,
             };
@@ -2429,7 +1414,7 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    ui.set_width(INNER);
+                    ui.set_width(WIDTH);
                     roll_controls(ui, &p, &view, &mut out);
                 },
             );
@@ -2448,7 +1433,7 @@ mod tests {
                 },
             ]
         };
-        for (x, sign) in [(15.0, -1.0), (260.0, 1.0)] {
+        for (x, sign) in [(15.0, -1.0), (WIDTH - 10.0, 1.0)] {
             let pos = egui::pos2(x, 15.0);
             let first = frame(event(pos, true), false);
             assert!(matches!(first.as_slice(), [ControlAction::RollBy(v)] if v * sign > 0.0));
@@ -2460,7 +1445,7 @@ mod tests {
             assert!(frame(event(pos, false), false).is_empty());
             assert!(frame(vec![], false).is_empty());
         }
-        let level = egui::pos2(140.0, 15.0);
+        let level = egui::pos2(WIDTH / 2.0, 15.0);
         frame(event(level, true), false);
         assert_eq!(frame(event(level, false), false), vec![ControlAction::LevelRoll]);
         assert!(frame(event(egui::pos2(15.0, 15.0), true), true).is_empty());
@@ -2489,348 +1474,109 @@ mod tests {
         assert!(movement);
     }
 
-    /// #3904: the compact window is the camera shown, so its button
-    /// closes it; a request that only opens (`toggle` false) leaves it
-    /// compact.
-    #[test]
-    fn the_camera_button_closes_the_compact_window() {
-        let ctx = egui::Context::default();
-        let (mut camera, mut movement) = (true, false);
-        widgets::minimize_floater(&ctx, WINDOW);
-        request(&ctx, &mut camera, &mut movement, false, true);
-        let expand = ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(WINDOW).with(widgets::EXPAND)));
-        assert_eq!(expand, None, "not expanded");
-        let close = ctx.data(|d| d.get_temp::<u64>(egui::Id::unique(WINDOW).with("close")));
-        assert!(close.is_some(), "closed as its cross does");
-        let ctx = egui::Context::default();
-        let (mut camera, mut movement) = (true, false);
-        widgets::minimize_floater(&ctx, WINDOW);
-        request(&ctx, &mut camera, &mut movement, false, false);
-        let expand = ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(WINDOW).with(widgets::EXPAND)));
-        assert!(camera && !movement && expand.is_none() && widgets::floater_minimized(&ctx, WINDOW));
-    }
-
-    /// #3904: the compact form is kept across closing and reopening, and
-    /// follows the saved choice when it changes (set here by hand, as the
-    /// title button or Preferences would); the Movement button and a window
-    /// reset do not change it.
-    #[test]
-    fn the_compact_window_opens_again_compact() {
-        let ctx = egui::Context::default();
-        let theme = crate::theme::Theme::default();
-        theme.apply(&ctx, 1.0);
-        let p = theme.palette();
-        let keys = KeyBindings::default();
-        let views = SavedViews::default();
-        let view = View {
-            zoom: 0.5,
-            roll: 0.0,
-            preset: Some(CameraPreset::Rear),
-            shots: &[],
-            views: &views,
-            flying: false,
-            always_run: false,
-            seated: false,
-            run_locked: false,
-            fly_locked: false,
-            stand_locked: false,
-            mouselook: false,
-            object_view: false,
-            keys: &keys,
-            free: None,
-        };
-        let mut controls = ControlsUi::default();
-        let (mut camera, mut movement) = (false, false);
-        let mut compact = Compact {
-            camera: true,
-            movement: false,
-        };
-        let mut time = 0.0;
-        let mut run = |controls: &mut ControlsUi, camera: &mut bool, movement: &mut bool, compact: &mut Compact| {
-            for _ in 0..3 {
-                time += 0.1;
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 1000.0))),
-                        time: Some(time),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        controls.show(ui.ctx(), &p, camera, movement, compact, &view);
-                    },
-                );
-                output.textures_delta.clear();
-            }
-        };
-        let minimized = || widgets::floater_minimized(&ctx, WINDOW);
-        // the toolbar's camera: it opens compact
-        request(&ctx, &mut camera, &mut movement, false, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(camera && minimized(), "opens compact");
-        // the button again closes it, a third press opens it compact
-        request(&ctx, &mut camera, &mut movement, false, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(!camera && !movement, "closed");
-        request(&ctx, &mut camera, &mut movement, false, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(camera && minimized() && compact.camera, "compact again");
-        // Movement: the full window on its tab, the choice kept
-        request(&ctx, &mut camera, &mut movement, true, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(movement && !camera && !minimized() && compact.camera);
-        // back to the camera from the toolbar: compact, as saved
-        request(&ctx, &mut camera, &mut movement, false, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(camera && minimized());
-        // the photo window's Controls asks for it full: the choice kept
-        widgets::expand_floater(&ctx, WINDOW);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(camera && !minimized() && compact.camera, "an expand asked for is no choice");
-        // closed and opened again: compact
-        request(&ctx, &mut camera, &mut movement, false, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        request(&ctx, &mut camera, &mut movement, false, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(camera && minimized());
-        // "Reset window positions and sizes" expands it: the choice kept
-        crate::ui::layout::reset_windows(&ctx);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(camera && !minimized() && compact.camera, "a reset is no choice");
-        // the choice made full, then closed and opened again: full
-        compact.camera = false;
-        request(&ctx, &mut camera, &mut movement, false, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        request(&ctx, &mut camera, &mut movement, false, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(camera && !minimized());
-        // the Preferences switch while the window is open: at once, both ways
-        compact.camera = true;
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(camera && minimized() && compact.camera, "switched on in Preferences");
-        // Movement, then back by the Camera tab: the camera compact again
-        request(&ctx, &mut camera, &mut movement, true, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(movement && !minimized(), "Movement full, as saved");
-        controls.tab = Tab::Camera;
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(camera && minimized(), "the Camera tab: compact, as saved");
-        compact.camera = false;
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(camera && !minimized() && !compact.camera, "switched off in Preferences");
-        // the Movement tab's own choice: it opens compact, the camera full
-        compact.movement = true;
-        request(&ctx, &mut camera, &mut movement, true, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(movement && minimized(), "Movement compact, as saved");
-        request(&ctx, &mut camera, &mut movement, false, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(camera && !minimized(), "the camera full, as saved");
-        request(&ctx, &mut camera, &mut movement, true, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(movement && minimized(), "Movement compact again");
-        // its button closes the compact movement, as the full one
-        request(&ctx, &mut camera, &mut movement, true, true);
-        run(&mut controls, &mut camera, &mut movement, &mut compact);
-        assert!(!camera && !movement, "closed from Movement");
-    }
-
     /// The Controls window driven frame by frame, as `App::controls_window`
-    /// does, with real clicks on its title bar.
+    /// does.
     struct Harness {
         ctx: egui::Context,
         p: Palette,
         keys: KeyBindings,
-        views: SavedViews,
         controls: ControlsUi,
         camera: bool,
         movement: bool,
-        compact: Compact,
-        free: Option<FreeView>,
+        free: Option<f32>,
         time: f64,
     }
 
     impl Harness {
-        fn new(compact: Compact) -> Self {
+        fn new(scale: f32) -> Self {
             let ctx = egui::Context::default();
             let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, 1.0);
+            theme.apply(&ctx, scale);
             Self {
                 ctx,
                 p: theme.palette(),
                 keys: KeyBindings::default(),
-                views: SavedViews::default(),
                 controls: ControlsUi::default(),
                 camera: false,
                 movement: false,
-                compact,
                 free: None,
                 time: 0.0,
             }
         }
 
-        fn frame(&mut self, events: Vec<egui::Event>) {
-            self.time += 0.1;
-            let view = View {
-                zoom: 0.5,
-                roll: 0.0,
-                preset: Some(CameraPreset::Rear),
-                shots: &[],
-                views: &self.views,
-                flying: false,
-                always_run: false,
-                seated: false,
-                run_locked: false,
-                fly_locked: false,
-                stand_locked: false,
-                mouselook: false,
-                object_view: false,
-                keys: &self.keys,
-                free: self.free,
-            };
-            let (controls, camera, movement, compact, p) =
-                (&mut self.controls, &mut self.camera, &mut self.movement, &mut self.compact, &self.p);
-            let mut output = self.ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 1000.0))),
-                    time: Some(self.time),
-                    events,
-                    ..Default::default()
-                },
-                |ui| {
-                    // as App does at the start of the interface's frame
-                    crate::ui::close_key::begin(ui.ctx());
-                    controls.show(ui.ctx(), p, camera, movement, compact, &view);
-                },
-            );
-            output.textures_delta.clear();
-        }
-
-        /// The toolbar's camera (or Move) button, then one frame only.
-        fn press(&mut self, want_movement: bool) {
-            request(&self.ctx, &mut self.camera, &mut self.movement, want_movement, true);
-            self.frame(Vec::new());
-        }
-
-        fn settle(&mut self) {
+        /// Three frames; what the last one drew.
+        fn settle(&mut self) -> egui::FullOutput {
+            let mut last = None;
             for _ in 0..3 {
-                self.frame(Vec::new());
+                self.time += 0.1;
+                let view = View {
+                    zoom: 0.5,
+                    roll: 0.0,
+                    flying: false,
+                    always_run: false,
+                    seated: false,
+                    run_locked: false,
+                    fly_locked: false,
+                    stand_locked: false,
+                    mouselook: false,
+                    keys: &self.keys,
+                    free: self.free,
+                };
+                let (controls, camera, movement, p) = (&mut self.controls, &mut self.camera, &mut self.movement, &self.p);
+                let mut output = self.ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 1000.0))),
+                        time: Some(self.time),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        // as App does at the start of the interface's frame
+                        crate::ui::close_key::begin(ui.ctx());
+                        controls.show(ui.ctx(), p, camera, movement, &view);
+                    },
+                );
+                output.textures_delta.clear();
+                last = Some(output);
             }
+            last.expect("three frames")
         }
 
-        /// A click on the title bar's compact / full button.
-        fn click_title_button(&mut self) {
-            let rect = self
-                .ctx
-                .data(|d| d.get_temp::<Rect>(egui::Id::unique(("floater_minimize", WINDOW))))
-                .expect("the title button drawn");
-            let at = rect.center();
-            let button = |pressed| egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::default(),
-            };
-            self.frame(vec![egui::Event::PointerMoved(at)]);
-            self.frame(vec![button(true)]);
-            self.frame(vec![button(false)]);
-            self.settle();
-        }
-
-        /// A double-click on the title bar, left of its buttons (compact /
-        /// full is the leftmost).
-        fn double_click_title(&mut self) {
-            let rect = self
-                .ctx
-                .data(|d| d.get_temp::<Rect>(egui::Id::unique(("floater_minimize", WINDOW))))
-                .expect("the title button drawn");
-            let at = rect.center() - Vec2::new(rect.width() * 2.0, 0.0);
-            let button = |pressed| egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::default(),
-            };
-            self.frame(vec![egui::Event::PointerMoved(at)]);
-            self.frame(vec![button(true), button(false)]);
-            self.frame(vec![button(true), button(false)]);
-            self.settle();
-        }
-
-        fn minimized(&self) -> bool {
-            widgets::floater_minimized(&self.ctx, WINDOW)
+        /// The toolbar's camera (or Move) button.
+        fn press(&mut self, want_movement: bool) -> egui::FullOutput {
+            request(&self.ctx, &mut self.camera, &mut self.movement, want_movement, true);
+            self.settle()
         }
     }
 
-    /// #3904: the title button's compact / full, or a double-click on the
-    /// title bar, is the shown tab's saved choice; in the free camera it is
-    /// the free camera's own window.
+    fn text_rect(output: &egui::FullOutput, label: &str) -> Option<Rect> {
+        output.shapes.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text() == label => Some(Rect::from_min_size(text.pos, text.galley.size())),
+            _ => None,
+        })
+    }
+
+    /// One window, in one form: the camera's button and Move's turn it to
+    /// their own controls, and each closes what it opened.
     #[test]
-    fn the_title_button_sets_the_compact_choice() {
-        let mut h = Harness::new(Compact::default());
+    fn each_button_opens_and_closes_its_own_controls() {
+        let mut h = Harness::new(1.0);
+        let orbit = aurora_i18n::tr!("controls-orbit");
+        let output = h.press(false);
+        assert!(h.camera && !h.movement && text_rect(&output, orbit).is_some());
+        let output = h.press(true);
+        assert!(h.movement && !h.camera && text_rect(&output, orbit).is_none());
         h.press(false);
-        h.settle();
-        assert!(h.camera && !h.minimized());
-        h.click_title_button();
-        assert!(
-            h.minimized() && h.compact.camera && !h.compact.movement,
-            "compact, saved for the camera"
-        );
-        h.click_title_button();
-        assert!(!h.minimized() && !h.compact.camera, "full, saved");
-        // the Movement tab keeps its own choice
+        assert!(h.camera && !h.movement);
+        h.press(false);
+        assert!(!h.camera && !h.movement, "closed");
         h.press(true);
-        h.settle();
-        assert!(h.movement && !h.minimized());
-        h.click_title_button();
-        assert!(
-            h.minimized() && h.compact.movement && !h.compact.camera,
-            "compact, saved for Movement"
-        );
-        // a double-click on the title bar is the same choice
-        h.double_click_title();
-        assert!(!h.minimized() && !h.compact.movement, "full by a double-click, saved");
-        // the free camera's compact window is no choice of the camera's
-        let mut h = Harness::new(Compact::default());
-        h.free = Some(FreeView {
-            speed: 2.0,
-            no_collisions: false,
-        });
-        h.press(false);
-        h.settle();
-        h.click_title_button();
-        assert!(h.minimized() && h.compact == Compact::default(), "the free camera's own");
-        // the pure rule underneath
-        assert_eq!(compact_choice(true, true, false), Some(true));
-        assert_eq!(compact_choice(true, false, false), Some(false));
-        assert_eq!(compact_choice(true, true, true), None);
-        assert_eq!(compact_choice(false, false, false), None);
-    }
-
-    /// #3904: "Reset window positions and sizes" made while the window is
-    /// closed, or a close and an opening one frame apart, still open it in
-    /// its saved compact form.
-    #[test]
-    fn a_reset_while_closed_keeps_the_compact_form() {
-        let mut h = Harness::new(Compact {
-            camera: true,
-            movement: false,
-        });
-        h.press(false);
-        h.settle();
-        assert!(h.camera && h.minimized(), "opens compact");
-        h.press(false);
-        h.settle();
-        assert!(!h.camera, "closed");
-        crate::ui::layout::reset_windows(&h.ctx);
-        h.press(false);
-        h.settle();
-        assert!(h.camera && h.minimized() && h.compact.camera, "compact after the reset");
-        // closed by its button, opened again at the very next frame
-        h.press(false);
-        assert!(!h.camera, "closed at once");
-        h.press(false);
-        h.settle();
-        assert!(h.camera && h.minimized(), "compact, the frame after a close");
+        h.press(true);
+        assert!(!h.camera && !h.movement, "closed from Movement");
+        // the free camera takes the window
+        h.free = Some(2.0);
+        let output = h.press(true);
+        assert!(h.camera && !h.movement);
+        assert!(text_rect(&output, aurora_i18n::tr!("controls-free-back")).is_some());
     }
 
     #[test]
@@ -2856,11 +1602,11 @@ mod tests {
     }
 
     /// The joysticks and the zoom on one line, the same room around each,
-    /// the whole centred; the saved positions on the buttons' columns.
+    /// the whole centred.
     #[test]
-    fn the_camera_tab_is_laid_out_on_its_grid() {
+    fn the_joysticks_and_the_zoom_are_spread_evenly() {
         let close = |a: f32, b: f32| (a - b).abs() <= 1.0;
-        for width in [INNER, COMPACT_WIDTH, 320.0] {
+        for width in [WIDTH, 276.0, 320.0] {
             let row = Rect::from_min_size(egui::pos2(10.0, 50.0), Vec2::new(width, STICK));
             let s = SticksRow::new(row);
             let y = row.center().y;
@@ -2872,91 +1618,24 @@ mod tests {
             assert!(close(gap1, gap2), "{gap1} {gap2}");
             assert!(close(left, right), "centred: {left} {right}");
         }
-        let g = ButtonGrid::new(INNER);
-        // the two buttons, the gaps and the square fill the row
-        assert!(close(2.0 * g.button + 2.0 * ROW_GAP + BUTTON_H, INNER));
-        // the field ends where the second button ends, the save button is
-        // in the square's column
-        assert!(close(g.field, 2.0 * g.button + ROW_GAP));
-        assert!(close(g.field + ROW_GAP, g.square_left));
-        assert!(close(g.square_left + BUTTON_H, INNER));
     }
 
     #[test]
     fn camera_labels_fit_at_normal_and_double_text_size() {
         for scale in [1.0, 2.0] {
-            let ctx = egui::Context::default();
-            let theme = crate::theme::Theme::default();
-            theme.apply(&ctx, scale);
-            let p = theme.palette();
-            let keys = KeyBindings::default();
-            let views = SavedViews::default();
-            let view = View {
-                zoom: 0.5,
-                roll: 0.0,
-                preset: Some(CameraPreset::Rear),
-                shots: &[],
-                views: &views,
-                flying: false,
-                always_run: false,
-                seated: false,
-                run_locked: false,
-                fly_locked: false,
-                stand_locked: false,
-                mouselook: false,
-                object_view: false,
-                keys: &keys,
-                free: None,
-            };
-            let mut controls = ControlsUi::default();
-            let (mut camera, mut movement) = (true, false);
-            let mut output = None;
-            for frame in 0..4 {
-                let mut frame_output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 1000.0))),
-                        time: Some(f64::from(frame) * 0.1),
-                        ..Default::default()
-                    },
-                    |ui| {
-                        controls.show(ui.ctx(), &p, &mut camera, &mut movement, &mut Compact::default(), &view);
-                    },
-                );
-                frame_output.textures_delta.clear();
-                output = Some(frame_output);
-            }
-            let mut labels = vec![
+            let mut h = Harness::new(scale);
+            let output = h.press(false);
+            let bounds = [
+                aurora_i18n::tr!("controls-tab-camera"),
                 aurora_i18n::tr!("controls-orbit"),
                 aurora_i18n::tr!("controls-pan"),
-                short_view(CameraPreset::Rear),
-                short_view(CameraPreset::Front),
-                short_view(CameraPreset::Side),
-                short_view(CameraPreset::Shoulder),
-            ];
-            labels.extend([
-                aurora_i18n::tr!("controls-tab-camera"),
-                aurora_i18n::tr!("controls-tab-movement"),
-                aurora_i18n::tr!("controls-object-view"),
-                aurora_i18n::tr!("common-mouselook"),
-                aurora_i18n::tr!("controls-shots-none"),
-            ]);
-
-            let output = output.unwrap();
-            let bounds: Vec<_> = labels
-                .iter()
-                .map(|label| {
-                    output
-                        .shapes
-                        .iter()
-                        .find_map(|shape| match &shape.shape {
-                            egui::Shape::Text(text) if text.galley.text() == *label => {
-                                Some((*label, Rect::from_min_size(text.pos, text.galley.size())))
-                            }
-                            _ => None,
-                        })
-                        .unwrap_or_else(|| panic!("missing {label}, scale={scale}"))
-                })
-                .collect();
+            ]
+            .map(|label| {
+                (
+                    label,
+                    text_rect(&output, label).unwrap_or_else(|| panic!("missing {label}, scale={scale}")),
+                )
+            });
             for (index, (label, rect)) in bounds.iter().enumerate() {
                 assert!(rect.left() >= 0.0 && rect.right() <= 900.0, "{label}: {rect:?}, scale={scale}");
                 for (other, other_rect) in &bounds[index + 1..] {
@@ -3003,69 +1682,14 @@ mod tests {
     }
 
     #[test]
-    fn control_tab_face_contains_double_size_text() {
-        let ctx = egui::Context::default();
-        let theme = crate::theme::Theme::default();
-        theme.apply(&ctx, 2.0);
-        let p = theme.palette();
-        let label = aurora_i18n::tr!("controls-tab-movement");
-        let mut rect = Rect::NOTHING;
-        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            rect = widgets::pill_tab_wide(ui, &p, "walk", label, true, tab_min_width(ui.ctx(), false), true, "").rect;
-        });
-        output.textures_delta.clear();
-        let text = output
-            .shapes
-            .iter()
-            .find_map(|shape| match &shape.shape {
-                egui::Shape::Text(text) if text.galley.text() == label => Some(Rect::from_min_size(text.pos, text.galley.size())),
-                _ => None,
-            })
-            .expect("the tab label");
-        assert!(rect.contains_rect(text), "{rect:?} must contain {text:?}");
-    }
-
-    /// The free camera's tab against the mockup (maquette-camera, variant
-    /// A, third state), measured in the browser: given the mockup's own
-    /// sizes (its width, its button and text, its 18-pixel keys), the
-    /// layout puts everything where the mockup does, to the pixel.
-    #[test]
-    fn the_free_camera_tab_is_laid_out_like_the_mockup() {
+    fn the_free_camera_buttons_and_speed_have_their_places() {
         let close = |a: f32, b: f32| (a - b).abs() <= 1.0;
-        // the banner, 274 wide, its button 125.22 wide, its two lines of
-        // text 44.84 high (positions from the banner's top left corner)
-        assert!(close(Banner::text_width(274.0, 125.22), 94.78));
-        let b = Banner::new(Pos2::ZERO, 274.0, 125.22, 44.84);
-        assert!(close(b.rect.height(), 60.84), "{:?}", b.rect);
-        assert!(close(b.icon.left(), 10.0) && close(b.icon.top(), 21.42), "{:?}", b.icon);
-        assert!(close(b.text.x, 36.0) && close(b.text.y, 8.0), "{:?}", b.text);
-        // (the mockup's button is 28 high, ours BUTTON_H: the same centre)
-        assert!(
-            close(b.button.left(), 138.78) && close(b.button.center().y, 16.42 + 14.0),
-            "{:?}",
-            b.button
-        );
-        assert!(close(b.button.right(), 264.0));
-        // the column between the joysticks: from the top of its 112 pixels
-        let c = FreeColumn::new(egui::pos2(13.0, 56.0), Some(18.0));
-        assert!(close(c.up.top(), 0.0) && close(c.up.width(), 26.0) && close(c.up.left(), 0.0));
-        let (up, down) = c.keys.expect("keys");
-        assert!(close(up.y, 30.0 + 9.0) && close(down.y, 64.0 + 9.0), "{up:?} {down:?}");
-        assert!(close(c.down.top(), 86.0) && close(c.down.bottom(), 112.0));
-        // with our keys it spans the joysticks and their names exactly
-        let block = Rect::from_min_size(Pos2::ZERO, Vec2::new(INNER, STICK + CAPTION_H));
-        let ours = FreeColumn::new(block.center(), Some(keycap::HEIGHT));
-        assert!(close(ours.up.top(), block.top()) && close(ours.down.bottom(), block.bottom()));
-        // minimized, the two buttons on the middle of the same block
-        let two = FreeColumn::new(block.center(), None);
-        assert!(two.keys.is_none());
-        assert!(close((two.up.top() + two.down.bottom()) / 2.0, block.center().y));
-        assert!(close(two.down.top() - two.up.bottom(), ROW_GAP));
-        // the speed row: "Vitesse" 43.39 wide, its value box 44.19
-        let row = Rect::from_min_size(Pos2::ZERO, Vec2::new(274.0, 21.0));
-        let f = FieldRow::new(row, 43.39, 44.19);
-        assert!(close(f.slider.left(), 49.39) && close(f.slider.width(), 174.42), "{:?}", f.slider);
-        assert!(close(f.value.left(), 229.81) && close(f.value.right(), 274.0));
+        let c = FreeColumn::new(egui::pos2(13.0, 56.0));
+        assert!(close((c.up.top() + c.down.bottom()) / 2.0, 56.0) && close(c.up.center().x, 13.0));
+        assert!(close(c.down.top() - c.up.bottom(), ROW_GAP));
+        let f = FieldRow::new(Rect::from_min_size(Pos2::ZERO, Vec2::new(236.0, 21.0)), 43.0, 44.0);
+        assert!(close(f.slider.left(), 49.0) && close(f.slider.right(), 186.0), "{:?}", f.slider);
+        assert!(close(f.value.right(), 236.0));
     }
 
     #[test]
@@ -3089,103 +1713,6 @@ mod tests {
         assert_eq!(parse_speed("vite"), None);
     }
 
-    /// The saved positions' menu keeps its width once open, a long name
-    /// included: its rows used to push their delete button out of the menu,
-    /// which widened by that much every frame, off the screen (#718).
-    #[test]
-    fn the_saved_positions_menu_keeps_its_width() {
-        let ctx = egui::Context::default();
-        let theme = crate::theme::Theme::default();
-        theme.apply(&ctx, 1.0);
-        let p = theme.palette();
-        let keys = KeyBindings::default();
-        let shot = |name: &str| CameraShot {
-            name: name.to_owned(),
-            camera_offset: [-3.0, 0.0, 1.0],
-            focus_offset: [0.0, 0.0, 0.5],
-        };
-        // one clock for both menus: egui's time never goes back
-        let mut time = 0.0;
-        for shots in [
-            vec![shot("Close up"), shot("Wide")],
-            vec![shot("Close up"), shot("A rather long name for a saved camera position")],
-        ] {
-            let mut controls = ControlsUi::default();
-            let view = View {
-                zoom: 0.5,
-                roll: 0.0,
-                preset: Some(CameraPreset::Rear),
-                shots: &shots,
-                views: &SavedViews::default(),
-                flying: false,
-                always_run: false,
-                seated: false,
-                run_locked: false,
-                fly_locked: false,
-                stand_locked: false,
-                mouselook: false,
-                object_view: false,
-                keys: &keys,
-                free: None,
-            };
-            let mut frame = |events| {
-                time += 0.1;
-                let mut out = Output::default();
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))),
-                        time: Some(time),
-                        events,
-                        ..Default::default()
-                    },
-                    |ui| {
-                        ui.allocate_ui(Vec2::new(INNER, 200.0), |ui| {
-                            controls.shots(ui, &p, &view, &mut out, &ButtonGrid::new(INNER));
-                        });
-                    },
-                );
-                output.textures_delta.clear();
-                output
-            };
-            let output = frame(Vec::new());
-            let field = output
-                .shapes
-                .iter()
-                .find_map(|s| match &s.shape {
-                    egui::Shape::Text(t) if t.galley.text() == aurora_i18n::tr!("controls-shots") => Some(t.pos + t.galley.size() * 0.5),
-                    _ => None,
-                })
-                .expect("the saved positions' field");
-            for pressed in [true, false] {
-                frame(vec![
-                    egui::Event::PointerMoved(field),
-                    egui::Event::PointerButton {
-                        pos: field,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: egui::Modifiers::NONE,
-                    },
-                ]);
-            }
-            let menu = |ctx: &egui::Context| {
-                ctx.memory(|m| {
-                    let layer = m.areas().top_layer_id(egui::Order::Foreground).expect("the menu is open");
-                    m.area_rect(layer.id).expect("the menu's rect")
-                })
-            };
-            for _ in 0..4 {
-                frame(Vec::new());
-            }
-            let settled = menu(&ctx);
-            for _ in 0..20 {
-                frame(Vec::new());
-            }
-            let later = menu(&ctx);
-            assert_eq!(settled.width(), later.width(), "{settled:?} then {later:?}");
-            assert!(later.right() <= 800.0, "{later:?}");
-        }
-    }
-
     #[test]
     fn the_buttons_show_the_letter_of_the_layout() {
         let keys = KeyBindings::default();
@@ -3199,13 +1726,9 @@ mod tests {
     #[test]
     fn the_run_and_fly_modes_are_greyed_when_refused_and_landing_never_is() {
         let keys = KeyBindings::default();
-        let views = SavedViews::default();
         let view = |flying: bool, run_locked: bool, fly_locked: bool| View {
             zoom: 0.5,
             roll: 0.0,
-            preset: Some(CameraPreset::Rear),
-            shots: &[],
-            views: &views,
             flying,
             always_run: false,
             seated: false,
@@ -3213,7 +1736,6 @@ mod tests {
             fly_locked,
             stand_locked: false,
             mouselook: false,
-            object_view: false,
             keys: &keys,
             free: None,
         };

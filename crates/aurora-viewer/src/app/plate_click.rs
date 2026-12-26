@@ -177,7 +177,7 @@ impl App {
 
     /// The action of a click on a plate: the setting, or the demo's.
     pub(super) fn plate_click_action(&self) -> PlateClick {
-        let mods = [self.alt || self.object_view, self.ctrl, self.shift];
+        let mods = [self.alt, self.ctrl, self.shift];
         match demo_action() {
             Some(action) if self.demo && mods == [false; 3] => action,
             _ => plate_click_choice(&self.settings, mods),

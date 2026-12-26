@@ -617,7 +617,7 @@ rate.
 | `AURORA_DEMO_SNAPSHOT_EVERY=<frames>` | The saved photo taken again every so many frames |
 | `AURORA_DEMO_SNAPSHOT_TILE=<px>` | Largest side drawn in one pass: forces the tiles |
 | `AURORA_DEMO_FREEZE_WORLD=1\|teleport` | With `AURORA_DEMO_SNAPSHOT=open-frozen`: a prop derezzed and particles started while the world is frozen; `teleport`: then a teleport, which thaws it |
-| `AURORA_DEMO_CONTROLS=camera\|roll\|movement\|compact\|compact-move\|compact-close\|compact-move-back\|movement-compact\|views\|free\|free-compact` | The Controls window open on a tab, the Legacy Viewer's two windows, a view saved and given back, or driving the photo window's free camera |
+| `AURORA_DEMO_CONTROLS=camera\|roll\|movement\|free` | The Controls window open on the camera, on a rolled camera, on the movement pad, or driving the photo window's free camera |
 
 `AURORA_DEMO_RENDER_TEXTURE`: with demo mode and `AURORA_CAPTURE`, the capture
 frame draws the full world into a caller-owned GPU texture instead of acquiring
@@ -752,36 +752,14 @@ environment window keeps the user's own. `windlight-keep` then presses
 "Keep this light" (frame 900, the log gives `photo light kept as the local
 environment`) and leaves the photo mode (960): the scene keeps that light.
 
-`AURORA_DEMO_CONTROLS` opens the Controls window at frame 600: `camera` on its
-Camera tab (joysticks, zoom, the four views, object view, mouselook, reset,
-saved positions), `roll` on the same tab with a 15° camera roll (the
+`AURORA_DEMO_CONTROLS` opens the Controls window at frame 600: `camera` on the
+camera's joysticks, zoom and roll, `roll` the same with a 15° camera roll (the
 hold-to-roll buttons and the angle button that levels the camera), `movement`
-on its Movement tab (the eight buttons with the keys of the keyboard's layout,
-walk / run / fly), `compact` the window in its compact view (its joysticks,
-zoom and roll controls), with "Compact camera controls" on for that run (not
-saved, nor is its title button's switch; #3904), `compact-move` the same, then
-at frame 640 the toolbar's Move pressed on it (#1815: it expands on its
-Movement tab, the compact choice kept; capture at 700), `compact-close` the
-same, then the toolbar's camera button pressed at 640 (it closes, logged at
-660) and again at 680 (it opens compact, logged and captured at 700; #3904),
-`compact-move-back` the same as `compact-move`, then the window's Camera tab
-clicked at 660 (the camera compact again, as saved, logged at 680; #3904),
-`movement-compact` the Movement tab shown compact at 640, the run's form, its
-saved choice left as it is (the movement pad and walk / run / fly; #3904,
-capture at 700). `views` saves a view (#2755): the camera turned away at 610
-and saved as the Front view at 620, as the view's right click does, the Rear
-view at 640 and the Front view again at 660; the log gives the camera when
-saved and at 700, at the same place. The view is kept in the demo profile's
-settings: a second run starts with it. `free` opens the photo window with its "Free camera" switch on: the
-Controls window opens by itself on its camera tab, which drives the free camera
-(the "Free camera / The avatar stays put" banner with Back and its key, the
-move and look joysticks with up / down and their keys between them, the speed
-at 2 m/s, "No collisions" on, the keys); at frame 640 the camera has flown 2 m
-to the left and 1 m up and turned, the avatar where it was (the log gives `free
-camera: on at …` and `demo free camera: flown to …`). `free-compact` is the
-same window minimized: its title is "Free camera", the two joysticks with up /
-down, the speed and Back. Escape, Back or closing the photo window brings the
-camera back (`free camera: back to the avatar`).
+on the movement pad (the eight buttons with the keys of the keyboard's layout,
+walk / run / fly). `free` opens the photo window with its "Free camera" switch
+on: the window drives it (two joysticks, up and down, the speed, Back); 40
+frames later the camera has flown 2 m to the left and 1 m up, turned toward
+the avatar, which stayed.
 
 `AURORA_CAPTURE_FRAMES`: allow about 620 to get past the loading fade.
 Several frames separated by commas (`2500,2600`) save one file each,

@@ -33,40 +33,6 @@ pub fn pill_tab(
     selected: bool,
     enabled: bool,
 ) -> egui::Response {
-    tab(ui, p, icon, label, count, accent, selected, enabled, None, None)
-}
-
-/// A `pill_tab` of the given width, its icon and name in the middle (the
-/// two halves of the Controls window), greyed while it does not apply,
-/// `why` on hover (the Movement tab while the photo's free camera flies).
-#[allow(clippy::too_many_arguments)]
-pub fn pill_tab_wide(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icon: &str,
-    label: &str,
-    selected: bool,
-    width: f32,
-    enabled: bool,
-    why: &str,
-) -> egui::Response {
-    tab(ui, p, icon, label, None, false, selected, enabled, Some(width), Some(why))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn tab(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    icon: &str,
-    label: &str,
-    count: Option<String>,
-    accent: bool,
-    selected: bool,
-    enabled: bool,
-    width: Option<f32>,
-    // what a greyed tab says on hover ("not yet" by default)
-    disabled_tip: Option<&str>,
-) -> egui::Response {
     let font = FontId::new(12.5, crate::ui::fonts::semibold(ui.ctx()));
     let ink = if !enabled {
         p.muted_dim
@@ -86,7 +52,7 @@ fn tab(
     let icon_w = if icon.is_empty() { 0.0 } else { 15.0 + 5.0 };
     let content = icon_w + galley.size().x + count_w;
     let height = galley.size().y.max(count.as_ref().map_or(0.0, |g| g.size().y)) + 8.0;
-    let size = Vec2::new(width.unwrap_or(12.0 + content + 12.0), height.max(28.0));
+    let size = Vec2::new(12.0 + content + 12.0, height.max(28.0));
     let (rect, resp) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
     let radius = ui.visuals().widgets.inactive.corner_radius;
     if selected {
@@ -94,10 +60,7 @@ fn tab(
     } else if enabled && resp.hovered() {
         ui.painter().rect_filled(rect, radius, p.raised.gamma_multiply(0.5));
     }
-    let mut x = match width {
-        Some(_) => rect.center().x - content / 2.0,
-        None => rect.left() + 12.0,
-    };
+    let mut x = rect.left() + 12.0;
     if !icon.is_empty() {
         if let Some(t) = crate::ui::icons::global(icon) {
             let r = Rect::from_center_size(Pos2::new(x + 7.5, rect.center().y), Vec2::splat(15.0));
@@ -126,11 +89,7 @@ fn tab(
     if enabled {
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
-        let tip = match disabled_tip {
-            Some(tip) => tip.to_owned(),
-            None => crate::ui::menu::not_yet().to_owned(),
-        };
-        resp.on_hover_text(tip)
+        resp.on_hover_text(crate::ui::menu::not_yet())
     }
 }
 

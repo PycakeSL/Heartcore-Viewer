@@ -58,12 +58,11 @@ mod focus;
 pub(crate) mod follow;
 pub mod free;
 mod mouselook_zoom;
-pub mod presets;
 mod settings;
 
 pub use focus::FocusObject;
 pub use free::FreeCamera;
-pub use settings::{CameraPreset, CameraSettings, CameraShot, DEFAULT_FOV, FOV_RANGE, SMOOTHING_RANGE, SavedViews, zoom_lens};
+pub use settings::{CameraPreset, CameraSettings, DEFAULT_FOV, FOV_RANGE, SMOOTHING_RANGE, zoom_lens};
 
 /// Reference for a rolled view, shared with AgentUpdate.
 /// At a vertical pole the world Z axis cannot define an up direction.
@@ -738,23 +737,6 @@ impl Camera {
         }
     }
 
-    /// LLAgentCamera::getCurrentCameraOffset and getCurrentFocusOffset:
-    /// the camera and the point it looks at, in the avatar's frame (a saved
-    /// camera position).
-    pub fn current_offsets(&self, agent: &AgentState) -> (Vec3, Vec3) {
-        let rotation = match (self.avatar.seat, self.seat) {
-            (Some(seat), Some(s)) => seat * Quat::from_rotation_z(s.local_yaw),
-            _ => Quat::from_rotation_z(agent.yaw),
-        };
-        let inverse = rotation.inverse();
-        // mThirdPersonHeadOffset, as `update` places the camera
-        let head = if self.avatar.seat.is_some() { Vec3::ZERO } else { Vec3::Z };
-        (
-            inverse * (self.position - self.avatar.root - head),
-            inverse * (self.target - self.avatar.position),
-        )
-    }
-
     // ------------------------------------------------------------ transitions
 
     /// LLAgentCamera::startCameraAnimation.
@@ -1254,22 +1236,6 @@ impl Camera {
         self.set_camera_pos_and_focus(center + dir * distance.max(0.1), center, object, s);
     }
 
-    /// The Controls window's reset view on the desktop (#4725): the photo
-    /// free camera and a pan of the avatar end, as Escape ends them
-    /// (`handle_reset_view`), then `reset_to_defaults` drops the orbit, the
-    /// pitch, the zoom and the lens zoom and brings the camera behind the
-    /// avatar in the view the settings give. The avatar never turns to an
-    /// orbited camera: Firestorm's reset_view button
-    /// (LLFloaterCamera::onClickCameraItem: changeCameraToDefault, then
-    /// switchToPreset) never reads ResetViewTurnsAvatar, which only
-    /// handle_reset_view (Escape, indra/newview/llviewermenu.cpp) does.
-    pub fn reset_controls_view(&mut self, agent: &mut AgentState, s: &CameraSettings) {
-        if self.free.take().is_some() {
-            self.smoothing_stop = true;
-        }
-        self.reset_to_defaults(agent, s);
-    }
-
     /// "Reset the camera" of the preferences: the view goes back with the
     /// settings. What a shortcut left on the follow camera (orbit, pitch,
     /// zoom, field-of-view zoom) is dropped without turning the avatar, then
@@ -1320,14 +1286,7 @@ impl Camera {
     /// LLAgentCamera::resetView: back behind the avatar. A movement key
     /// calls it too, always (FSResetCameraOnMovement on). `steering` = left
     /// button held on the avatar.
-    pub fn reset_view(
-        &mut self,
-        agent: &mut AgentState,
-        s: &CameraSettings,
-        reset_camera: bool,
-        change_camera: bool,
-        steering: bool,
-    ) {
+    pub fn reset_view(&mut self, agent: &mut AgentState, s: &CameraSettings, reset_camera: bool, change_camera: bool, steering: bool) {
         if change_camera {
             self.change_to_default(agent, s);
         }
@@ -3508,9 +3467,24 @@ mod tests {
         (cam, w)
     }
 
+    /// The camera and the point it looks at, in the avatar's frame.
+    fn current_offsets(cam: &Camera, agent: &AgentState) -> (Vec3, Vec3) {
+        let rotation = match (cam.avatar.seat, cam.seat) {
+            (Some(seat), Some(s)) => seat * Quat::from_rotation_z(s.local_yaw),
+            _ => Quat::from_rotation_z(agent.yaw),
+        };
+        let inverse = rotation.inverse();
+        // mThirdPersonHeadOffset, as `update` places the camera
+        let head = if cam.avatar.seat.is_some() { Vec3::ZERO } else { Vec3::Z };
+        (
+            inverse * (cam.position - cam.avatar.root - head),
+            inverse * (cam.target - cam.avatar.position),
+        )
+    }
+
     /// The camera and its focus are `s`'s, in the avatar's frame.
     fn shows_the_preset(cam: &Camera, w: &World, s: &CameraSettings) -> bool {
-        let (camera, focus) = cam.current_offsets(&w.agent);
+        let (camera, focus) = current_offsets(cam, &w.agent);
         camera.distance(s.camera_offset()) < 0.05 && focus.distance(s.focus_offset()) < 0.05
     }
 
@@ -3547,7 +3521,7 @@ mod tests {
                 assert!(
                     shows_the_preset(&cam, &w, &s),
                     "scripted {scripted}: {:?}",
-                    cam.current_offsets(&w.agent)
+                    current_offsets(&cam, &w.agent)
                 );
                 // chosen again, or another one: still shown
                 cam.show_preset(&mut w.agent, &s);
@@ -5281,7 +5255,7 @@ mod tests {
         assert!((s.camera_offset[2] - 0.95).abs() < 1e-5);
         assert!(cam.scroll(-1.0, false, true, &mut agent, &mut s));
         assert!((s.focus_offset[2] - 0.9).abs() < 1e-5);
-        assert_eq!(s.shown_view(&SavedViews::default()), None);
+        assert_eq!(s.shown_view(), None);
         assert_eq!(s.preset, CameraPreset::Rear, "the view it started from");
     }
 
@@ -5643,7 +5617,7 @@ mod tests {
             world.agent.yaw = 1.25;
             let position = world.agent.position;
             assert!(!cam.focus_on_avatar && cam.focus_object.is_some());
-            s.apply_view(view, &SavedViews::default());
+            s.apply_view(view);
             cam.reset_to_defaults(&mut world.agent, &s);
             settle(&mut cam, &mut world, &s);
             assert_eq!(world.agent.yaw, 1.25);
@@ -5739,39 +5713,6 @@ mod tests {
         assert!(!camera.needs_animated_eyes(&world.agent, &settings));
         let expected = camera.avatar.position + Vec3::Z * HEAD_HEIGHT + world.agent.forward() * 0.12;
         assert!(camera.position.abs_diff_eq(expected, 1e-5));
-    }
-
-    /// #4725 review: the Controls window's reset view leaves the avatar's
-    /// heading alone even with "Esc turns the avatar" on (Firestorm's
-    /// reset_view button never reads ResetViewTurnsAvatar), and ends the
-    /// photo free camera.
-    #[test]
-    fn the_controls_reset_view_never_turns_the_avatar() {
-        let s = CameraSettings {
-            reset_view_turns_avatar: true,
-            ..Default::default()
-        };
-        let mut w = world_at(Vec3::new(128.0, 128.0, 25.0));
-        let mut cam = Camera::default();
-        settle(&mut cam, &mut w, &s);
-        let rest = cam.position;
-        let mut agent = w.agent.clone();
-        cam.orbit_drag(-200.0, 60.0, 1.0, &mut agent);
-        assert!(cam.orbit_yaw != 0.0);
-        let heading = agent.yaw;
-        cam.start_free(&mut agent, &s);
-        assert!(cam.free().is_some());
-        cam.reset_controls_view(&mut agent, &s);
-        assert!(cam.free().is_none(), "the photo free camera ends");
-        assert_eq!((cam.orbit_yaw, cam.pitch, cam.zoom_fraction), (0.0, 0.0, 1.0));
-        assert_eq!(agent.yaw, heading, "the avatar keeps its heading");
-        w.agent = agent;
-        settle(&mut cam, &mut w, &s);
-        assert!(
-            cam.position.distance(rest) < 0.05,
-            "behind the avatar: {:?} vs {rest:?}",
-            cam.position
-        );
     }
 
     #[test]

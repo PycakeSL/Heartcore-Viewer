@@ -36,8 +36,6 @@ const PITCH_LIMIT: f32 = 1.55;
 /// The look joystick held to its edge: radians a second (the orbit keys'
 /// rate, LLAgentCamera ORBIT_RATE).
 pub const LOOK_RATE: f32 = std::f32::consts::FRAC_PI_2;
-/// How far from a wall or the ground a colliding camera stops.
-pub const CLEARANCE: f32 = 0.3;
 
 /// The photo window's switch and the flight's settings: for this window
 /// only, never saved (the switch is off each time the window opens).
@@ -46,8 +44,6 @@ pub struct FreeSettings {
     pub on: bool,
     /// Metres a second.
     pub speed: f32,
-    /// Through walls and the ground (on by default).
-    pub no_collisions: bool,
 }
 
 impl Default for FreeSettings {
@@ -55,7 +51,6 @@ impl Default for FreeSettings {
         FreeSettings {
             on: false,
             speed: DEFAULT_SPEED,
-            no_collisions: true,
         }
     }
 }
@@ -140,24 +135,6 @@ impl FreeCamera {
     }
 }
 
-/// The part of `delta` a colliding camera may go: each axis on its own, so
-/// that it slides along a wall or the ground instead of stopping dead.
-/// `free(from, dir, length)` is the distance clear of any obstacle along
-/// `dir` (unit) from `from`, at most `length`.
-pub fn collide(from: Vec3, delta: Vec3, mut free: impl FnMut(Vec3, Vec3, f32) -> f32) -> Vec3 {
-    let mut at = from;
-    for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
-        let d = delta.dot(axis);
-        if d == 0.0 {
-            continue;
-        }
-        let dir = axis * d.signum();
-        let room = (free(at, dir, d.abs() + CLEARANCE) - CLEARANCE).max(0.0);
-        at += dir * d.abs().min(room);
-    }
-    at - from
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -235,21 +212,5 @@ mod tests {
         // never straight up
         c.turn(0.0, 10.0);
         assert!(c.pitch < std::f32::consts::FRAC_PI_2);
-    }
-
-    #[test]
-    fn a_colliding_camera_slides_along_the_wall() {
-        // a wall at x = 1: the camera stops short of it but still goes up
-        let wall = |from: Vec3, dir: Vec3, length: f32| {
-            if dir.x > 0.0 { (1.0 - from.x).min(length) } else { length }
-        };
-        let moved = collide(Vec3::ZERO, Vec3::new(2.0, 0.0, 0.5), wall);
-        assert!(close(moved, Vec3::new(1.0 - CLEARANCE, 0.0, 0.5)));
-        // nothing in the way: the whole move
-        let moved = collide(Vec3::ZERO, Vec3::new(-2.0, 1.0, 0.0), wall);
-        assert!(close(moved, Vec3::new(-2.0, 1.0, 0.0)));
-        // already against it: no step into it
-        let moved = collide(Vec3::new(1.0 - CLEARANCE, 0.0, 0.0), Vec3::new(0.1, 0.0, 0.0), wall);
-        assert!(close(moved, Vec3::ZERO));
     }
 }
