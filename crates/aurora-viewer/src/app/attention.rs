@@ -454,8 +454,7 @@ impl App {
     /// the Conversations button (IMs, group chats, conferences), in world
     /// only.
     pub(super) fn main_title_inputs(&self) -> TitleInputs {
-        let on = self.settings.unread_ims_in_window_title || (self.demo && crate::demo::im_announce::forced());
-        let unread = if on && matches!(self.screen, super::Screen::World) {
+        let unread = if self.settings.unread_ims_in_window_title && matches!(self.screen, super::Screen::World) {
             self.world.conversations_badge().min(MAX_TITLE_COUNT + 1)
         } else {
             0

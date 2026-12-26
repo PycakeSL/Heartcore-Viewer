@@ -209,10 +209,6 @@ pub mod home;
 pub mod hover_tips;
 #[path = "demo_hud.rs"]
 pub mod hud;
-/// IMs announced as their sender starts typing, and the unread count in
-/// the window title (AURORA_DEMO_IM_ANNOUNCE).
-#[path = "demo_im_announce.rs"]
-pub mod im_announce;
 /// Violet Wolf's outfit for Inspect (AURORA_DEMO_INSPECT).
 #[path = "demo_inspect.rs"]
 pub mod inspect;

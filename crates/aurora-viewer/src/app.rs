@@ -115,10 +115,9 @@
 //   newview/llworldmapmessage.h, newview/pipeline.cpp, newview/pipeline.h
 //     Copyright (C) 2001-2026, Linden Research, Inc.
 //     originally LGPL 2.1 only
-//     with changes by Ansariel Hiller (FS:Ansariel, incoming IMs announced,
-//     stream fading, mouselook menu and combat options, nearby chat flash,
-//     no turn to a selected object, letter keys to chat, group snooze
-//     length), nya (Exodus Viewer, mouselook combat), Kitty
+//     with changes by Ansariel Hiller (FS:Ansariel, stream fading, mouselook
+//     menu and combat options, nearby chat flash, no turn to a selected
+//     object, letter keys to chat, group snooze length), nya (Exodus Viewer, mouselook combat), Kitty
 //     Barnett (Catznip viewer, group chat snooze), Cinder Roxley (FS:CR,
 //     legacy search on teleport, IM window on offline messages), Kadah Coba
 //     (FS:KC, static eyes), Liny Odell and Chaser Zaks (look-at distance
@@ -6873,8 +6872,6 @@ impl App {
             Some((_, Some(mode))) if self.demo => mode,
             _ => self.settings.blocked_chat,
         };
-        // FSAnnounceIncomingIM (AURORA_DEMO_IM_ANNOUNCE=1: on for the run)
-        w.announce_incoming_im = self.settings.announce_incoming_im || (self.demo && crate::demo::im_announce::forced());
         w.set_script_dialog_limit(self.settings.script_dialog_limit);
         w.notifications.toasts = crate::world::notifications::ToastPrefs {
             // AURORA_DEMO_SET_NOTICES: only the contact set's notices
@@ -14275,14 +14272,6 @@ impl App {
             }
             let agent = self.world.agent_id;
             for event in demo::events(self.frame_count, agent) {
-                if let Some(e) = self.world.apply(event) {
-                    self.on_app_event(e);
-                }
-            }
-        }
-        if self.demo && crate::demo::im_announce::active() {
-            let agent = self.world.agent_id;
-            for event in crate::demo::im_announce::events(self.frame_count, agent) {
                 if let Some(e) = self.world.apply(event) {
                     self.on_app_event(e);
                 }

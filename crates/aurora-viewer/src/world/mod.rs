@@ -192,7 +192,6 @@ pub mod home;
 pub mod hover_height;
 pub mod hud_lock;
 pub mod hud_scale;
-mod im_announce;
 pub mod inventory;
 pub mod inventory_offers;
 pub mod land;
@@ -705,10 +704,6 @@ pub struct World {
     /// What becomes of a blocked resident's nearby chat (Preferences ›
     /// Chat, hidden by default), given every frame by the app.
     pub blocked_chat: crate::settings::BlockedChat,
-    /// A resident starting to type to us opens the conversation with an
-    /// announcement (FSAnnounceIncomingIM, `im_announce.rs`), given every
-    /// frame by the app.
-    pub announce_incoming_im: bool,
     /// How many script dialogs an object keeps open (Preferences › Chat ›
     /// Notifications, `script_dialog_limit.rs`), given every frame by the
     /// app through `set_script_dialog_limit`.
@@ -1224,7 +1219,6 @@ impl World {
             nearby_news: false,
             last_speaker: None,
             blocked_chat: crate::settings::BlockedChat::Hidden,
-            announce_incoming_im: false,
             script_dialog_limit: None,
             fly_override: false,
             notice_topics: Default::default(),
@@ -5566,9 +5560,6 @@ impl World {
         // Stop): "is typing" in their conversation, never a line
         if matches!(im.dialog, IM_TYPING_START | IM_TYPING_STOP) {
             if !im.from_agent_id.is_nil() {
-                if im.dialog == IM_TYPING_START {
-                    self.announce_typing(&im);
-                }
                 self.social.set_typing(im.from_agent_id, im.dialog == IM_TYPING_START);
             }
             return;
