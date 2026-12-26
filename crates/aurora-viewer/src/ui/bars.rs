@@ -331,8 +331,6 @@ pub struct StatusInfo<'a> {
     pub release_keys: bool,
     /// World › SL Marketplace is shown (always outside the demo).
     pub marketplace: bool,
-    /// Me › Avatar Welcome Pack… is shown (always outside the demo).
-    pub avatar_welcome: bool,
     /// World › Destinations is shown (always outside the demo).
     pub destinations: bool,
     /// The landmark lying on the agent's parcel (hasParcelLandmark): the
@@ -904,14 +902,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         // no entry in this menu)
         if menu::command(ui, p, "ui-experiences-title").toolbar_command_check("experiences", panels.experiences) {
             super::widgets::toggle_floater(ui.ctx(), super::experiences::WINDOW, &mut panels.experiences);
-        }
-        // menu_viewer.xml: Avatar Welcome Pack… (Floater.Toggle
-        // avatar_welcome_pack), after the attachments, which this menu does
-        // not hold; on a grid with the page
-        if st.avatar_welcome
-            && menu::command(ui, p, "ui-bars-avatar-welcome-pack").item("user-circle", aurora_i18n::tr!("ui-bars-avatar-welcome-pack"))
-        {
-            super::widgets::toggle_floater(ui.ctx(), super::avatar_welcome::WINDOW, &mut panels.avatar_welcome);
         }
         menu::separator(ui, p);
         if menu::command(ui, p, "common-go-home").item_if("home-filled", aurora_i18n::tr!("common-go-home"), st.home_entry) {
@@ -1901,8 +1891,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "gridstatus" => toggle(super::grid_status::WINDOW, &mut panels.grid_status),
         // ToggleWebBrowser: the browser window on the home page, or closed
         "webbrowser" => toggle(super::web_browser::WINDOW, &mut panels.web_browser),
-        // Floater.Toggle avatar_welcome_pack: the grid's ready-made avatars
-        "avatar" => toggle(super::avatar_welcome::WINDOW, &mut panels.avatar_welcome),
         // Floater.Toggle destinations: the grid's Destination Guide
         "destinations" => toggle(super::destinations::WINDOW, &mut panels.destinations),
         // Floater.Toggle fs_voice_controls
@@ -2022,7 +2010,6 @@ fn command_active(cmd: &str, panels: &Panels, flying: bool, seated: bool, mousel
         "wearable_favorites" => panels.wearable_favorites,
         "gridstatus" => panels.grid_status,
         "webbrowser" => panels.web_browser,
-        "avatar" => panels.avatar_welcome,
         "destinations" => panels.destinations,
         "voice" => panels.voice_controls,
         "pose_stand" => panels.pose_stand,
@@ -2651,17 +2638,14 @@ pub(crate) fn toolbar_row(
             && row.unread > 0
             && (!panels.chat || super::widgets::floater_minimized(ui.ctx(), "conversations"));
         let count = if badge { row.unread } else { 0 };
-        // the Photo roll's button, dimmed while the session has no photo
-        // and the Avatar Welcome Pack's and the Destination Guide's on a grid without one (GridFeatureCheck),
-        // and the pose stand's, dimmed while we sit (Agent.IsActionAllowed
+        // the Destination Guide's button is dimmed on a grid without one
+        // (GridFeatureCheck), the pose stand's, dimmed while we sit (Agent.IsActionAllowed
         // fs_when_not_sitting), its own ground lock included; Edit
         // particles' without an object of ours selected
         // (LLEnableEditParticleSource), and Stand up's while standing
         // (enable_standup_self)
-        let no_pack = b.command == "avatar" && !toolbar.avatar_welcome;
         let no_guide = b.command == "destinations" && !toolbar.destinations;
-        let usable = !no_pack
-            && !no_guide
+        let usable = !no_guide
             && !(b.command == "pose_stand" && row.seated)
             && !(b.command == "edit_particles" && !toolbar.edit_particles)
             && !(b.command == "stand_up" && !row.seated)
@@ -2699,8 +2683,6 @@ pub(crate) fn toolbar_row(
             .to_owned()
         } else if !super::toolbar::ready(&b.command) {
             format!("{}\n{}", super::toolbar::label(b), menu::not_yet())
-        } else if no_pack {
-            format!("{}\n{}", super::toolbar::label(b), aurora_i18n::tr!("avatar-welcome-unavailable"))
         } else if no_guide {
             format!("{}\n{}", super::toolbar::label(b), aurora_i18n::tr!("destinations-unavailable"))
         } else if let Some(found) = item_gone {
@@ -3153,7 +3135,6 @@ mod tests {
             }),
             ("gridstatus", super::super::grid_status::WINDOW, |p| p.grid_status),
             ("webbrowser", super::super::web_browser::WINDOW, |p| p.web_browser),
-            ("avatar", super::super::avatar_welcome::WINDOW, |p| p.avatar_welcome),
             ("destinations", super::super::destinations::WINDOW, |p| p.destinations),
             ("beacons", super::super::beacons::WINDOW, |p| p.beacons),
             ("phototools", super::super::phototools::WINDOW, |p| p.phototools),

@@ -2314,8 +2314,7 @@ mod tests {
 
     #[test]
     fn adding_a_folder_keeps_objects_worn_before_their_link() {
-        // The Avatar Welcome Pack wears a body (head, mesh body), then adds a
-        // look a second later: the body's objects are worn but not linked yet.
+        // A body worn (head, mesh body), then a look added a second later: the body's objects are worn but not linked yet.
         let mut inv = fixture();
         let mut head = inv.items[&Uuid::from_u128(723)].clone();
         head.id = Uuid::from_u128(724);

@@ -133,7 +133,6 @@ fn status() -> StatusInfo<'static> {
         slow_motion_animations: false,
         release_keys: false,
         marketplace: false,
-        avatar_welcome: false,
         destinations: false,
         parcel_landmark: None,
         can_set_home: false,

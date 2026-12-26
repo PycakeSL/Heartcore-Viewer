@@ -30,7 +30,6 @@ pub mod aurora_bg;
 pub mod avatar_marks;
 pub mod avatar_picker;
 pub mod avatar_render_settings;
-pub mod avatar_welcome;
 pub mod backdrop;
 pub mod balance_gains;
 pub mod bar_scale;
@@ -213,8 +212,6 @@ pub struct Panels {
     pub grid_status: bool,
     /// The built-in web browser (toolbar `webbrowser`).
     pub web_browser: bool,
-    /// The Avatar Welcome Pack (toolbar `avatar`, Me › Avatar Welcome Pack…).
-    pub avatar_welcome: bool,
     /// The Destination Guide (toolbar `destinations`, World › Destinations).
     pub destinations: bool,
     /// "Phototools" (toolbar `phototools`).
@@ -285,7 +282,6 @@ impl Panels {
             experiences: false,
             grid_status: false,
             web_browser: false,
-            avatar_welcome: false,
             destinations: false,
             phototools: false,
             quick_prefs: false,

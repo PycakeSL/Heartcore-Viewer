@@ -40,7 +40,7 @@
 //! folder of that name in My Outfits is worn, else the Library's is copied
 //! then worn (findDescendentCategoryIDByName, wearInventoryCategory). The
 //! restore only picks the folder (`take_initial_outfit`): the app wears it
-//! like the Avatar Welcome Pack's `wear_folder` (`app/avatar_welcome.rs`).
+//! (`app/initial_outfit.rs`).
 
 use super::inventory::{FetchState, Inventory};
 use aurora_net::inventory::InvItem;

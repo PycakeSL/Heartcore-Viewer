@@ -177,9 +177,6 @@ pub struct ToolbarUi {
     /// before any bar is drawn): their buttons are lit.
     pub fly_override_active: bool,
     pub quickjump_active: bool,
-    /// The grid has an Avatar Welcome Pack (given by the app): without one,
-    /// its button is dimmed (GridFeatureCheck avatar_picker).
-    pub avatar_welcome: bool,
     /// The grid has a Destination Guide (given by the app): without one,
     /// its button is dimmed (GridFeatureCheck destination_guide).
     pub destinations: bool,

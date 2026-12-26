@@ -102,7 +102,6 @@ pub const COMMANDS: &[Command] = commands![
     // Aurora's own: the viewer steps back for a game (app/gaming_mode.rs)
     "gaming_mode", "device-gamepad-2-filled", "toolbar-command-gaming-mode", true;
     // Firestorm's, not in Aurora yet
-    "avatar", "user-circle", "toolbar-command-avatar", true;
     "destinations", "map-2", "toolbar-command-destinations", true;
     "picks", "heart-filled", "toolbar-command-picks", true;
     "RFO", "user-check", "toolbar-command-friends-only", true;
@@ -150,6 +149,7 @@ const RETIRED: &[&str] = &[
     "360capture",
     "ao_mini",
     "aurora_menu",
+    "avatar",
     "avatar_align",
     "avatar_studio",
     "blender_live",
@@ -197,6 +197,7 @@ const RETIRED: &[&str] = &[
     "menu:common-help/ui-bars-wiki",
     "menu:common-help/update-check",
     "menu:common-me/tracker",
+    "menu:common-me/ui-bars-avatar-welcome-pack",
     "menu:common-world/common-environment/ui-bars-aurora-weather",
     "menu:common-world/photo_roll",
     "menu:common-world/snapshot_to_disk",

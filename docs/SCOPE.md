@@ -147,6 +147,7 @@ drops its changes to them.
 | Rendering types (switches that stop drawing the water, the sky, the avatars…) | "Hide particles" in World › Show more, and derender |
 | Rendering features (the whole interface not drawn, Ctrl+Alt+F1) | "Show user interface" (Alt+Shift+U) and immersive mode, in Me |
 | Mouselook, Reset camera, Hide name tags and Save photo to disk in the World menu, Graphics preferences in Advanced | the wheel, M and Esc; Preferences; their optional toolbar buttons |
+| Avatar welcome pack (the page of ready-made avatars) | the outfit a new account wears at its first login |
 | Contact set extras | the badge of a set, the size of its members' name tags and its own automatic replies; a set keeps its name, colour, members, online notices, order and section of Conversations, and the usual automatic replies go to everyone |
 | Other hover heights for sitting and crouching | one height, set by hand or automatic, whatever the posture |
 | Follow window | its distance slider and "Teleport if stuck"; Follow stays 2 m behind the resident and stops when something blocks the way, and Stop following is in the same menu |
@@ -182,7 +183,7 @@ Present today, and not needed by everyone. The human decides.
 | Sounds muffled behind walls | |
 | Avatar cache tools | rarely opened |
 
-Offered for removal in December 2026 and kept: gaming mode, link previews, the destination guide, the avatar welcome pack,
+Offered for removal in December 2026 and kept: gaming mode, link previews, the destination guide,
 Omnifilter, Markdown notecards, the zoom of each HUD, L$ received and spent,
 Marketplace listings, favorite wearables, the sound and animation explorers,
 the 3D object stage of Inspect and Area Search, the small chat extras ("(You)",

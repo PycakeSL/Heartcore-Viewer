@@ -32,11 +32,8 @@
 //! and forward in its history. The search tab's browser is a private one
 //! (`WebView::private`): its cache, history and log go to a profile of its
 //! own that is deleted with the browser (`media/private_profile.rs`).
-//! A trusted browser (`WebView::trust`, LLMediaCtrl's `trusted_content`,
-//! the Avatar Welcome Pack's) may also wear folders: the folder commands its
-//! own page sends are handed to its window (`folder_commands`).
 //! The sign-up window's browser (`WebView::accept_join_commands`) hands its
-//! window the sign-up page's commands instead (`join_requests`).
+//! window the sign-up page's commands (`join_requests`).
 //! A right click on the page opens its menu (`PageMenu`).
 
 use crate::media::pack::PackState;
@@ -184,16 +181,12 @@ pub struct WebView {
     pub status: String,
     /// Load progress, 0 to 100 (MEDIA_EVENT_PROGRESS_UPDATED).
     pub progress: i32,
-    /// The origin (scheme, host, port) of the trusted page, if any.
-    trusted: Option<String>,
     /// The origin of the top document the browser has committed
     /// (NavigateComplete or LocationChanged), cleared while a navigation to
-    /// another origin is under way: a command is trusted by the page that
+    /// another origin is under way: a command is judged by the page that
     /// sends it, not by the address that was asked. A frame inside that
     /// document is not told apart from it.
     document: Option<String>,
-    /// The folder commands the trusted page sent, for its window to take.
-    pub folder_commands: Vec<crate::slapp::FolderCommand>,
     /// The sign-up commands are handed to the window (`join_requests`).
     accepts_join: bool,
     /// The sign-up commands the page sent, for its window to take.
@@ -230,20 +223,6 @@ impl WebView {
         WebView {
             private_root: Some(root),
             ..Default::default()
-        }
-    }
-
-    /// LLMediaCtrl `trusted_content`: the pages of `page`'s site may send
-    /// the folder commands an untrusted page cannot (UNTRUSTED_BLOCK), clicked
-    /// or not (LLViewerMediaImpl::handleMediaEvent dispatches them with the
-    /// browser's trust and any nav type). Their other links follow the
-    /// usual rules.
-    pub fn trust(&mut self, page: &str) {
-        let trusted = origin(page);
-        if trusted != self.trusted {
-            // commands of the previous trust must not outlive it
-            self.folder_commands.clear();
-            self.trusted = trusted;
         }
     }
 
@@ -284,7 +263,6 @@ impl WebView {
         self.cookie_set = false;
         self.document = None;
         self.committed = false;
-        self.folder_commands.clear();
         self.join_requests.clear();
         self.gesture = None;
         self.held_keys.clear();
@@ -512,10 +490,6 @@ impl WebView {
                     clicked: nav_type == "clicked",
                     document: self.document.clone(),
                 });
-                continue;
-            }
-            if let Some(command) = trusted_folder_command(&ev, self.trusted.as_deref(), self.document.as_deref()) {
-                self.folder_commands.push(command);
                 continue;
             }
             if let Some(url) = ev.clicked_url() {
@@ -1076,20 +1050,6 @@ pub(crate) fn origin(url: &str) -> Option<String> {
         .ok()
         .filter(|u| matches!(u.scheme(), "http" | "https"))
         .map(|u| u.origin().ascii_serialization())
-}
-
-/// A folder command sent while the top document's origin (`document`) is the
-/// trusted one, with or without a click: the welcome pack's script wears the
-/// body, then adds the clothing a moment later, without a gesture. A frame
-/// inside the trusted document is not told apart from it (still stricter than
-/// the Legacy Viewer, which trusts the whole browser).
-fn trusted_folder_command(event: &MediaEvent, trusted: Option<&str>, document: Option<&str>) -> Option<crate::slapp::FolderCommand> {
-    let MediaEvent::ClickLinkNoFollow { url, .. } = event else {
-        return None;
-    };
-    let trusted = trusted?;
-    let command = crate::slapp::folder_command(url)?;
-    (document == Some(trusted)).then_some(command)
 }
 
 /// Follow the same SLURL and app-link rules as a clicked link in chat
@@ -1751,42 +1711,6 @@ mod tests {
             }),
             None
         );
-    }
-
-    #[test]
-    fn only_the_trusted_page_sends_folder_commands() {
-        let wear = |nav: &str| MediaEvent::ClickLinkNoFollow {
-            url: "secondlife://app/wear_folder/?folder_name=Female%20body%20-%20A".into(),
-            nav_type: nav.into(),
-        };
-        let page = "https://pages.example/v3.0/agni/vawp/index.html";
-        let trusted = origin(page);
-        let trusted = trusted.as_deref();
-        let doc = |url: &str| origin(url);
-        // clicked or run by the page's script, from the trusted site
-        for nav in ["clicked", "navigated"] {
-            let command = trusted_folder_command(&wear(nav), trusted, doc(page).as_deref()).expect("trusted page");
-            assert_eq!(command.name.as_deref(), Some("Female body - A"));
-        }
-        // another site, or an untrusted browser: nothing worn
-        assert_eq!(
-            trusted_folder_command(&wear("clicked"), trusted, doc("https://other.example/").as_deref()),
-            None
-        );
-        assert_eq!(
-            trusted_folder_command(&wear("clicked"), trusted, doc("http://pages.example/").as_deref()),
-            None
-        );
-        assert_eq!(trusted_folder_command(&wear("clicked"), None, doc(page).as_deref()), None);
-        // no committed document (navigation under way): nothing is trusted
-        assert_eq!(trusted_folder_command(&wear("navigated"), trusted, None), None);
-        // any other link takes the usual path
-        let teleport = MediaEvent::ClickLinkNoFollow {
-            url: "secondlife:///app/teleport/Aurora/12/34/56".into(),
-            nav_type: "clicked".into(),
-        };
-        assert_eq!(trusted_folder_command(&teleport, trusted, doc(page).as_deref()), None);
-        assert_eq!(origin("file:///c:/page.html"), None);
     }
 
     #[test]
