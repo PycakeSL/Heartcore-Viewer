@@ -2084,8 +2084,6 @@ ui-options-typing-in-name-tags = Показувати друк в іменних
 ui-options-typing-in-name-tags-hint = Іменна табличка мешканця, який друкує в чаті поблизу, повідомляє про це.
 ui-options-typing-chevron = Шеврон перед «друкує»
 ui-options-typing-chevron-hint = Додає «> » на вкладку особистої розмови, поки співрозмовник друкує.
-ui-options-chat-latest-button = Показувати кнопку переходу до останніх повідомлень
-ui-options-chat-latest-button-hint = Коли ви прокручуєте розмову вгору, кнопка внизу показує, скільки повідомлень надійшло відтоді, і повертає вас до останнього.
 ui-chat-thumbnails-more = { $n ->
     [one] Ще { $n } розмова
     [few] Ще { $n } розмови

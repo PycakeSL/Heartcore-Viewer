@@ -3023,8 +3023,7 @@ fn the_nearby_chat_menu_holds_its_transcript() {
     assert!(!shown(&texts, aurora_i18n::tr!("common-voice-call")));
 }
 
-/// Compare the whole painted text with the button disabled: any unwanted
-/// label is caught, whatever its wording or unread count.
+/// No button back to the latest messages is painted, whatever its count.
 fn assert_no_latest_button(h: &mut Harness) {
     let texts = |h: &mut Harness| {
         // Scrolling and overscroll can still move the viewport after twelve
@@ -3047,10 +3046,11 @@ fn assert_no_latest_button(h: &mut Harness) {
         panic!("the conversation's painted text did not settle");
     };
     let shown = texts(h);
-    h.st.hide_latest = true;
-    let hidden = texts(h);
-    h.st.hide_latest = false;
-    assert_eq!(shown, hidden, "{:?}: no latest-message button should be painted", h.st.style);
+    let labels: Vec<String> = (0..=80usize)
+        .map(|count| aurora_i18n::tr!("ui-chat-latest-new", count = count))
+        .collect();
+    let button = shown.iter().find(|t| labels.contains(t));
+    assert_eq!(button, None, "{:?}: no latest-message button should be painted", h.st.style);
 }
 
 /// Scrolling alone shows no button (#2364). New messages bring it up; its
@@ -3220,35 +3220,6 @@ fn the_box_grows_to_thirty_rows_and_the_messages_keep_their_end() {
     let texts = (0..12).map(|_| h.frame(Vec::new())).last().unwrap_or_default();
     assert!(has(&texts, "old 59"), "opened with a long draft: the last message in sight");
     assert!(h.st.views[&Some(JANE)].below() < 1.0, "opened with a long draft: following the end");
-}
-
-/// With the button turned off (Preferences › Chat › Conversations), a
-/// conversation scrolled away from its end shows none, even when lines come
-/// in, and the reader stays where they are, in both windows.
-#[test]
-fn the_latest_button_can_be_turned_off() {
-    let two = aurora_i18n::tr!("ui-chat-latest-new", count = 2usize);
-    let has = |texts: &[crate::ui::widgets::elide_tests::Text], s: &str| texts.iter().any(|t| t.source == s);
-    let style = ChatStyle::Aurora;
-    let mut h = Harness::new(style);
-    h.st.hide_latest = true;
-    for k in 0..60 {
-        h.world
-            .conversation_line(JANE, line("Jane", JANE, ChatKind::Im, &format!("old {k}")));
-    }
-    h.st.selected = Some(JANE);
-    h.settle();
-    h.st.demo_scroll = Some(JANE);
-    h.settle();
-    h.settle();
-    assert!(h.st.demo_scrolled, "{style:?}");
-    let texts = (0..12).map(|_| h.frame(Vec::new())).last().unwrap_or_default();
-    assert!(has(&texts, "old 0"), "{style:?}: at the top");
-    h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "new 1"));
-    h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "new 2"));
-    let texts = (0..12).map(|_| h.frame(Vec::new())).last().unwrap_or_default();
-    assert!(!has(&texts, &two), "{style:?}: no count either");
-    assert!(has(&texts, "old 0"), "{style:?}: the reader stays at the top");
 }
 
 /// The column's entries say the last line with its links by their labels,

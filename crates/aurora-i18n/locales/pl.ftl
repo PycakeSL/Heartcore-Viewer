@@ -2084,8 +2084,6 @@ ui-options-typing-in-name-tags = Pokazuj pisanie w tagach imion
 ui-options-typing-in-name-tags-hint = Tag imienia rezydenta, który pisze w czacie w pobliżu, informuje o tym.
 ui-options-typing-chevron = Znak „>” przed „pisze”
 ui-options-typing-chevron-hint = Dodaje „> ” do karty rozmowy prywatnej, gdy drugi rezydent pisze.
-ui-options-chat-latest-button = Pokazuj przycisk do najnowszych wiadomości
-ui-options-chat-latest-button-hint = Po przewinięciu rozmowy w górę przycisk na jej dole pokazuje, ile wiadomości przyszło od tego czasu, i przewija z powrotem do najnowszej.
 ui-chat-thumbnails-more = { $n ->
     [one] { $n } kolejna rozmowa
     [few] { $n } kolejne rozmowy

@@ -146,9 +146,6 @@ pub struct ChatUi {
     /// and an empty Enter leaves it there (Preferences › Chat; the Legacy
     /// Viewer's CloseChatOnReturn off, FSNearbyChatControl::autohide).
     pub keep_focus: bool,
-    /// No button back to the latest messages (Preferences › Chat ›
-    /// Conversations, `Settings::chat_latest_button` off): `latest.rs`.
-    pub hide_latest: bool,
     /// Conversation shown in the floater (None = local chat).
     pub selected: Option<uuid::Uuid>,
     /// Conversation whose entry the list scrolls to: one opened from
@@ -3531,7 +3528,7 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
         })
     });
     let latest_id = ui.scope_id().with(("latest", st.selected));
-    if resume || follow_own || (!st.hide_latest && !ui.is_sizing_pass() && latest::show(ui, p, latest_id, out.inner_rect, arrived)) {
+    if resume || follow_own || (!ui.is_sizing_pass() && latest::show(ui, p, latest_id, out.inner_rect, arrived)) {
         // past the end: the scroll area stops there and sticks to it again
         offset.y = out.content_size.y;
         store = true;

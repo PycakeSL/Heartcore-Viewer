@@ -2326,8 +2326,6 @@ ui-options-typing-in-name-tags = 名前タグに入力中を表示
 ui-options-typing-in-name-tags-hint = 近くのチャットに入力中の住人の名前タグに、その状態を表示します。
 ui-options-typing-chevron = 「入力中」の前に山括弧を表示
 ui-options-typing-chevron-hint = 相手が入力中の間、プライベート会話のタブに「> 」を追加します。
-ui-options-chat-latest-button = 最新メッセージへのボタンを表示
-ui-options-chat-latest-button-hint = 会話を上にスクロールすると、下部にボタンが表示され、その後に届いたメッセージの数を示し、最新のメッセージに戻ります。
 ui-chat-thumbnails-more = { $n ->
     [one] ほか{ $n }件の会話
    *[other] ほか{ $n }件の会話

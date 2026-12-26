@@ -2101,8 +2101,6 @@ ui-options-typing-in-name-tags = Показывать ввод текста в �
 ui-options-typing-in-name-tags-hint = На табличке имени будет видно, когда житель печатает в общем чате.
 ui-options-typing-chevron = Знак «>» перед надписью «печатает»
 ui-options-typing-chevron-hint = Добавляет знак «>» на вкладку личного разговора, пока собеседник печатает.
-ui-options-chat-latest-button = Показывать кнопку перехода к последним сообщениям
-ui-options-chat-latest-button-hint = При прокрутке разговора вверх внизу появляется кнопка. Она показывает количество новых сообщений и возвращает к последнему.
 ui-chat-thumbnails-more =
     { $n ->
         [one] Ещё { $n } разговор

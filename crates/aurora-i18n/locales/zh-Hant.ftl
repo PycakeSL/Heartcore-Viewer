@@ -2035,8 +2035,6 @@ ui-options-typing-in-name-tags = 在名牌中顯示正在輸入
 ui-options-typing-in-name-tags-hint = 在附近聊天中輸入的居民，其名牌會顯示正在輸入。
 ui-options-typing-chevron = 在“正在輸入”前顯示尖角符號
 ui-options-typing-chevron-hint = 對方輸入時，在私聊對話分頁前加“> ”。
-ui-options-chat-latest-button = 顯示“跳到最新訊息”按鈕
-ui-options-chat-latest-button-hint = 在對話中向上捲動時，底部上方的按鈕會顯示此後新到的訊息數，並帶您回到最新一條。
 ui-chat-thumbnails-more = { $n ->
     [one] 還有 { $n } 個對話
    *[other] 還有 { $n } 個對話

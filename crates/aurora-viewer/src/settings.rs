@@ -969,10 +969,6 @@ pub struct Settings {
     pub console_opacity: f32,
     /// Opacity of the mini-map's background (FSMiniMapOpacity, 0.66).
     pub minimap_opacity: f32,
-    /// The button back to the latest messages over a conversation scrolled
-    /// away from its end (`ui/chat/latest.rs`, #558; on). The Legacy Viewer
-    /// has no such button.
-    pub chat_latest_button: bool,
     /// The Conversations button flashes when an IM, a group chat or a
     /// conference message arrives while the window is closed, then stays
     /// lit until it is opened; minimized, its bar flashes instead
@@ -2354,7 +2350,6 @@ impl Default for Settings {
             menu_opacity: 1.0,
             console_opacity: crate::ui::surface_opacity::CONSOLE,
             minimap_opacity: crate::ui::surface_opacity::MINIMAP,
-            chat_latest_button: true,
             flash_conversations_button: true,
             flash_conversations_nearby: true,
             unread_ims_in_window_title: false,

@@ -2043,8 +2043,6 @@ ui-options-typing-in-name-tags = Mostra la scrittura nei tag del nome
 ui-options-typing-in-name-tags-hint = Il tag del nome di un residente che sta scrivendo nella chat locale lo indica.
 ui-options-typing-chevron = Segno > prima di “sta scrivendo”
 ui-options-typing-chevron-hint = Aggiunge "> " alla scheda di una conversazione privata mentre l'altro residente scrive.
-ui-options-chat-latest-button = Mostra il pulsante per gli ultimi messaggi
-ui-options-chat-latest-button-hint = Quando si scorre verso l'alto in una conversazione, un pulsante in basso indica quanti messaggi sono arrivati da allora e riporta all'ultimo.
 ui-chat-thumbnails-more = { $n ->
     [one] { $n } altra conversazione
    *[other] { $n } altre conversazioni

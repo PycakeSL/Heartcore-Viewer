@@ -2044,8 +2044,6 @@ ui-options-typing-in-name-tags = Vis skriving i navneskilt
 ui-options-typing-in-name-tags-hint = Navneskiltet til en beboer som skriver i chat i nærheten, viser det.
 ui-options-typing-chevron = Vinkeltegn foran «skriver»
 ui-options-typing-chevron-hint = Legger til «> » på fanen til en privat samtale mens den andre beboeren skriver.
-ui-options-chat-latest-button = Vis knappen til de nyeste meldingene
-ui-options-chat-latest-button-hint = Når du ruller opp i en samtale, viser en knapp nederst hvor mange meldinger som har kommet siden, og tar deg tilbake til den nyeste.
 ui-chat-thumbnails-more = { $n ->
     [one] { $n } samtale til
    *[other] { $n } samtaler til

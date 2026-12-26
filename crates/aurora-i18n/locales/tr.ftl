@@ -2044,8 +2044,6 @@ ui-options-typing-in-name-tags = Ad etiketlerinde yazmayı göster
 ui-options-typing-in-name-tags-hint = Yakındaki sohbete yazan bir sakinin ad etiketi bunu belirtir.
 ui-options-typing-chevron = "Yazıyor" öncesinde ok işareti
 ui-options-typing-chevron-hint = Diğer sakin yazarken özel bir sohbetin sekmesine "> " ekler.
-ui-options-chat-latest-button = Son iletilere giden düğmeyi göster
-ui-options-chat-latest-button-hint = Bir sohbette yukarı kaydırdığınızda, alt kısmının üzerindeki bir düğme o zamandan beri kaç ileti geldiğini söyler ve sizi en sonuncusuna geri götürür.
 ui-chat-thumbnails-more = { $n ->
     [one] { $n } sohbet daha
    *[other] { $n } sohbet daha

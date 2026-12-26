@@ -2381,8 +2381,6 @@ ui-options-typing-in-name-tags = Show typing in name tags
 ui-options-typing-in-name-tags-hint = The name tag of a resident who types in the nearby chat says so.
 ui-options-typing-chevron = Chevron before “is typing”
 ui-options-typing-chevron-hint = Add “> ” to the tab of a private conversation while the other resident types.
-ui-options-chat-latest-button = Show the button to the latest messages
-ui-options-chat-latest-button-hint = Show a button over the bottom of a conversation when you scroll up. It shows how many messages came in since and brings you back to the latest one.
 ui-chat-thumbnails-more = { $n ->
     [one] { $n } more conversation
    *[other] { $n } more conversations

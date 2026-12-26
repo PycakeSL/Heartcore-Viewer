@@ -2061,8 +2061,6 @@ ui-options-typing-in-name-tags = Tippen in Namensschildern anzeigen
 ui-options-typing-in-name-tags-hint = Das Namensschild eines Einwohners, der im Chat in der Nähe tippt, zeigt dies an.
 ui-options-typing-chevron = Chevron vor „tippt“
 ui-options-typing-chevron-hint = Fügt „> “ zur Registerkarte einer privaten Unterhaltung hinzu, während der andere Einwohner tippt.
-ui-options-chat-latest-button = Schaltfläche für neueste Nachrichten anzeigen
-ui-options-chat-latest-button-hint = Wenn Sie in einer Unterhaltung nach oben scrollen, zeigt unten eine Schaltfläche die Anzahl neuer Nachrichten an. Ein Klick bringt Sie zur neuesten Nachricht.
 ui-chat-thumbnails-more =
     { $n ->
         [one] { $n } weitere Unterhaltung
