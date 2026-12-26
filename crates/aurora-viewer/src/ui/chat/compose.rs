@@ -249,10 +249,9 @@ pub(super) fn show(
                 });
             let resp = field.inner;
             let picker_buttons: Vec<egui::Rect> = emoji_btn.into_iter().collect();
-            if st.emoji_open && super::popout::claim_picker(ui.ctx()) {
+            if st.emoji_open {
                 let anchor = emoji_btn.unwrap_or(resp.rect).left_top();
                 let mut close = false;
-                // one per conversation: one in each window (`popout.rs`)
                 let shown = egui::Area::new(egui::Id::unique(("emoji_picker", st.selected)))
                     .fade_in(false)
                     .order(egui::Order::Foreground)
@@ -276,7 +275,7 @@ pub(super) fn show(
                 if close {
                     st.emoji_open = false;
                     ui.ctx().memory_mut(|m| m.request_focus(conv_input));
-                } else if super::popout::pressed_away(ui.ctx(), &shown.response, &picker_buttons) {
+                } else if super::picker::pressed_away(ui.ctx(), &shown.response, &picker_buttons) {
                     // the click goes where it landed, the keyboard with it
                     st.emoji_open = false;
                 }

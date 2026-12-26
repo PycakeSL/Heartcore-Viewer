@@ -237,7 +237,7 @@ fn cascade_document_groups_remember_primary_geometry_without_size_drift() {
 fn a_document_window_reset_alone_takes_its_default_place_and_size() {
     // the title bar's reset of a script or notecard editor moved nothing:
     // its group reopened it at the rect it remembered, its own
-    for group in [CascadeGroup::Notecard, CascadeGroup::Script, CascadeGroup::Conversation] {
+    for group in [CascadeGroup::Notecard, CascadeGroup::Script, CascadeGroup::Gesture] {
         let mut f = Fixture::default();
         let n = f.open(group, egui::vec2(320.0, 260.0));
         place_floater(&f.ctx, &f.windows[n].id, egui::pos2(240.0, 180.0), egui::vec2(380.0, 300.0));
@@ -490,8 +490,7 @@ fn cascade_group_profiles_opened_in_one_frame_start_a_new_column_instead_of_pili
 }
 
 /// A closed Texture preview reopened with the same id opens at the group's
-/// place, not at its old AreaState place (Nearby's cold-start fallback must
-/// not apply to other groups). `open_floater` forgets the cascade entry, as
+/// place, not at its old AreaState place. `open_floater` forgets the cascade entry, as
 /// inventory does when showing the same preview again.
 #[test]
 fn cascade_reopened_texture_opens_at_group_place_not_old_area() {
@@ -520,13 +519,13 @@ fn cascade_reopened_texture_opens_at_group_place_not_old_area() {
     same(f.rect(0).min.to_vec2(), default_min.to_vec2());
 }
 
-/// After Reset window positions and sizes, an open cascaded window and
-/// detached Nearby return to their default place and size.
+/// After Reset window positions and sizes, an open cascaded window
+/// returns to its default place and size.
 #[test]
-fn cascade_reset_windows_returns_open_cascaded_and_nearby_to_default() {
+fn cascade_reset_windows_returns_open_cascaded_to_default() {
     let default_pos = egui::pos2(100.0, 80.0);
     let default_size = egui::vec2(300.0, 250.0);
-    for group in [CascadeGroup::Texture, CascadeGroup::Nearby] {
+    for group in [CascadeGroup::Texture, CascadeGroup::Gesture] {
         let mut f = Fixture::default();
         let n = f.open(group, default_size);
         place_floater(&f.ctx, &f.windows[n].id, egui::pos2(420.0, 260.0), egui::vec2(480.0, 360.0));

@@ -1875,13 +1875,9 @@ fn show_conversation_to_type(
 
 /// A conversation the user asked for (`World::focus_conversation(.., true)`)
 /// opens its window, even when it was closed or minimized: a notification
-/// card's "Reply by text", for one, is outside the Conversations window. A
-/// conversation in a window of its own is raised by the chat UI instead.
-fn open_conversations_for_focus(ctx: &egui::Context, world: &crate::world::World, chat: &ui::chat::ChatUi, conversations_open: &mut bool) {
-    if world.social.focus_im_to_type
-        && let Some(conversation) = world.social.focus_im
-        && !chat.in_own_window(conversation)
-    {
+/// card's "Reply by text", for one, is outside the Conversations window.
+fn open_conversations_for_focus(ctx: &egui::Context, world: &crate::world::World, conversations_open: &mut bool) {
+    if world.social.focus_im_to_type && world.social.focus_im.is_some() {
         ui::notifications::open_conversations(ctx, conversations_open);
     }
 }
@@ -2054,7 +2050,7 @@ impl App {
             );
         }
         let appearance_ui = ui::appearance::AppearanceUi::restored(settings.appearance_tab);
-        let chat_ui = ChatUi::from_settings(&settings);
+        let chat_ui = ChatUi::default();
         let mut scene = Scene::new(cache, lib.clone());
         scene.draw_distance = settings.draw_distance;
         scene.lod_factor = settings.lod_factor;
@@ -3784,7 +3780,6 @@ impl App {
             self.settings.draw_distance = steps.user;
         }
         // Capture the layout before replacing account-specific UI state.
-        self.chat_ui.remember_layout(&mut self.settings);
         self.settings.show_camera_controls = self.panels.camera_controls;
         self.settings.show_movement_controls = self.panels.movement_controls;
         self.settings.save();
@@ -3952,7 +3947,7 @@ impl App {
         // and the conversation log's filter and selection
         self.conversation_log_ui = Default::default();
         self.chat_import_closed();
-        self.chat_ui = ChatUi::from_settings(&self.settings);
+        self.chat_ui = ChatUi::default();
         self.ao_agent = uuid::Uuid::nil();
         self.appearance_ui = Default::default();
         self.shape_ui = Default::default();
@@ -6753,11 +6748,10 @@ impl App {
             im_in_bell: self.settings.ims_in_notification_center
                 || (self.demo && crate::demo::toasts::mode().is_some_and(|m| matches!(m.as_str(), "bell" | "click" | "minimized"))),
         };
-        // a conversation in sight: its tab shown in the Conversations window
-        // or its own window (FSFloaterIM visible), whether or not the viewer
-        // has the focus
+        // the conversation in sight: its tab shown in the Conversations window
+        // (FSFloaterIM visible), whether or not the viewer has the focus
         let minimized = crate::ui::widgets::floater_minimized(&self.egui_ctx, "conversations");
-        let in_sight = crate::ui::chat::conversations_in_sight(&self.egui_ctx, &self.chat_ui, self.panels.chat);
+        let in_sight = crate::ui::chat::conversation_in_sight(&self.egui_ctx, &self.chat_ui, self.panels.chat);
         // the Conversations button goes out once the window is shown
         // (FSFloaterIMContainer::setVisible), or with its preference off
         let flash = &mut self.chat_ui.button_flash;
@@ -6766,16 +6760,9 @@ impl App {
         if self.panels.chat {
             flash.shown();
         }
-        // nearby chat in the Conversations window, or in its own (#910)
-        let nearby_apart = self.chat_ui.nearby_apart();
-        let nearby_out_of_sight =
-            crate::ui::chat::nearby_out_of_sight(nearby_apart, self.panels.chat, self.chat_ui.nearby_window_shown(&self.egui_ctx));
-        if !nearby_out_of_sight {
-            self.chat_ui.button_flash.nearby_seen();
-        }
         let now = self.egui_ctx.input(|i| i.time);
         for m in std::mem::take(&mut w.im_messages) {
-            let front = in_front && ((self.panels.chat && self.chat_ui.selected == Some(m.session)) || in_sight.contains(&Some(m.session)));
+            let front = in_front && self.panels.chat && self.chat_ui.selected == Some(m.session);
             if !dnd && let Some(s) = ui.im_sound(m, front) {
                 w.ui_sounds.push(s);
             }
@@ -6783,7 +6770,7 @@ impl App {
             if self.settings.flash_conversations_button && (!self.panels.chat || minimized) && w.message_flashes_conversations(&m) {
                 self.chat_ui.button_flash.message(now, !self.panels.chat);
             }
-            w.notify_message(&m, in_sight.contains(&Some(m.session)));
+            w.notify_message(&m, in_sight == Some(Some(m.session)));
             w.message_attention(&m);
         }
         // a resident in nearby chat, out of sight (FSNotifyNearbyChatFlash)
@@ -6792,7 +6779,8 @@ impl App {
                 self.settings.flash_conversations_button,
                 // `flash_nearby`, field by field: the world is borrowed
                 self.settings.flash_conversations_nearby && !(self.demo && crate::demo::conv_button::nearby_off()),
-                nearby_out_of_sight,
+                // (minimized, the window still shows, as in the Legacy Viewer)
+                !self.panels.chat,
                 dnd,
             )
         {
@@ -9686,7 +9674,7 @@ impl App {
         Some(crate::settings::cache_dir().join(file))
     }
 
-    /// An action of the Contacts window (docked or torn off).
+    /// An action of the Contacts tab.
     fn on_contacts_action(&mut self, c: ui::contacts::ContactsAction) {
         use ui::contacts::ContactsAction;
         match c {
@@ -9708,18 +9696,6 @@ impl App {
             ContactsAction::OfferFriendship { to, message } => {
                 let folder = self.world.calling_card_folder();
                 self.send(ui::contacts::friendship_offer(to, message, folder));
-            }
-            ContactsAction::ToggleTornOff => {
-                let torn_off = !self.settings.contacts.torn_off;
-                // FSFloaterIMContainer::removeFloater / addFloater
-                self.panels.contacts = torn_off;
-                self.chat_ui.contacts = !torn_off;
-                if torn_off {
-                    self.settings.contacts.torn_off = true;
-                } else {
-                    self.settings.contacts.torn_off = false;
-                    ui::widgets::open_floater(&self.egui_ctx, "conversations", &mut self.panels.chat);
-                }
             }
         }
     }
@@ -18946,9 +18922,8 @@ impl App {
                     }
                 };
                 let mut mini = Vec::new();
-                open_conversations_for_focus(&ctx, &self.world, &self.chat_ui, &mut self.panels.chat);
+                open_conversations_for_focus(&ctx, &self.world, &mut self.panels.chat);
                 let mut open = self.panels.chat;
-                let mut contact_actions = Vec::new();
                 self.chat_ui.set_style(self.settings.chat_style);
                 self.chat_ui.voice_on = self.settings.audio.voice_enabled;
                 self.chat_ui.conversation_voice_indicator = self.settings.audio.conversation_voice_indicator;
@@ -18973,32 +18948,6 @@ impl App {
                 }
                 ui::chat::conversation_options::publish(conversation_options);
                 self.chat_ui.follow_column_setting(self.settings.chat_column_collapsed);
-                // AURORA_DEMO_CONV_POPOUT: at frame 640, the friend's IM and
-                // the group popped out, their windows at the left of the
-                // Conversations window
-                if self.demo
-                    && self.frame_count == 640
-                    && let Some(mode) = crate::demo::popout_scenario()
-                {
-                    let size = egui::vec2(394.0, 332.0);
-                    let group = Some(crate::demo::DEMO_GROUP1);
-                    match mode {
-                        crate::demo::Popout::Hand => {
-                            self.chat_ui
-                                .demo_pop_out(&ctx, Some(crate::demo::DEMO_FRIEND), egui::pos2(40.0, 60.0), size);
-                            self.chat_ui.demo_pop_out(&ctx, group, egui::pos2(40.0, 420.0), size);
-                        }
-                        crate::demo::Popout::Nearby | crate::demo::Popout::NearbyOut => {
-                            self.world.social.ims.clear();
-                            self.world.social.focus_im = None;
-                            self.chat_ui.selected = None;
-                            self.chat_ui.contacts = false;
-                            if mode == crate::demo::Popout::NearbyOut {
-                                self.chat_ui.demo_pop_out(&ctx, None, egui::pos2(40.0, 60.0), size);
-                            }
-                        }
-                    }
-                }
                 // the cards under links, their videos played by the media
                 // plugins' browser
                 self.chat_ui.previews.settings.clone_from(&self.settings.link_previews);
@@ -19130,33 +19079,9 @@ impl App {
                     &self.gesture_state.manager,
                     &mut self.chat_ui,
                     &mut self.contacts_ui,
-                    &mut self.settings.contacts,
                     friends,
                     &mut open,
                 );
-                // the torn-off Contacts window, in the look of the tab it
-                // left (#961), with the friends pane Conversations shows
-                if self.settings.contacts.torn_off {
-                    let mut contacts_open = self.panels.contacts;
-                    let friends = ui::people::FriendsPane {
-                        st: &mut self.contacts_people_ui,
-                        data: &contacts_radar,
-                        settings: &mut self.settings.friends_list,
-                        images: &self.ui_images,
-                    };
-                    let (contacts, people) = ui::contacts::window(
-                        &ctx,
-                        &p,
-                        &mut self.world,
-                        &mut self.contacts_ui,
-                        &mut self.settings.contacts,
-                        friends,
-                        &mut contacts_open,
-                    );
-                    contact_actions.extend(contacts);
-                    contacts_people.extend(people);
-                    self.panels.contacts = contacts_open;
-                }
                 for c in conversation_actions {
                     match c {
                         ui::chat::ConvAction::ColumnCollapsed(collapsed) => {
@@ -19209,7 +19134,6 @@ impl App {
                         ui::chat::ConvAction::Profile(id) => {
                             self.profile_ui.open_in(&mut self.world, crate::world::names::NameScope::Roster, id)
                         }
-                        ui::chat::ConvAction::Contacts(c) => contact_actions.push(c),
                         ui::chat::ConvAction::People(pa) => contacts_people.push(pa),
                         ui::chat::ConvAction::OpenIm(id) => self.world.start_text_conference(vec![id]),
                         ui::chat::ConvAction::StartGroupChat(group) => self.world.start_group_chat(group, true),
@@ -19248,8 +19172,6 @@ impl App {
                         ui::chat::ConvAction::ListOutputDevices => {
                             self.device_lister.request();
                         }
-                        // done by the window before it returns
-                        ui::chat::ConvAction::PopOut(_) | ui::chat::ConvAction::DockBack(_) | ui::chat::ConvAction::PopOutAt(..) => {}
                     }
                 }
                 self.panels.chat = open;
@@ -19304,13 +19226,7 @@ impl App {
                     log::warn!("cannot open the transcripts folder: {e}");
                 }
                 // their confirmations, also asked from the other menus
-                contact_actions.extend(ui::contacts::dialog_windows(
-                    &ctx,
-                    &p,
-                    &mut self.world,
-                    &mut self.contacts_ui,
-                    &self.avatar_pics,
-                ));
+                let contact_actions = ui::contacts::dialog_windows(&ctx, &p, &mut self.world, &mut self.contacts_ui, &self.avatar_pics);
                 // residents added to a conversation: a conversation with one
                 // resident that became a conference closes (FSFloaterIM::
                 // addP2PSessionParticipants)
@@ -19707,16 +19623,14 @@ impl App {
                 }
                 // a teleport invitation or an inventory offer whose card is in
                 // sight needs no toast (LLOfferHandler: a toast only when the
-                // IM floater is closed; or its own window, `popout.rs`)
-                let mut open: Vec<uuid::Uuid> = self.chat_ui.selected.filter(|_| self.panels.chat).into_iter().collect();
-                open.extend(ui::chat::conversations_in_sight(&ctx, &self.chat_ui, false).into_iter().flatten());
-                if !open.is_empty() {
+                // IM floater is closed)
+                if let Some(open) = self.chat_ui.selected.filter(|_| self.panels.chat) {
                     let seen: Vec<u64> = self
                         .world
                         .teleport_invites
                         .pending_notifications()
                         .chain(self.world.inventory_offers.pending_notifications())
-                        .filter(|(_, from)| open.contains(from))
+                        .filter(|(_, from)| *from == open)
                         .map(|(n, _)| n)
                         .collect();
                     for n in self.world.notifications.list.iter_mut().filter(|n| seen.contains(&n.id)) {
@@ -20514,7 +20428,6 @@ impl App {
                 crate::frame_profile::step("env_windows", t);
                 self.draw_options(&ctx, &p, &mut a);
                 self.startup_windows.remember(&self.panels, &mut self.settings);
-                self.chat_ui.remember_layout(&mut self.settings);
                 self.settings.show_camera_controls = self.panels.camera_controls;
                 self.settings.show_movement_controls = self.panels.movement_controls;
                 self.settings.show_people = self.panels.people;
@@ -21734,23 +21647,14 @@ impl ApplicationHandler for App {
                 };
                 self.group_profile_ui.create.demo(DemoStart { draft, then });
             }
-            // AURORA_DEMO_CONTACTS=friends|groups|detached|add|lost|sheet|collapsed|groups-sheet|groups-collapsed:
-            // the Contacts tab of Conversations (or its torn-off window, or
-            // the resident picker of "Add…", or its friends or groups in a
-            // window wide enough for the sheet, shown or collapsed); `lost` starts
-            // in the state a restart used to leave: torn off, its window
-            // never reopened
+            // AURORA_DEMO_CONTACTS=friends|groups|add|sheet|collapsed|groups-sheet|groups-collapsed:
+            // the Contacts tab of Conversations (or the resident picker of
+            // "Add…", or its friends or groups in a window wide enough for
+            // the sheet, shown or collapsed)
             if let Ok(v) = std::env::var("AURORA_DEMO_CONTACTS") {
                 self.panels.chat = true;
                 self.chat_ui.contacts = true;
                 self.settings.contacts.tab = u8::from(matches!(v.as_str(), "groups" | "groupes" | "groups-sheet" | "groups-collapsed"));
-                let detached = matches!(v.as_str(), "detached" | "detache");
-                self.settings.contacts.torn_off = detached;
-                self.panels.contacts = detached;
-                if matches!(v.as_str(), "lost" | "perdu") {
-                    self.settings.contacts.torn_off = true;
-                    self.panels.contacts = false;
-                }
                 if matches!(v.as_str(), "add" | "ajout") {
                     self.contacts_ui.pick_new_friend();
                 }
@@ -23606,7 +23510,7 @@ impl ApplicationHandler for App {
                 self.panels.chat = true;
                 self.chat_ui.demo_menu = Some(kind.trim().to_owned());
             }
-            // AURORA_DEMO_CONV_REORDER=1|hold|out|nearby: an entry of the
+            // AURORA_DEMO_CONV_REORDER=1|hold: an entry of the
             // list dragged (with AURORA_DEMO_CONV)
             if let Ok(mode) = std::env::var("AURORA_DEMO_CONV_REORDER") {
                 self.panels.chat = true;
@@ -25971,15 +25875,14 @@ mod tests {
         use super::open_conversations_for_focus;
         let ctx = egui::Context::default();
         let mut world = crate::world::World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        let chat = crate::ui::chat::ChatUi::default();
         let jane = uuid::Uuid::from_u128(0x2285);
         let mut open = false;
         world.focus_conversation(jane, true);
-        open_conversations_for_focus(&ctx, &world, &chat, &mut open);
+        open_conversations_for_focus(&ctx, &world, &mut open);
         assert!(open, "the conversation the user asked for opens its window");
         open = false;
         world.focus_conversation(jane, false);
-        open_conversations_for_focus(&ctx, &world, &chat, &mut open);
+        open_conversations_for_focus(&ctx, &world, &mut open);
         assert!(!open, "a call does not open the window by itself");
     }
 

@@ -833,8 +833,6 @@ pub struct Floater<'a> {
     /// The places in `actions` of the buttons that widen or narrow the
     /// window (`size_action`).
     pub size_actions: Vec<usize>,
-    /// The actions of the right-click menu alone (`menu_action`).
-    menu_actions: Vec<usize>,
     /// No open / close sounds (sound_flags="0", e.g. floater_tools).
     pub silent: bool,
     /// The title's icon when the window's id does not tell it
@@ -906,7 +904,6 @@ impl<'a> Floater<'a> {
             help: None,
             actions: Vec::new(),
             size_actions: Vec::new(),
-            menu_actions: Vec::new(),
             silent: false,
             icon: None,
             framed_header: None,
@@ -995,14 +992,6 @@ impl<'a> Floater<'a> {
     /// help, since the window stays minimized after it.
     pub fn size_action(mut self, icon: &'a str, tip: &'a str, clicked: &'a mut bool) -> Self {
         self.size_actions.push(self.actions.len());
-        self.actions.push((icon, tip, clicked));
-        self
-    }
-
-    /// An action of the title bar's right-click menu alone, with no button on
-    /// the bar (the human's choice: Detach and Attach to Conversations).
-    pub fn menu_action(mut self, icon: &'a str, tip: &'a str, clicked: &'a mut bool) -> Self {
-        self.menu_actions.push(self.actions.len());
         self.actions.push((icon, tip, clicked));
         self
     }
@@ -1177,7 +1166,7 @@ impl<'a> Floater<'a> {
         if !self.silent {
             super::sound_cues::floater_shown(ctx, egui::Id::unique(self.id));
         }
-        let opacity = super::surface_opacity::window(ctx, self.id, self.chat);
+        let opacity = super::surface_opacity::window(ctx, self.id);
         let shadow = ctx.global_style().visuals.window_shadow;
         let tint = p.panel;
         let fill = super::surface_opacity::frame_fill(
@@ -1523,9 +1512,9 @@ impl<'a> Floater<'a> {
                         // the name keeps room (#4756): LLFloater::
                         // updateTitleButtons (indra/llui/llfloater.cpp)
                         // hides help on a minimized floater.
-                        let (size_actions, menu_actions) = (&self.size_actions, &self.menu_actions);
-                        for (_, (icon, tip, clicked)) in (self.actions.iter_mut().enumerate())
-                            .filter(|(i, _)| !(minimized && size_actions.contains(i) || menu_actions.contains(i)))
+                        let size_actions = &self.size_actions;
+                        for (_, (icon, tip, clicked)) in
+                            (self.actions.iter_mut().enumerate()).filter(|(i, _)| !(minimized && size_actions.contains(i)))
                         {
                             let response = title_button(ui, p, icon).on_hover_text(*tip);
                             #[cfg(test)]

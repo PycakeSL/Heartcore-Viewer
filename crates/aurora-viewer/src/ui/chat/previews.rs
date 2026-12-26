@@ -15,7 +15,7 @@
 //! video or a video file of a trusted site (#983) that plays in its card or
 //! in a window of its own, or a card that asks before anything reaches the
 //! site. Drawn by all four styles of the Conversations
-//! window and its detached conversations. The History window, transcript
+//! window. The History window, transcript
 //! history and chat lines at the bottom of the screen show links as text.
 //!
 //! A picture's card: hovered, buttons to open it in the browser, copy it or

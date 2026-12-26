@@ -71,10 +71,9 @@ mod console;
 pub use console::cards as toasts;
 mod conv_menu;
 pub mod conversation_options;
-pub(crate) mod docking;
 mod find;
 mod flash;
-pub use flash::{ButtonFlash, ButtonMenu, button_menu, nearby_flashes, nearby_out_of_sight};
+pub use flash::{ButtonFlash, ButtonMenu, button_menu, nearby_flashes};
 mod head;
 mod header;
 pub mod history;
@@ -90,7 +89,7 @@ pub mod moderation;
 mod object_glyph;
 mod offer_card;
 mod payment_card;
-mod popout;
+mod picker;
 pub mod previews;
 mod reorder;
 pub(crate) mod shortcuts;
@@ -318,15 +317,11 @@ pub struct ChatUi {
     pub previews: previews::Previews,
     /// The duration asked before a group chat's snooze (`snooze.rs`).
     snooze: Option<snooze::Prompt>,
-    /// The conversations in their own windows (`popout.rs`).
-    popped: popout::Popped,
     /// The Conversations window was open last frame.
     main_open: bool,
     main_was_minimized: bool,
-    /// The window whose emoji picker is open (`popout::one_picker`).
-    picker_window: Option<popout::WindowKey>,
     /// The conversation shown, and the Contacts tab, last frame
-    /// (`popout::pickers_follow_view`).
+    /// (`picker::follow_view`).
     picker_view: Option<(Option<uuid::Uuid>, bool)>,
 }
 
@@ -342,23 +337,12 @@ impl ChatUi {
     /// Route text started from the world to the Nearby field that will
     /// actually receive keyboard focus (LLViewerWindow::handleKey).
     pub fn start_nearby_with(&mut self, ctx: &egui::Context, main_open: bool, text: &str) {
-        let target = nearby_typing_target(
-            self.nearby_window_shown(ctx),
-            main_open && !self.contacts && self.selected.is_none() && !crate::ui::widgets::floater_minimized(ctx, "conversations"),
-        );
-        match target {
-            NearbyTypingTarget::Detached => {
-                self.draft_mut(None).push_str(text);
-                self.popped.raise(None, true);
-            }
-            NearbyTypingTarget::Main => {
-                self.draft_mut(None).push_str(text);
-                self.conv_focus_request = true;
-            }
-            NearbyTypingTarget::ChatBar => {
-                self.input.push_str(text);
-                self.focus_request = true;
-            }
+        if main_open && !self.contacts && self.selected.is_none() && !crate::ui::widgets::floater_minimized(ctx, "conversations") {
+            self.draft_mut(None).push_str(text);
+            self.conv_focus_request = true;
+        } else {
+            self.input.push_str(text);
+            self.focus_request = true;
         }
     }
 
@@ -399,19 +383,6 @@ impl ChatUi {
         }
     }
 
-    /// Recreate only the account-independent nearby window. IMs, messages,
-    /// drafts and focus never cross sessions. Its stable floater id lets the
-    /// existing layout restore position, size and minimized state.
-    pub fn from_settings(settings: &crate::settings::Settings) -> Self {
-        let mut st = Self::default();
-        st.popped.restore_nearby(settings.nearby_chat_window);
-        st
-    }
-
-    pub fn remember_layout(&self, settings: &mut crate::settings::Settings) {
-        settings.nearby_chat_window = self.popped.nearby_state();
-    }
-
     /// LLViewerWindow::handleKey lets keys a chat editor does not use reach
     /// LLGestureMgr::triggerGesture (indra/newview/llviewerwindow.cpp).
     /// Only function keys pass through our chat fields: text, navigation,
@@ -424,12 +395,9 @@ impl ChatUi {
             return true;
         }
         matches!(key, Some(0xa1..=0xac))
-            && ctx.memory(|m| m.focused()).is_some_and(|focused| {
-                focused == bar_input_id()
-                    || std::iter::once(self.selected)
-                        .chain(self.popped.conversations())
-                        .any(|conversation| focused == egui::Id::unique(("conv_input", conversation)))
-            })
+            && ctx
+                .memory(|m| m.focused())
+                .is_some_and(|focused| focused == bar_input_id() || focused == egui::Id::unique(("conv_input", self.selected)))
     }
 
     /// `start_gesture` and FSNearbyChat::showDefaultChatBar
@@ -499,11 +467,10 @@ impl ChatUi {
         self.views.remove(&Some(conversation));
         self.drafts.remove(&Some(conversation));
         self.input_history.remove(&Some(conversation));
-        self.popped.remove(Some(conversation));
     }
 
-    /// Keep the editor, its selection and its window when the simulator gives
-    /// the conference its permanent ID (processSessionInitializedReply).
+    /// Keep the editor and its selection when the simulator gives the
+    /// conference its permanent ID (processSessionInitializedReply).
     fn rekey_conference(&mut self, ctx: &egui::Context, from: uuid::Uuid, to: uuid::Uuid) {
         let (old, new) = (Some(from), Some(to));
         if self.selected == old {
@@ -515,15 +482,11 @@ impl ChatUi {
         if self.selection.0 == old {
             self.selection.0 = new;
         }
-        if self.picker_window == Some(Some(old)) {
-            self.picker_window = Some(Some(new));
-        }
         if let Some((selected, contacts)) = self.picker_view
             && selected == old
         {
             self.picker_view = Some((new, contacts));
         }
-        self.popped.rekey(from, to);
         if let Some(draft) = self.drafts.remove(&old) {
             self.drafts.insert(new, draft);
         }
@@ -553,24 +516,6 @@ impl ChatUi {
         }
     }
 
-    /// "Detach": `conversation` in its own window, its field taking the
-    /// keyboard, from the next frame (the Conversations window drew it in
-    /// this one).
-    fn pop_out(&mut self, conversation: Option<uuid::Uuid>) {
-        self.popped.pop_out(conversation, self.members_open, self.stage_mini, true);
-        self.popped.hold(conversation);
-    }
-
-    /// "Attach to Conversations": the window of `conversation` closes, and
-    /// the Conversations window, opened if closed, shows it.
-    fn dock_back(&mut self, ctx: &egui::Context, conversation: Option<uuid::Uuid>, open: &mut bool) {
-        if self.popped.remove(conversation) {
-            self.select_tab(conversation);
-            self.reveal = conversation;
-            super::notifications::open_conversations(ctx, open);
-        }
-    }
-
     /// The nearby chat is being used, for the bars kept in mouselook or with
     /// the interface hidden: it has the keyboard, is about to take it, or
     /// holds a draft.
@@ -587,80 +532,28 @@ impl ChatUi {
         self.has_focus = false;
     }
 
-    /// The nearby chat is in its own window (#910): the chat island's
-    /// button shows and hides that window.
-    pub fn nearby_apart(&self) -> bool {
-        self.popped.contains(None)
-    }
-
-    /// `conversation` is in a window of its own (`popout.rs`): showing it
-    /// does not need the Conversations window.
-    pub fn in_own_window(&self, conversation: uuid::Uuid) -> bool {
-        self.popped.contains(Some(conversation))
-    }
-
-    /// The nearby chat's own window is on screen, expanded.
-    pub fn nearby_window_shown(&self, ctx: &egui::Context) -> bool {
-        self.popped.shown(None) && !super::widgets::floater_minimized(ctx, &popout::floater_id(None))
-    }
-
-    /// The chat island's button with the nearby chat in its own window:
-    /// that window shown (expanded, in front, its field taking the
-    /// keyboard) or put away.
-    pub fn toggle_nearby_window(&mut self, ctx: &egui::Context) {
-        if self.nearby_window_shown(ctx) {
-            self.popped.set_hidden(None, true);
-        } else {
-            self.popped.raise(None, true);
-        }
-    }
-
     /// Communicate › Nearby Chat (menu_viewer.xml, `control|H`,
-    /// Floater.ToggleOrBringToFront on `fs_nearby_chat`). Docked, that is
-    /// the Conversations window on the nearby tab (FSFloaterNearbyChat::
-    /// openFloater hosts it there; closeHostedFloater closes that window).
-    /// Torn off, it is the nearby window: bring it forward, or put it away
-    /// when it is already in front with the keyboard.
+    /// Floater.ToggleOrBringToFront on `fs_nearby_chat`): the Conversations
+    /// window on the nearby tab (FSFloaterNearbyChat::openFloater hosts it
+    /// there; closeHostedFloater closes that window).
     pub fn toggle_nearby_chat(&mut self, ctx: &egui::Context, conversations_open: &mut bool) {
-        let apart = self.nearby_apart();
-        let id = if apart {
-            popout::floater_id(None)
-        } else {
-            "conversations".to_owned()
-        };
         let view = NearbyChatView {
-            apart,
-            shown: if apart { self.popped.shown(None) } else { *conversations_open },
-            minimized: super::widgets::floater_minimized(ctx, &id),
-            front: super::widgets::floater_is_front(ctx, &id),
-            focused: super::widgets::floater_holds_keyboard(ctx, &id),
+            shown: *conversations_open,
+            minimized: super::widgets::floater_minimized(ctx, "conversations"),
+            front: super::widgets::floater_is_front(ctx, "conversations"),
+            focused: super::widgets::floater_holds_keyboard(ctx, "conversations"),
             tab_visible: !self.contacts && self.selected.is_none(),
         };
-        match nearby_chat_shortcut(view) {
-            NearbyChatShortcut::RaiseDetached => {
-                self.popped.raise(None, true);
-            }
-            NearbyChatShortcut::HideDetached => {
-                self.popped.set_hidden(None, true);
-            }
-            NearbyChatShortcut::ShowDocked => {
-                self.selected = None;
-                self.contacts = false;
-                self.show_profile = false;
-                self.conv_focus_request = true;
-                super::widgets::open_floater(ctx, "conversations", conversations_open);
-                super::widgets::bring_floater_front(ctx, "conversations");
-            }
-            NearbyChatShortcut::CloseDocked => {
-                *conversations_open = false;
-            }
+        if view.closes() {
+            *conversations_open = false;
+        } else {
+            self.selected = None;
+            self.contacts = false;
+            self.show_profile = false;
+            self.conv_focus_request = true;
+            super::widgets::open_floater(ctx, "conversations", conversations_open);
+            super::widgets::bring_floater_front(ctx, "conversations");
         }
-    }
-
-    /// `AURORA_DEMO_CONV_POPOUT`: `conversation` in its own window, at `pos`.
-    pub fn demo_pop_out(&mut self, ctx: &egui::Context, conversation: Option<uuid::Uuid>, pos: egui::Pos2, size: egui::Vec2) {
-        self.popped.pop_out(conversation, self.members_open, self.stage_mini, false);
-        demo_place_window(ctx, conversation, pos, size);
     }
 
     /// What is typed in a conversation's field (None = nearby chat).
@@ -668,31 +561,12 @@ impl ChatUi {
         self.drafts.entry(conversation).or_default()
     }
 
-    /// Show a tab of the window and give its field the keyboard; a
-    /// conversation in its own window raises that window instead.
+    /// Show a tab of the window and give its field the keyboard.
     fn select_tab(&mut self, conversation: Option<uuid::Uuid>) {
-        if self.popped.raise(conversation, true) {
-            return;
-        }
         self.selected = conversation;
         self.show_profile = false;
         self.contacts = false;
         self.conv_focus_request = true;
-    }
-
-    /// Show what follows a closed conversation (`keys::after_close`). The
-    /// nearby chat torn off into its own window is not brought back for it:
-    /// closing an IM leaves a window the user minimized or moved away alone.
-    /// The selection stays on the closed conversation then, and
-    /// `select_main` picks what the window shows next, once it is closed:
-    /// selecting the nearby chat here would draw it in the window for one
-    /// pass and mark its lines read (`mark_read`) while its own window
-    /// stays minimized.
-    fn select_after_close(&mut self, next: Option<uuid::Uuid>) {
-        if next.is_none() && self.popped.contains(None) {
-            return;
-        }
-        self.select_tab(next);
     }
 
     /// The style of the settings, every frame. A change made in the
@@ -760,23 +634,6 @@ impl ChatUi {
     /// Stop typing in the nearby chat (after a teleport); true when we were.
     pub fn stop_local_typing(&mut self) -> bool {
         self.local_typing.stop()
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum NearbyTypingTarget {
-    Detached,
-    Main,
-    ChatBar,
-}
-
-fn nearby_typing_target(detached_visible: bool, main_visible: bool) -> NearbyTypingTarget {
-    if detached_visible {
-        NearbyTypingTarget::Detached
-    } else if main_visible {
-        NearbyTypingTarget::Main
-    } else {
-        NearbyTypingTarget::ChatBar
     }
 }
 
@@ -1698,8 +1555,6 @@ pub enum ConvAction {
     SendSysinfo(uuid::Uuid),
     /// Open the People floater (0 = nearby, 1 = friends).
     OpenPeople(u8),
-    /// From the "Contacts" tab.
-    Contacts(super::contacts::ContactsAction),
     /// From the "Contacts" tab: People's friends tab.
     People(super::people::PeopleAction),
     /// Block / unblock the avatar of a 1:1 conversation.
@@ -1753,13 +1608,6 @@ pub enum ConvAction {
     SetOutputDevice(String),
     /// List the audio outputs again (their menu opens).
     ListOutputDevices,
-    /// Pop a conversation out into its own window, or dock it back (None:
-    /// the nearby chat; `popout.rs`). Done by `show` before it returns.
-    PopOut(Option<uuid::Uuid>),
-    DockBack(Option<uuid::Uuid>),
-    /// An entry dragged out of the window (#910): its conversation in its
-    /// own window, the window's top left corner where the entry was let go.
-    PopOutAt(Option<uuid::Uuid>, egui::Pos2),
 }
 
 /// Profile picture (or initials) of an avatar, `size` px square.
@@ -3813,8 +3661,7 @@ pub(crate) fn default_rect(work: egui::Rect) -> egui::Rect {
 
 /// Conversations floater (FSFloaterIMContainer): the column on the left
 /// (Contacts, nearby chat, sessions); on the right the contacts, or the
-/// head, grouped messages and field (`workspace.rs`), and the conversations
-/// in windows of their own (`popout.rs`).
+/// head, grouped messages and field (`workspace.rs`).
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ctx: &egui::Context,
@@ -3827,7 +3674,6 @@ pub fn show(
     gestures: &crate::gestures::Manager,
     st: &mut ChatUi,
     contacts: &mut super::contacts::ContactsUi,
-    contacts_settings: &mut super::contacts::ContactsSettings,
     // People's friends tab, the workspace's Contacts tab
     friends: super::people::FriendsPane<'_, '_>,
     open: &mut bool,
@@ -3843,74 +3689,32 @@ pub fn show(
     }
     let opening_conversation = world.social.focus_im.is_some();
     if let Some(f) = world.social.focus_im {
-        let conversation = (!f.is_nil()).then_some(f);
-        let own_window = st.popped.contains(conversation);
         // a request for the Conversations window waits while it is closed:
         // the app may open it next (a new call opens it), and consuming the
         // request now would let the "window opened" rule below take the
         // keyboard for a conversation a call only asked to show
-        if own_window || *open {
+        if *open {
             // a conversation the user opened asks for the keyboard too
             // (World::focus_conversation; FSFloaterIM::show → setFocus(true)
             // → focusFirstItem); a call shows it alone
             let take_keyboard = std::mem::take(&mut world.social.focus_im_to_type);
             world.social.focus_im = None;
-            if own_window {
-                // the keyboard asked of the Conversations window goes to its own
-                let focus = std::mem::take(&mut st.conv_focus_request) || take_keyboard;
-                st.popped.pop_out(conversation, st.members_open, st.stage_mini, focus);
-                // and the Conversations window, opened for it, stays closed
-                if !st.main_open {
-                    *open = false;
-                }
-            } else {
-                st.open(f);
-                st.conv_focus_request |= take_keyboard;
-            }
+            st.open(f);
+            st.conv_focus_request |= take_keyboard;
         }
-    }
-    let docked = !contacts_settings.torn_off;
-    if !docked {
-        st.contacts = false;
     }
     let compact = st.demo_style.unwrap_or(st.style) == crate::settings::ChatStyle::Compact;
-    popout::pickers_follow_view(st);
-    popout::one_picker(st);
-    // every entry of the window, whatever the column's search: it never
-    // shows a conversation that is in its own window (`popout.rs`)
-    let entries: Vec<Option<uuid::Uuid>> = std::iter::once(None)
-        .chain(st.reorder.sessions(world).into_iter().map(|(id, _)| Some(id)))
-        .collect();
-    let select_main = |st: &mut ChatUi, open: &mut bool| {
-        if st.contacts {
-            return;
-        }
-        match popout::main_selection(&st.popped, st.selected, &entries) {
-            Some(conversation) => st.selected = conversation,
-            None if docked => st.contacts = true,
-            // LLMultiFloater::tabClose (indra/llui/llmultifloater.cpp):
-            // close an empty container without reattaching its last tab.
-            None => *open = false,
-        }
-    };
-    select_main(st, open);
+    picker::follow_view(st);
     let minimized = super::widgets::floater_minimized(ctx, "conversations");
     // Opening a specific session keeps its existing composer/call focus rules.
     if *open && !minimized && !st.contacts && !opening_conversation && (!st.main_open || st.main_was_minimized) {
         st.conv_focus_request = true;
     }
-    // Alt + the arrows and Ctrl+W, before the field reads them (`keys.rs`),
-    // over the entries without a window of their own
-    let order = (*open && !enlarged).then(|| {
-        let mut order = sidebar::tab_order(world, st);
-        order.retain(|c| !st.popped.contains(*c));
-        order
-    });
+    // Alt + the arrows and Ctrl+W, before the field reads them (`keys.rs`)
+    let order = (*open && !enlarged).then(|| sidebar::tab_order(world, st));
     if let Some(order) = &order {
         keys::handle(ctx, st, order, &mut actions);
     }
-    let mut tear_off = false;
-    let mut detach = false;
     let mut floater = super::widgets::Floater::new(
         "conversations",
         aurora_i18n::tr!("common-conversations"),
@@ -3922,17 +3726,6 @@ pub fn show(
     .attention_flash(st.button_flash.bar(ctx.input(|i| i.time)))
     .steady_size()
     .flush_body();
-    if minimized {
-        // Not on the minimized bar: nothing shows to detach.
-    } else if st.contacts {
-        // the tear-off of the multi-floater, for the Contacts tab
-        floater = floater.menu_action("external-link", aurora_i18n::tr!("common-detach"), &mut tear_off);
-    } else {
-        // Nearby chat can detach even before any IM opens (#995), as
-        // can_tear_off in floater_fs_nearby_chat.xml does.
-        floater = floater.menu_action("external-link", aurora_i18n::tr!("common-detach"), &mut detach);
-    }
-    popout::share(ctx, &st.popped);
     // about the least the window lays out without overflowing (the rail,
     // the head, 60 points of messages and the field): smaller, it grew back
     // to its content during a resize and the messages, laid out for the
@@ -3966,7 +3759,6 @@ pub fn show(
             gestures,
             contacts: &mut *contacts,
             friends,
-            docked,
             compact,
         };
         workspace::show(ui, env, world, st, &mut actions);
@@ -3975,34 +3767,8 @@ pub fn show(
         }
         bounds
     });
-    docking::target(ctx, *open && !minimized && image_bounds.is_some());
     // (closed when the window was not drawn)
     st.previews.lightbox(ctx, p, image_bounds.filter(|_| *open));
-    if tear_off {
-        actions.push(ConvAction::Contacts(super::contacts::ContactsAction::ToggleTornOff));
-    }
-    if detach {
-        actions.push(ConvAction::PopOut(st.selected));
-    }
-    // popped out or docked back from the title bar and the entries' menus;
-    // a window popped out now draws from the next frame, the window above
-    // having drawn its conversation in this one
-    actions.retain(|a| match a {
-        ConvAction::PopOut(c) => {
-            st.pop_out(*c);
-            false
-        }
-        ConvAction::DockBack(c) => {
-            st.dock_back(ctx, *c, open);
-            false
-        }
-        ConvAction::PopOutAt(c, pos) => {
-            st.pop_out(*c);
-            super::widgets::move_floater(ctx, &popout::floater_id(*c), *pos);
-            false
-        }
-        _ => true,
-    });
     // the conversation shown closed with the mouse (its cross in the list,
     // its menu, its header): the one below it shows next, or the one above
     // at the end of the list, as Ctrl+W does (#4373)
@@ -4013,20 +3779,9 @@ pub fn show(
         && actions.iter().any(|a| matches!(a, ConvAction::Close(id) if *id == closed))
     {
         let next = keys::after_close(order, closed);
-        st.select_after_close(next);
+        st.select_tab(next);
         st.reveal = next;
     }
-    select_main(st, open);
-    let env = popout::Env {
-        p,
-        icons,
-        emoji,
-        pics,
-        images,
-        gestures,
-        compact,
-    };
-    popout::show(ctx, env, world, st, &mut actions, open);
     st.main_open = *open;
     st.main_was_minimized = minimized;
     // the column's "+" and search: one resident for an IM, several for a
@@ -4040,8 +3795,7 @@ pub fn show(
         st.side_filter.clear();
     }
     // our typing notices to the resident written to (FSFloaterIM::setTyping)
-    // (the field of the Conversations window or of a window of its own: only
-    // a drawn one leaves its frame)
+    // (only a drawn field leaves its frame)
     let field = st.typing_field.take().filter(|_| st.send_typing).unwrap_or(typing::Field {
         to: None,
         typed: false,
@@ -4057,46 +3811,24 @@ pub fn show(
 /// Where Nearby Chat stands when Control+H arrives
 /// (LLFloaterReg::toggleInstanceOrBringToFront).
 struct NearbyChatView {
-    /// Torn off (ChatHistoryTornOff): its own window, not the Conversations host.
-    apart: bool,
-    /// That window is open. Detached: not put away. Docked: Conversations is open.
+    /// The Conversations window is open.
     shown: bool,
     minimized: bool,
     /// That window is the front one (LLFloater::isFrontmost).
     front: bool,
     /// The keyboard is inside it (LLFloater::hasFocus).
     focused: bool,
-    /// Docked: the nearby tab is the one on screen.
+    /// The nearby tab is the one on screen.
     tab_visible: bool,
 }
 
-enum NearbyChatShortcut {
-    /// Open or raise the detached window and focus its field.
-    RaiseDetached,
-    /// Put the detached window away. It stays torn off.
-    HideDetached,
-    /// Open Conversations on the nearby tab, in front, its field focused.
-    ShowDocked,
-    /// Close the Conversations window (closeHostedFloater on the host).
-    CloseDocked,
-}
-
-/// Floater.ToggleOrBringToFront for `fs_nearby_chat`. A window that is
-/// minimized, closed, behind another, or without the keyboard opens or
-/// comes forward. Only the front window that already shows nearby chat
-/// and holds the keyboard closes.
-fn nearby_chat_shortcut(view: NearbyChatView) -> NearbyChatShortcut {
-    let engaged = view.shown && !view.minimized && view.front && view.focused;
-    if view.apart {
-        if engaged {
-            NearbyChatShortcut::HideDetached
-        } else {
-            NearbyChatShortcut::RaiseDetached
-        }
-    } else if engaged && view.tab_visible {
-        NearbyChatShortcut::CloseDocked
-    } else {
-        NearbyChatShortcut::ShowDocked
+impl NearbyChatView {
+    /// Floater.ToggleOrBringToFront for `fs_nearby_chat`: only the front
+    /// window that already shows nearby chat and holds the keyboard closes.
+    /// Minimized, closed, behind another or without the keyboard, it opens
+    /// or comes forward.
+    fn closes(&self) -> bool {
+        self.shown && !self.minimized && self.front && self.focused && self.tab_visible
     }
 }
 
@@ -4116,35 +3848,21 @@ pub fn local_chat_shown(ctx: &egui::Context, st: &ChatUi) -> bool {
     let minimized = ctx
         .data_mut(|d| d.get_persisted::<bool>(egui::Id::unique(("conversations", "minimized"))))
         .unwrap_or(false);
-    (!st.contacts && st.selected.is_none() && !minimized) || popout::in_sight(ctx, &st.popped).any(|c| c.is_none())
+    !st.contacts && st.selected.is_none() && !minimized
 }
 
 /// The nearby history hides the overlay independently of its container
-/// (#2546). Reuse the detached-window visibility check; a stale main-tab
-/// selection must not hide lines while that detached window is hidden.
-/// LLFloaterIMNearbyChatHandler::processChat likewise tests the history's
+/// (#2546). LLFloaterIMNearbyChatHandler::processChat likewise tests the history's
 /// visibility before showing nearby chat toasts.
 pub fn nearby_chat_shown(ctx: &egui::Context, st: &ChatUi, conversations_open: bool) -> bool {
-    if st.nearby_apart() {
-        return st.nearby_window_shown(ctx) && !super::widgets::chat_hidden_by_mouselook(ctx, &popout::floater_id(None));
-    }
     conversations_open && local_chat_shown(ctx, st) && !super::widgets::chat_hidden_by_mouselook(ctx, "conversations")
 }
 
-/// A demo's window of its own for `conversation`, at `pos` (whatever the
-/// cascade or a previous run would give it).
-pub fn demo_place_window(ctx: &egui::Context, conversation: Option<uuid::Uuid>, pos: egui::Pos2, size: egui::Vec2) {
-    super::widgets::place_floater(ctx, &popout::floater_id(conversation), pos, size);
-}
-
-/// The conversations in sight (None: the nearby chat): the one the
-/// Conversations window shows while `main_open` and not minimized, and
-/// those of the windows of their own not minimized (FSFloaterIM::getVisible:
-/// a torn-off floater is visible on its own).
-pub fn conversations_in_sight(ctx: &egui::Context, st: &ChatUi, main_open: bool) -> Vec<Option<uuid::Uuid>> {
-    let minimized = super::widgets::floater_minimized(ctx, "conversations");
-    let main = (main_open && !minimized).then_some(st.selected);
-    main.into_iter().chain(popout::in_sight(ctx, &st.popped)).collect()
+/// The conversation in sight (Some(None): the nearby chat): the one the
+/// Conversations window shows while `main_open` and not minimized
+/// (FSFloaterIM::getVisible).
+pub fn conversation_in_sight(ctx: &egui::Context, st: &ChatUi, main_open: bool) -> Option<Option<uuid::Uuid>> {
+    (main_open && !super::widgets::floater_minimized(ctx, "conversations")).then_some(st.selected)
 }
 
 /// Where the nearby chat lines were laid out from in their area, anchored
@@ -4391,10 +4109,6 @@ fn line_extras(
 /// on a conversation of the list (`conv_menu`); `AURORA_DEMO_CONV_GIVE`'s
 /// inventory carried to an IM (`workspace`).
 pub fn demo_events(ctx: &egui::Context, frame: u64) -> Vec<egui::Event> {
-    let docking = docking::demo_events(ctx, frame);
-    if !docking.is_empty() {
-        return docking;
-    }
     let line_menu = line_menu::demo_events(ctx, frame);
     if !line_menu.is_empty() {
         return line_menu;
@@ -4832,29 +4546,23 @@ mod tests {
     }
 
     #[test]
-    fn nearby_world_typing_targets_the_field_that_will_be_drawn() {
-        assert_eq!(nearby_typing_target(true, false), NearbyTypingTarget::Detached);
-        assert_eq!(nearby_typing_target(true, true), NearbyTypingTarget::Detached);
-        assert_eq!(nearby_typing_target(false, true), NearbyTypingTarget::Main);
-        assert_eq!(nearby_typing_target(false, false), NearbyTypingTarget::ChatBar);
-    }
-
-    #[test]
-    fn world_typing_focuses_detached_nearby_without_changing_main_im() {
+    fn world_typing_goes_to_the_nearby_field_in_sight_and_leaves_the_im_alone() {
         let ctx = egui::Context::default();
         let mut chat = ChatUi::default();
         let im = uuid::Uuid::from_u128(0x2753);
         chat.selected = Some(im);
         chat.draft_mut(Some(im)).push_str("untouched");
-        chat.popped.pop_out(None, false, false, false);
         chat.start_nearby_with(&ctx, true, "x");
-        assert_eq!(chat.draft_mut(None), "x");
+        assert_eq!(chat.input, "x", "an IM shown: the chat bar");
+        assert!(chat.focus_request && !chat.conv_focus_request, "the IM must not receive focus");
         assert_eq!(chat.draft_mut(Some(im)), "untouched");
-        assert!(!chat.conv_focus_request, "main IM must not receive focus");
-        assert!(chat.popped.focus_requested(None));
-        chat.start_nearby_with(&ctx, false, "y");
-        assert_eq!(chat.draft_mut(None), "xy", "later frame keeps typing in Nearby");
-        assert_eq!(chat.draft_mut(Some(im)), "untouched");
+        chat.selected = None;
+        chat.start_nearby_with(&ctx, true, "y");
+        assert_eq!(chat.draft_mut(None), "y", "the nearby tab in sight");
+        assert!(chat.conv_focus_request);
+        chat.start_nearby_with(&ctx, false, "z");
+        assert_eq!(chat.input, "xz", "the window closed");
+        assert_eq!(chat.draft_mut(None), "y");
     }
 
     use super::*;
@@ -4876,140 +4584,103 @@ mod tests {
         }
     }
 
-    fn nearby(apart: bool, shown: bool, minimized: bool, front: bool, focused: bool, tab_visible: bool) -> NearbyChatView {
-        NearbyChatView {
-            apart,
-            shown,
-            minimized,
-            front,
-            focused,
-            tab_visible,
-        }
-    }
-
     #[test]
-    fn nearby_chat_opens_unless_it_is_already_in_front_with_the_keyboard() {
-        assert!(matches!(
-            nearby_chat_shortcut(nearby(false, false, false, false, false, false)),
-            NearbyChatShortcut::ShowDocked
-        ));
-        assert!(matches!(
-            nearby_chat_shortcut(nearby(false, true, true, true, true, true)),
-            NearbyChatShortcut::ShowDocked
-        ));
-        assert!(matches!(
-            nearby_chat_shortcut(nearby(false, true, false, false, true, true)),
-            NearbyChatShortcut::ShowDocked
-        ));
-        assert!(matches!(
-            nearby_chat_shortcut(nearby(false, true, false, true, false, true)),
-            NearbyChatShortcut::ShowDocked
-        ));
-        assert!(matches!(
-            nearby_chat_shortcut(nearby(false, true, false, true, true, false)),
-            NearbyChatShortcut::ShowDocked
-        ));
-        assert!(matches!(
-            nearby_chat_shortcut(nearby(false, true, false, true, true, true)),
-            NearbyChatShortcut::CloseDocked
-        ));
-        assert!(matches!(
-            nearby_chat_shortcut(nearby(true, false, false, false, false, false)),
-            NearbyChatShortcut::RaiseDetached
-        ));
-        assert!(matches!(
-            nearby_chat_shortcut(nearby(true, true, false, true, true, false)),
-            NearbyChatShortcut::HideDetached
-        ));
+    fn nearby_chat_closes_only_in_front_with_the_keyboard() {
+        let engaged = || NearbyChatView {
+            shown: true,
+            minimized: false,
+            front: true,
+            focused: true,
+            tab_visible: true,
+        };
+        assert!(engaged().closes());
+        let others = [
+            NearbyChatView { shown: false, ..engaged() },
+            NearbyChatView {
+                minimized: true,
+                ..engaged()
+            },
+            NearbyChatView { front: false, ..engaged() },
+            NearbyChatView {
+                focused: false,
+                ..engaged()
+            },
+            NearbyChatView {
+                tab_visible: false,
+                ..engaged()
+            },
+        ];
+        assert!(others.iter().all(|view| !view.closes()), "it opens or comes forward");
     }
 
     #[test]
     fn only_mouselook_hiding_nearby_history_restores_toasts() {
         use crate::ui::{interface::Interface, widgets::Floater};
         let palette = crate::theme::Theme::default().palette();
-        for detached in [false, true] {
-            let ctx = egui::Context::default();
-            let mut interface = Interface::default();
-            let mut st = ChatUi::default();
-            let id = if detached {
-                st.popped.pop_out(None, false, false, false);
-                popout::floater_id(None)
-            } else {
-                "conversations".to_owned()
-            };
-            let frame = |visible, suppress_toasts| {
-                let mut output = ctx.run_ui(Default::default(), |ui| {
-                    // The overlay is decided before the chat window draws.
-                    assert_eq!(nearby_chat_shown(ui.ctx(), &st, !detached), suppress_toasts);
-                    let mut open = true;
-                    let drawn = Floater::new(&id, "Chat", egui::pos2(10.0, 10.0), egui::vec2(320.0, 240.0))
-                        .chat()
-                        .show(ui.ctx(), &palette, &mut open, |_| ())
-                        .is_some();
-                    assert_eq!(drawn, visible);
-                    assert!(open);
-                });
-                output.textures_delta.clear();
-            };
-            frame(true, true);
-            let _ = interface.follow_mouselook(&ctx, true, false);
-            frame(false, false);
-            frame(false, false);
-            let _ = interface.follow_mouselook(&ctx, false, false);
-            frame(true, true);
-            let _ = interface.follow_mouselook(&ctx, true, true);
-            frame(true, true);
-            let _ = interface.follow_mouselook(&ctx, false, true);
-            // Hiding the interface manually preserves the old suppression,
-            // even if we enter and leave mouselook while it stays hidden.
-            interface.set_hidden(&ctx, true);
-            frame(false, true);
-            let _ = interface.follow_mouselook(&ctx, true, false);
-            frame(false, true);
-            let _ = interface.follow_mouselook(&ctx, false, false);
-            frame(false, true);
-            interface.set_hidden(&ctx, false);
-            frame(true, true);
-            interface.set_immersive(&ctx);
-            frame(true, true);
-            interface.set_hidden(&ctx, false);
-        }
+        let ctx = egui::Context::default();
+        let mut interface = Interface::default();
+        let st = ChatUi::default();
+        let frame = |visible, suppress_toasts| {
+            let mut output = ctx.run_ui(Default::default(), |ui| {
+                // The overlay is decided before the chat window draws.
+                assert_eq!(nearby_chat_shown(ui.ctx(), &st, true), suppress_toasts);
+                let mut open = true;
+                let drawn = Floater::new("conversations", "Chat", egui::pos2(10.0, 10.0), egui::vec2(320.0, 240.0))
+                    .chat()
+                    .show(ui.ctx(), &palette, &mut open, |_| ())
+                    .is_some();
+                assert_eq!(drawn, visible);
+                assert!(open);
+            });
+            output.textures_delta.clear();
+        };
+        frame(true, true);
+        let _ = interface.follow_mouselook(&ctx, true, false);
+        frame(false, false);
+        frame(false, false);
+        let _ = interface.follow_mouselook(&ctx, false, false);
+        frame(true, true);
+        let _ = interface.follow_mouselook(&ctx, true, true);
+        frame(true, true);
+        let _ = interface.follow_mouselook(&ctx, false, true);
+        // Hiding the interface manually preserves the old suppression,
+        // even if we enter and leave mouselook while it stays hidden.
+        interface.set_hidden(&ctx, true);
+        frame(false, true);
+        let _ = interface.follow_mouselook(&ctx, true, false);
+        frame(false, true);
+        let _ = interface.follow_mouselook(&ctx, false, false);
+        frame(false, true);
+        interface.set_hidden(&ctx, false);
+        frame(true, true);
+        interface.set_immersive(&ctx);
+        frame(true, true);
+        interface.set_hidden(&ctx, false);
     }
 
-    /// A detached nearby window hides the overlay independently of the
-    /// container; hidden or minimized nearby windows never do (#2546).
+    /// The nearby history hides the overlay only while it is in sight
+    /// (#2546).
     #[test]
-    fn nearby_history_visibility_tracks_its_own_window() {
+    fn nearby_history_visibility_tracks_the_window() {
         for main_open in [false, true] {
             for main_minimized in [false, true] {
                 for contacts in [false, true] {
                     for selected in [None, Some(uuid::Uuid::from_u128(42))] {
-                        for detached in [None, Some((false, false)), Some((true, false)), Some((false, true))] {
-                            let ctx = egui::Context::default();
-                            let mut st = ChatUi {
-                                contacts,
-                                selected,
-                                ..ChatUi::default()
-                            };
-                            if main_minimized {
-                                super::super::widgets::minimize_floater(&ctx, "conversations");
-                            }
-                            let expected = if let Some((hidden, minimized)) = detached {
-                                st.popped.pop_out(None, false, false, false);
-                                st.popped.set_hidden(None, hidden);
-                                if minimized {
-                                    super::super::widgets::minimize_floater(&ctx, &popout::floater_id(None));
-                                }
-                                !hidden && !minimized
-                            } else {
-                                main_open && !main_minimized && !contacts && selected.is_none()
-                            };
-                            assert_eq!(
-                                nearby_chat_shown(&ctx, &st, main_open),
-                                expected,
-                                "open={main_open}, minimized={main_minimized}, contacts={contacts}, selected={selected:?}, detached={detached:?}"
-                            );
+                        let ctx = egui::Context::default();
+                        let st = ChatUi {
+                            contacts,
+                            selected,
+                            ..ChatUi::default()
+                        };
+                        if main_minimized {
+                            super::super::widgets::minimize_floater(&ctx, "conversations");
                         }
+                        let expected = main_open && !main_minimized && !contacts && selected.is_none();
+                        assert_eq!(
+                            nearby_chat_shown(&ctx, &st, main_open),
+                            expected,
+                            "open={main_open}, minimized={main_minimized}, contacts={contacts}, selected={selected:?}"
+                        );
                     }
                 }
             }
@@ -5105,23 +4776,16 @@ mod tests {
         use std::collections::BTreeSet;
 
         let mut frames = Frames::new();
-        let docked = uuid::Uuid::from_u128(101);
-        let detached = uuid::Uuid::from_u128(102);
-        let mut st = ChatUi {
-            selected: Some(docked),
-            ..Default::default()
-        };
-        st.popped.pop_out(None, false, false, false);
-        st.popped.pop_out(Some(detached), false, false, false);
-        // All conversation styles use these same field ids, including
-        // nearby chat and IM/group/conference windows torn off the tabs.
+        let im = uuid::Uuid::from_u128(101);
+        let mut st = ChatUi::default();
+        // the nearby chat's field and an IM's
         let fields = [
-            bar_input_id(),
-            egui::Id::unique(("conv_input", None::<uuid::Uuid>)),
-            egui::Id::unique(("conv_input", Some(docked))),
-            egui::Id::unique(("conv_input", Some(detached))),
+            (bar_input_id(), Some(im)),
+            (egui::Id::unique(("conv_input", None::<uuid::Uuid>)), None),
+            (egui::Id::unique(("conv_input", Some(im))), Some(im)),
         ];
-        for field in fields {
+        for (field, selected) in fields {
+            st.selected = selected;
             let mut draft = "Unsent chat draft".to_owned();
             frames.run(vec![], |ui| {
                 egui::TextEdit::multiline(&mut draft).id(field).show(ui).response.request_focus();
@@ -6200,7 +5864,6 @@ mod tests {
             st.draft_mut(Some(a)).push_str("draft ");
             st.draft_mut(Some(b)).push_str("other draft");
             let mut contacts = super::super::contacts::ContactsUi::default();
-            let mut contacts_settings = super::super::contacts::ContactsSettings::default();
             let other_id = egui::Id::unique("other_conversation_field");
             let mut other = String::new();
             let mut frame = |st: &mut ChatUi, mut open, events| {
@@ -6218,7 +5881,6 @@ mod tests {
                             &gestures,
                             st,
                             &mut contacts,
-                            &mut contacts_settings,
                             friends,
                             &mut open,
                         )
@@ -6302,7 +5964,6 @@ mod tests {
                 ..Default::default()
             };
             let mut contacts = super::super::contacts::ContactsUi::default();
-            let mut contacts_settings = super::super::contacts::ContactsSettings::default();
             // a field of the screen behind the window (the world's side)
             let other_id = egui::Id::unique("field_behind_conversations");
             let mut other = String::new();
@@ -6322,7 +5983,6 @@ mod tests {
                             &gestures,
                             st,
                             &mut contacts,
-                            &mut contacts_settings,
                             friends,
                             &mut open,
                         )
@@ -6386,21 +6046,6 @@ mod tests {
             click(&mut frame, &mut st, search);
             assert!(focused(sidebar::search_id()), "{style:?}: the search keeps its press");
             assert!(!focused(field), "{style:?}");
-            // the conversation in a window of its own: its title bar
-            st.demo_pop_out(&ctx, Some(a), egui::pos2(40.0, 120.0), egui::vec2(420.0, 300.0));
-            for _ in 0..3 {
-                frame(&mut st, Vec::new());
-            }
-            let own = ctx
-                .memory(|m| m.area_rect(egui::Id::unique(popout::floater_id(Some(a)).as_str())))
-                .expect("the conversation's own window");
-            assert!(!own.contains(behind) && !own.intersects(window), "{style:?}: {own:?}");
-            click(&mut frame, &mut st, behind);
-            assert!(focused(other_id), "{style:?}");
-            click(&mut frame, &mut st, egui::pos2(own.center().x, own.top() + 10.0));
-            assert!(focused(field), "{style:?}: its own window's title bar gives its field the keyboard");
-            frame(&mut st, vec![egui::Event::Text("!".into())]);
-            assert_eq!(st.draft_mut(Some(a)), "hi!", "{style:?}");
             drop(frame);
             assert!(other.is_empty(), "{style:?}: nothing typed went behind the window");
         }
@@ -6432,7 +6077,6 @@ mod tests {
             ..ChatUi::default()
         };
         let mut contacts = crate::ui::contacts::ContactsUi::default();
-        let mut contacts_settings = crate::ui::contacts::ContactsSettings::default();
         let mut open = true;
         let ctx = frames.ctx.clone();
         let mut frame = |st: &mut ChatUi, events: Vec<egui::Event>| {
@@ -6449,7 +6093,6 @@ mod tests {
                         &gestures,
                         st,
                         &mut contacts,
-                        &mut contacts_settings,
                         friends,
                         &mut open,
                     )
@@ -6504,7 +6147,6 @@ mod tests {
             ..ChatUi::default()
         };
         let mut contacts = crate::ui::contacts::ContactsUi::default();
-        let mut contacts_settings = crate::ui::contacts::ContactsSettings::default();
         let mut open = true;
         let ctx = frames.ctx.clone();
         let mut frame = |st: &mut ChatUi, world: &mut World, open: &mut bool| {
@@ -6521,7 +6163,6 @@ mod tests {
                         &gestures,
                         st,
                         &mut contacts,
-                        &mut contacts_settings,
                         friends,
                         open,
                     )
@@ -6599,7 +6240,6 @@ mod tests {
             ..ChatUi::default()
         };
         let mut contacts = crate::ui::contacts::ContactsUi::default();
-        let mut contacts_settings = crate::ui::contacts::ContactsSettings::default();
         let mut open = true;
         let ctx = frames.ctx.clone();
         let mut frame = |st: &mut ChatUi, events: Vec<egui::Event>| {
@@ -6616,7 +6256,6 @@ mod tests {
                         &gestures,
                         st,
                         &mut contacts,
-                        &mut contacts_settings,
                         friends,
                         &mut open,
                     )
@@ -6703,7 +6342,6 @@ mod tests {
             ..ChatUi::default()
         };
         let mut contacts = crate::ui::contacts::ContactsUi::default();
-        let mut contacts_settings = crate::ui::contacts::ContactsSettings::default();
         let mut open = true;
         let ctx = frames.ctx.clone();
         let mut frame = |st: &mut ChatUi, events: Vec<egui::Event>| {
@@ -6720,7 +6358,6 @@ mod tests {
                         &gestures,
                         st,
                         &mut contacts,
-                        &mut contacts_settings,
                         friends,
                         &mut open,
                     )

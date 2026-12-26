@@ -247,7 +247,6 @@ struct H {
     icons: crate::ui::icons::Icons,
     emoji: crate::ui::emoji::Emoji,
     contacts: crate::ui::contacts::ContactsUi,
-    contacts_settings: crate::ui::contacts::ContactsSettings,
     gestures: crate::gestures::Manager,
     actions: Vec<ConvAction>,
     texts: Vec<Text>,
@@ -291,7 +290,6 @@ impl H {
             icons,
             emoji: crate::ui::emoji::Emoji::load(),
             contacts: Default::default(),
-            contacts_settings: Default::default(),
             gestures: Default::default(),
             actions: Vec::new(),
             texts: Vec::new(),
@@ -308,7 +306,6 @@ impl H {
             icons,
             emoji,
             contacts,
-            contacts_settings,
             gestures,
             actions,
             texts,
@@ -327,7 +324,6 @@ impl H {
                     gestures,
                     st,
                     contacts,
-                    contacts_settings,
                     friends,
                     &mut open,
                 )
@@ -346,7 +342,6 @@ impl H {
             icons,
             emoji,
             contacts,
-            contacts_settings,
             gestures,
             actions,
             texts,
@@ -365,7 +360,6 @@ impl H {
                     gestures,
                     st,
                     contacts,
-                    contacts_settings,
                     friends,
                     &mut open,
                 )
@@ -860,81 +854,61 @@ fn the_head_acts() {
 }
 
 /// Clicking a group chat's name or picture at the top of the conversation opens
-/// its group profile in every chat style (docked or detached), while
+/// its group profile in every chat style, while
 /// conferences, nearby chat, and 1:1 IMs keep their own behavior.
 #[test]
 fn group_head_opens_group_profile_in_every_style() {
     for style in ALL {
-        for detached in [false, true] {
-            let mut h = H::new(style);
-            let session = h.world.groups.sessions.entry(GROUP).or_default();
-            session.group = true;
-            session.name = "Builders".to_owned();
-            if detached {
-                crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(620.0, 520.0));
-                h.st.pop_out(Some(GROUP));
-                crate::ui::widgets::place_floater(
-                    &h.frames.ctx,
-                    &super::popout::floater_id(Some(GROUP)),
-                    egui::pos2(680.0, 40.0),
-                    egui::vec2(480.0, 460.0),
-                );
-                h.settle();
-            } else {
-                h.open(Some(GROUP));
-            }
-            let what = format!("{style:?}, detached={detached}");
-            let pic_id = if detached {
-                egui::Id::unique(("conv_control", "head-pic", Some(Some(GROUP))))
-            } else {
-                control_id("head-pic")
-            };
-            // Clicking the group name opens the group profile and shows a link cursor.
-            let name_pos = h.text_rect("Builders").center();
-            let out = h.frame_out(vec![egui::Event::PointerMoved(name_pos)]);
-            assert_eq!(out.cursor_icon, egui::CursorIcon::PointingHand, "{what}: group name cursor");
-            h.at(name_pos);
+        let mut h = H::new(style);
+        let session = h.world.groups.sessions.entry(GROUP).or_default();
+        session.group = true;
+        session.name = "Builders".to_owned();
+        h.open(Some(GROUP));
+        let what = format!("{style:?}");
+        let pic_id = control_id("head-pic");
+        // Clicking the group name opens the group profile and shows a link cursor.
+        let name_pos = h.text_rect("Builders").center();
+        let out = h.frame_out(vec![egui::Event::PointerMoved(name_pos)]);
+        assert_eq!(out.cursor_icon, egui::CursorIcon::PointingHand, "{what}: group name cursor");
+        h.at(name_pos);
+        assert_eq!(
+            crate::ui::group_profile::take_open_request(&h.frames.ctx),
+            Some(GROUP),
+            "{what}: clicking group name opens group profile"
+        );
+        // Clicking the group picture / insignia opens the group profile as well.
+        let pic_pos = h.shown(pic_id).expect("head pic shown").center();
+        let out = h.frame_out(vec![egui::Event::PointerMoved(pic_pos)]);
+        assert_eq!(out.cursor_icon, egui::CursorIcon::PointingHand, "{what}: group pic cursor");
+        h.at(pic_pos);
+        assert_eq!(
+            crate::ui::group_profile::take_open_request(&h.frames.ctx),
+            Some(GROUP),
+            "{what}: clicking group pic opens group profile"
+        );
+        // Conferences and nearby chat have no group profile.
+        for (conv, label) in [(Some(MEETING), "Meeting"), (None, aurora_i18n::tr!("common-nearby-chat"))] {
+            h.open(conv);
+            let pos = h.text_rect(label).center();
+            let out = h.frame_out(vec![egui::Event::PointerMoved(pos)]);
+            assert_ne!(out.cursor_icon, egui::CursorIcon::PointingHand, "{style:?}: {label} name cursor");
+            h.at(pos);
             assert_eq!(
                 crate::ui::group_profile::take_open_request(&h.frames.ctx),
-                Some(GROUP),
-                "{what}: clicking group name opens group profile"
+                None,
+                "{style:?}: clicking {label} opens no group profile"
             );
-            // Clicking the group picture / insignia opens the group profile as well.
-            let pic_pos = h.shown(pic_id).expect("head pic shown").center();
-            let out = h.frame_out(vec![egui::Event::PointerMoved(pic_pos)]);
-            assert_eq!(out.cursor_icon, egui::CursorIcon::PointingHand, "{what}: group pic cursor");
-            h.at(pic_pos);
-            assert_eq!(
-                crate::ui::group_profile::take_open_request(&h.frames.ctx),
-                Some(GROUP),
-                "{what}: clicking group pic opens group profile"
-            );
-            if !detached {
-                // Conferences and nearby chat have no group profile.
-                for (conv, label) in [(Some(MEETING), "Meeting"), (None, aurora_i18n::tr!("common-nearby-chat"))] {
-                    h.open(conv);
-                    let pos = h.text_rect(label).center();
-                    let out = h.frame_out(vec![egui::Event::PointerMoved(pos)]);
-                    assert_ne!(out.cursor_icon, egui::CursorIcon::PointingHand, "{style:?}: {label} name cursor");
-                    h.at(pos);
-                    assert_eq!(
-                        crate::ui::group_profile::take_open_request(&h.frames.ctx),
-                        None,
-                        "{style:?}: clicking {label} opens no group profile"
-                    );
-                    assert!(h.shown(pic_id).is_none(), "{style:?}: {label} pic has no click target");
-                }
-                // A 1:1 IM still opens the resident profile on click, not a group profile.
-                h.open(Some(BOB));
-                let pos = h.text_rect("Bob Doe").center();
-                h.at(pos);
-                assert!(
-                    has(&h.take(), |a| matches!(a, ConvAction::Profile(id) if *id == BOB)),
-                    "{style:?}: 1:1 IM opens resident profile"
-                );
-                assert_eq!(crate::ui::group_profile::take_open_request(&h.frames.ctx), None);
-            }
+            assert!(h.shown(pic_id).is_none(), "{style:?}: {label} pic has no click target");
         }
+        // A 1:1 IM still opens the resident profile on click, not a group profile.
+        h.open(Some(BOB));
+        let pos = h.text_rect("Bob Doe").center();
+        h.at(pos);
+        assert!(
+            has(&h.take(), |a| matches!(a, ConvAction::Profile(id) if *id == BOB)),
+            "{style:?}: 1:1 IM opens resident profile"
+        );
+        assert_eq!(crate::ui::group_profile::take_open_request(&h.frames.ctx), None);
     }
 }
 
@@ -1351,53 +1325,39 @@ fn pasted_transcripts_keep_paragraphs_in_the_nearby_chat_bar() {
 
 /// The New line keys (Shift+Enter, and the Legacy Viewer's Ctrl+Shift+Enter)
 /// win over completion and sending in every conversation, the nearby chat
-/// included, including in the narrower detached panes (human request of
-/// 2026-11-15: Shift+Enter whispered in nearby chat and did nothing
-/// elsewhere).
+/// included (human request of 2026-11-15: Shift+Enter whispered in nearby
+/// chat and did nothing elsewhere).
 #[test]
 fn paragraph_chord_edits_without_sending_in_every_conversation_style() {
     for style in ALL {
         for conversation in [None, Some(JANE), Some(GROUP), Some(MEETING)] {
-            for detached in [false, true] {
-                let mut h = H::new(style);
-                h.open(conversation);
-                if detached {
-                    h.st.pop_out(conversation);
-                    crate::ui::widgets::place_floater(
-                        &h.frames.ctx,
-                        &super::popout::floater_id(conversation),
-                        egui::pos2(100.0, 100.0),
-                        egui::vec2(500.0, 500.0),
-                    );
-                    h.st.conv_focus_request = true;
-                    h.settle();
-                }
-                h.type_text("first :hea");
-                h.history_key(egui::Key::Enter, egui::Modifiers::SHIFT);
-                assert_eq!(
-                    h.st.draft_mut(conversation),
-                    "first :hea\n",
-                    "{style:?}, {conversation:?}, detached={detached}: Shift+Enter breaks the line, completion left alone"
-                );
-                assert!(!h.take().iter().any(|a| matches!(a, ConvAction::Local(_) | ConvAction::Im { .. })));
-                h.type_text("second 🙂");
-                h.history_key(egui::Key::Enter, egui::Modifiers::CTRL | egui::Modifiers::SHIFT);
-                assert_eq!(h.st.draft_mut(conversation), "first :hea\nsecond 🙂\n", "the Legacy chord too");
-                assert!(!h.take().iter().any(|a| matches!(a, ConvAction::Local(_) | ConvAction::Im { .. })));
-                let field = egui::Id::unique(("conv_input", conversation));
-                assert!(h.frames.ctx.memory(|m| m.has_focus(field)), "a line break keeps the focus");
-                h.type_text("third");
-                h.history_key(egui::Key::Enter, egui::Modifiers::NONE);
-                let text = "first :hea\nsecond 🙂\nthird";
-                assert!(
-                    h.take().iter().any(|a| match a {
-                        ConvAction::Local(out) => out.message == text && out.chat_type == aurora_net::ChatType::Normal,
-                        ConvAction::Im { to, text: sent } => Some(*to) == conversation && sent == text,
-                        _ => false,
-                    }),
-                    "{style:?}, {conversation:?}, detached={detached}: Enter sends the paragraphs"
-                );
-            }
+            let mut h = H::new(style);
+            h.open(conversation);
+            h.type_text("first :hea");
+            h.history_key(egui::Key::Enter, egui::Modifiers::SHIFT);
+            assert_eq!(
+                h.st.draft_mut(conversation),
+                "first :hea\n",
+                "{style:?}, {conversation:?}: Shift+Enter breaks the line, completion left alone"
+            );
+            assert!(!h.take().iter().any(|a| matches!(a, ConvAction::Local(_) | ConvAction::Im { .. })));
+            h.type_text("second 🙂");
+            h.history_key(egui::Key::Enter, egui::Modifiers::CTRL | egui::Modifiers::SHIFT);
+            assert_eq!(h.st.draft_mut(conversation), "first :hea\nsecond 🙂\n", "the Legacy chord too");
+            assert!(!h.take().iter().any(|a| matches!(a, ConvAction::Local(_) | ConvAction::Im { .. })));
+            let field = egui::Id::unique(("conv_input", conversation));
+            assert!(h.frames.ctx.memory(|m| m.has_focus(field)), "a line break keeps the focus");
+            h.type_text("third");
+            h.history_key(egui::Key::Enter, egui::Modifiers::NONE);
+            let text = "first :hea\nsecond 🙂\nthird";
+            assert!(
+                h.take().iter().any(|a| match a {
+                    ConvAction::Local(out) => out.message == text && out.chat_type == aurora_net::ChatType::Normal,
+                    ConvAction::Im { to, text: sent } => Some(*to) == conversation && sent == text,
+                    _ => false,
+                }),
+                "{style:?}, {conversation:?}: Enter sends the paragraphs"
+            );
         }
     }
 }
@@ -2383,8 +2343,7 @@ fn an_inventory_drag_says_where_to_drop_it() {
     }
 }
 
-/// Exercise the actual pane in every style, including its detached version:
-/// the resident drop handler must preserve all three inventory cargo types.
+/// Exercise the actual pane in every style: the resident drop handler must preserve all three inventory cargo types.
 #[test]
 fn inventory_drops_give_to_the_resident_in_every_conversation_style() {
     const ITEM: Uuid = Uuid::from_u128(0x17E);
@@ -2396,56 +2355,44 @@ fn inventory_drops_give_to_the_resident_in_every_conversation_style() {
         modifiers: Default::default(),
     };
     for style in ALL {
-        for detached in [false, true] {
-            let mut h = H::new(style);
-            h.open(Some(JANE));
-            if detached {
-                h.st.pop_out(Some(JANE));
-                crate::ui::widgets::place_floater(
-                    &h.frames.ctx,
-                    &super::popout::floater_id(Some(JANE)),
-                    egui::pos2(100.0, 100.0),
-                    egui::vec2(500.0, 500.0),
-                );
-                h.settle();
+        let mut h = H::new(style);
+        h.open(Some(JANE));
+        let draft = "keep this unsent draft";
+        h.st.drafts.insert(Some(JANE), draft.into());
+        for ids in [vec![ITEM], vec![FOLDER], vec![ITEM, FOLDER]] {
+            let over = h.text_rect("hello from Jane").center();
+            let away = egui::pos2(4.0, 4.0);
+            h.take();
+            h.frame(vec![egui::Event::PointerMoved(away), button(away, true)]);
+            if ids == [FOLDER] {
+                egui::DragAndDrop::set_payload(&h.frames.ctx, crate::ui::inventory::FolderDrag(FOLDER));
+            } else {
+                crate::ui::inventory::drag::demo_carry(&h.frames.ctx, ids.clone());
             }
-            let draft = "keep this unsent draft";
-            h.st.drafts.insert(Some(JANE), draft.into());
-            for ids in [vec![ITEM], vec![FOLDER], vec![ITEM, FOLDER]] {
-                let over = h.text_rect("hello from Jane").center();
-                let away = egui::pos2(4.0, 4.0);
-                h.take();
-                h.frame(vec![egui::Event::PointerMoved(away), button(away, true)]);
-                if ids == [FOLDER] {
-                    egui::DragAndDrop::set_payload(&h.frames.ctx, crate::ui::inventory::FolderDrag(FOLDER));
-                } else {
-                    crate::ui::inventory::drag::demo_carry(&h.frames.ctx, ids.clone());
-                }
-                h.frame(vec![egui::Event::PointerMoved(over)]);
-                assert_eq!(
-                    crate::ui::inventory::drag::carried_count(&h.frames.ctx),
-                    Some(ids.len()),
-                    "{style:?}, detached={detached}: hovering keeps the complete cargo"
-                );
-                h.frame(vec![button(over, false)]);
-                h.settle();
-                let actions = h.take();
-                assert_eq!(
-                    actions.iter().filter(|a| matches!(a, ConvAction::GiveItems { .. })).count(),
-                    1,
-                    "{style:?}, detached={detached}: exactly one confirmation"
-                );
-                assert!(
-                    has(
-                        &actions,
-                        |a| matches!(a, ConvAction::GiveItems { to, items } if *to == JANE && *items == ids)
-                    ),
-                    "{style:?}, detached={detached}: the complete cargo goes to Jane"
-                );
-                assert!(!has(&actions, |a| matches!(a, ConvAction::AddPeople(..))));
-                assert!(!egui::DragAndDrop::has_any_payload(&h.frames.ctx));
-                assert_eq!(h.st.drafts[&Some(JANE)], draft);
-            }
+            h.frame(vec![egui::Event::PointerMoved(over)]);
+            assert_eq!(
+                crate::ui::inventory::drag::carried_count(&h.frames.ctx),
+                Some(ids.len()),
+                "{style:?}: hovering keeps the complete cargo"
+            );
+            h.frame(vec![button(over, false)]);
+            h.settle();
+            let actions = h.take();
+            assert_eq!(
+                actions.iter().filter(|a| matches!(a, ConvAction::GiveItems { .. })).count(),
+                1,
+                "{style:?}: exactly one confirmation"
+            );
+            assert!(
+                has(
+                    &actions,
+                    |a| matches!(a, ConvAction::GiveItems { to, items } if *to == JANE && *items == ids)
+                ),
+                "{style:?}: the complete cargo goes to Jane"
+            );
+            assert!(!has(&actions, |a| matches!(a, ConvAction::AddPeople(..))));
+            assert!(!egui::DragAndDrop::has_any_payload(&h.frames.ctx));
+            assert_eq!(h.st.drafts[&Some(JANE)], draft);
         }
     }
 }
@@ -2739,43 +2686,36 @@ fn a_narrow_head_leaves_the_request_to_its_menu() {
     );
 }
 
-/// The OOC shortcut uses the same send path in local chat, IMs, groups,
-/// conferences and detached panes. Other Alt chords leave the draft alone.
+/// The OOC shortcut uses the same send path in local chat, IMs, groups
+/// and conferences. Other Alt chords leave the draft alone.
 #[test]
 fn ooc_shortcut_sends_in_every_conversation_style() {
     for style in ALL {
         for conversation in [None, Some(JANE), Some(GROUP), Some(MEETING)] {
-            for detached in [false, true] {
-                let mut h = H::new(style);
-                h.open(conversation);
-                if detached {
-                    h.st.pop_out(conversation);
-                    h.st.conv_focus_request = true;
-                    h.settle();
-                }
-                h.history_key(egui::Key::Enter, egui::Modifiers::ALT);
-                assert!(
-                    !h.take().iter().any(|a| matches!(a, ConvAction::Local(_) | ConvAction::Im { .. })),
-                    "empty OOC"
-                );
-                h.type_text("brb");
-                for extra in [egui::Modifiers::CTRL, egui::Modifiers::SHIFT, egui::Modifiers::MAC_CMD] {
-                    h.history_key(egui::Key::Enter, egui::Modifiers::ALT | extra);
-                    assert!(!h.take().iter().any(|a| matches!(a, ConvAction::Local(_) | ConvAction::Im { .. })));
-                    assert_eq!(h.st.draft_mut(conversation), "brb");
-                }
-                h.history_key(egui::Key::Enter, egui::Modifiers::ALT);
-                assert!(
-                    h.take().iter().any(|a| match a {
-                        ConvAction::Local(out) => {
-                            out.message == "(( brb ))" && out.channel == 0 && out.chat_type == aurora_net::ChatType::Normal
-                        }
-                        ConvAction::Im { to, text } => Some(*to) == conversation && text == "(( brb ))",
-                        _ => false,
-                    }),
-                    "{style:?}, {conversation:?}, detached={detached}"
-                );
+            let mut h = H::new(style);
+            h.open(conversation);
+            h.history_key(egui::Key::Enter, egui::Modifiers::ALT);
+            assert!(
+                !h.take().iter().any(|a| matches!(a, ConvAction::Local(_) | ConvAction::Im { .. })),
+                "empty OOC"
+            );
+            h.type_text("brb");
+            for extra in [egui::Modifiers::CTRL, egui::Modifiers::SHIFT, egui::Modifiers::MAC_CMD] {
+                h.history_key(egui::Key::Enter, egui::Modifiers::ALT | extra);
+                assert!(!h.take().iter().any(|a| matches!(a, ConvAction::Local(_) | ConvAction::Im { .. })));
+                assert_eq!(h.st.draft_mut(conversation), "brb");
             }
+            h.history_key(egui::Key::Enter, egui::Modifiers::ALT);
+            assert!(
+                h.take().iter().any(|a| match a {
+                    ConvAction::Local(out) => {
+                        out.message == "(( brb ))" && out.channel == 0 && out.chat_type == aurora_net::ChatType::Normal
+                    }
+                    ConvAction::Im { to, text } => Some(*to) == conversation && text == "(( brb ))",
+                    _ => false,
+                }),
+                "{style:?}, {conversation:?}"
+            );
         }
     }
 }
@@ -2786,43 +2726,33 @@ fn ooc_shortcut_sends_in_every_conversation_style() {
 fn ooc_shortcut_always_uses_normal_volume() {
     for style in ALL {
         for volume in [Volume::Whisper, Volume::Say, Volume::Shout] {
-            for detached in [false, true] {
-                let mut h = H::new(style);
-                // the settings' default: the nearby field keeps the keyboard
-                // after a message, for the second line
-                h.st.keep_focus = true;
-                h.open(None);
-                if detached {
-                    h.st.pop_out(None);
-                    h.st.conv_focus_request = true;
-                    h.settle();
-                }
-                // This test types twice without clicking the field again.
-                h.st.keep_focus = true;
-                h.st.volume = volume;
-                h.type_text("brb");
-                h.history_key(egui::Key::Enter, egui::Modifiers::ALT);
-                assert!(
-                    h.take().iter().any(|a| matches!(a, ConvAction::Local(out)
-                        if out.message == "(( brb ))" && out.chat_type == aurora_net::ChatType::Normal)),
-                    "{style:?}, {volume:?}, detached={detached}: normal OOC"
-                );
-                assert_eq!(h.st.volume, volume);
-                let field = egui::Id::unique(("conv_input", None::<Uuid>));
-                assert!(
-                    h.frames.ctx.memory(|m| m.has_focus(field)),
-                    "{style:?}, detached={detached}: ready for the next message"
-                );
-                h.type_text("ordinary");
-                h.history_key(egui::Key::Enter, egui::Modifiers::NONE);
-                let expected = match volume {
-                    Volume::Whisper => aurora_net::ChatType::Whisper,
-                    Volume::Shout => aurora_net::ChatType::Shout,
-                    _ => aurora_net::ChatType::Normal,
-                };
-                assert!(h.take().iter().any(|a| matches!(a, ConvAction::Local(out)
-                    if out.message == "ordinary" && out.chat_type == expected)));
-            }
+            let mut h = H::new(style);
+            // the settings' default: the nearby field keeps the keyboard
+            // after a message, for the second line
+            h.st.keep_focus = true;
+            h.open(None);
+            // This test types twice without clicking the field again.
+            h.st.keep_focus = true;
+            h.st.volume = volume;
+            h.type_text("brb");
+            h.history_key(egui::Key::Enter, egui::Modifiers::ALT);
+            assert!(
+                h.take().iter().any(|a| matches!(a, ConvAction::Local(out)
+                    if out.message == "(( brb ))" && out.chat_type == aurora_net::ChatType::Normal)),
+                "{style:?}, {volume:?}: normal OOC"
+            );
+            assert_eq!(h.st.volume, volume);
+            let field = egui::Id::unique(("conv_input", None::<Uuid>));
+            assert!(h.frames.ctx.memory(|m| m.has_focus(field)), "{style:?}: ready for the next message");
+            h.type_text("ordinary");
+            h.history_key(egui::Key::Enter, egui::Modifiers::NONE);
+            let expected = match volume {
+                Volume::Whisper => aurora_net::ChatType::Whisper,
+                Volume::Shout => aurora_net::ChatType::Shout,
+                _ => aurora_net::ChatType::Normal,
+            };
+            assert!(h.take().iter().any(|a| matches!(a, ConvAction::Local(out)
+                if out.message == "ordinary" && out.chat_type == expected)));
         }
     }
 }

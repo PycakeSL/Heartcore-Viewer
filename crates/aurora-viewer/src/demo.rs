@@ -1507,27 +1507,6 @@ pub enum ConvView {
     Local,
 }
 
-/// `AURORA_DEMO_CONV_POPOUT=1|option|nearby|nearby-out` (with
-/// `AURORA_DEMO_CONV=aurora…`): conversations in their own windows (#717).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Popout {
-    /// The friend's IM and the Aurora Builders group popped out by hand.
-    Hand,
-    /// Nearby chat alone, before any private or group conversation opens.
-    Nearby,
-    /// The same nearby chat detached into its own window.
-    NearbyOut,
-}
-
-pub fn popout_scenario() -> Option<Popout> {
-    match std::env::var("AURORA_DEMO_CONV_POPOUT").ok()?.trim() {
-        "nearby" => Some(Popout::Nearby),
-        "nearby-out" => Some(Popout::NearbyOut),
-        "" | "0" => None,
-        _ => Some(Popout::Hand),
-    }
-}
-
 /// The conversation of the scenario shown in the window.
 pub fn view_conversation(view: ConvView) -> Option<Uuid> {
     match view {

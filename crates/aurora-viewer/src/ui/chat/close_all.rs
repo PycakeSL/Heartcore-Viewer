@@ -58,7 +58,7 @@ impl ChatUi {
     }
 
     fn close_all(&mut self, world: &mut World) {
-        // Nearby chat is separate from the list of IM sessions, even when detached.
+        // Nearby chat is separate from the list of IM sessions.
         while let Some(id) = world.social.ims.last().map(|im| im.other) {
             self.close_im(world, id);
         }

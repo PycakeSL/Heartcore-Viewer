@@ -118,32 +118,19 @@ pub fn prepare(st: &mut ChatUi, world: &World, still: bool) {
     st.thumbnails.items = st.reorder.sessions(world);
 }
 
-/// Is `id` on screen: the conversation shown in the Conversations window,
-/// or its own window (`popout.rs`) shown?
+/// Is `id` on screen: the conversation shown in the Conversations window?
 fn shown(ctx: &egui::Context, st: &ChatUi, conversations_open: bool, id: Uuid) -> bool {
-    if st.popped.contains(Some(id)) {
-        super::popout::in_sight(ctx, &st.popped).any(|conversation| conversation == Some(id))
-    } else {
-        conversations_open && !crate::ui::widgets::floater_minimized(ctx, "conversations") && st.selected == Some(id) && !st.contacts
-    }
+    conversations_open && !crate::ui::widgets::floater_minimized(ctx, "conversations") && st.selected == Some(id) && !st.contacts
 }
 
 /// A click on the thumbnail of `id`: the conversation shown, with its field
 /// taking the keyboard, or put away when it already is (FSFloaterIM::toggle).
-fn toggle(ctx: &egui::Context, world: &mut World, st: &mut ChatUi, panels: &mut Panels, id: Uuid, on_screen: bool) {
-    let apart = st.popped.contains(Some(id));
-    match (on_screen, apart) {
-        (true, true) => {
-            st.popped.set_hidden(Some(id), true);
-        }
-        (true, false) => crate::ui::widgets::toggle_floater(ctx, "conversations", &mut panels.chat),
-        (false, true) => {
-            st.popped.raise(Some(id), true);
-        }
-        (false, false) => {
-            world.focus_conversation(id, true);
-            crate::ui::notifications::open_conversations(ctx, &mut panels.chat);
-        }
+fn toggle(ctx: &egui::Context, world: &mut World, panels: &mut Panels, id: Uuid, on_screen: bool) {
+    if on_screen {
+        crate::ui::widgets::toggle_floater(ctx, "conversations", &mut panels.chat);
+    } else {
+        world.focus_conversation(id, true);
+        crate::ui::notifications::open_conversations(ctx, &mut panels.chat);
     }
 }
 
@@ -204,7 +191,7 @@ fn squares(
         let resp = thumbnail(ui, p, world, st, pics, images, id, unread, on_screen, wash, square(rect, at));
         super::conv_menu::attach(&resp, p, world, &mut st.thumbnails.actions, Some(id));
         if resp.clicked() {
-            toggle(&ctx, world, st, panels, id, on_screen);
+            toggle(&ctx, world, panels, id, on_screen);
         }
     }
     for &i in &rest {
@@ -214,7 +201,7 @@ fn squares(
     if !rest.is_empty()
         && let Some(id) = more(ui, p, world, &items, &rest, square(rect, in_sight.len()))
     {
-        toggle(&ctx, world, st, panels, id, false);
+        toggle(&ctx, world, panels, id, false);
     }
     moving
 }

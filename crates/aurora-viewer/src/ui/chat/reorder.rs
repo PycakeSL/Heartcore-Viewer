@@ -23,11 +23,9 @@
 //! land (#910), and let go, it glides from where it was dropped into its
 //! place while the others glide on from where they were drawn, as the
 //! contact sets' list does (human request of 2026-11-15: the entry used to
-//! snap into place). An entry dropped outside the Conversations window pops
-//! its conversation out into a window of its own there, as a tab of the
-//! Legacy Viewer's IM container is torn off (`popout.rs`). The nearby
-//! chat's entry, pinned, does not move in the list but drags out the same
-//! way.
+//! snap into place). A conversation never leaves the Conversations window:
+//! an entry dropped outside the list glides back to its place, and the
+//! nearby chat's, pinned, does not drag.
 
 use super::sidebar::{Section, section};
 use crate::{theme::Palette, world::World};
@@ -45,11 +43,11 @@ struct Row {
     drawn: Pos2,
 }
 
-/// The entry being dragged: its conversation (None: the nearby chat), where
-/// the pointer took it in the entry, and the entry's size.
+/// The entry being dragged: its conversation, where the pointer took it in
+/// the entry, and the entry's size.
 #[derive(Clone, Copy, Debug)]
 struct Grab {
-    conversation: Option<Uuid>,
+    conversation: Uuid,
     offset: Vec2,
     size: Vec2,
 }
@@ -72,21 +70,11 @@ struct Spot {
     to: usize,
 }
 
-/// What a drag let go of asks: the conversation (None: the nearby chat) in
-/// its own window, its top left corner at `pos`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct PopOut {
-    pub conversation: Option<Uuid>,
-    pub pos: Pos2,
-}
-
-/// Where the dragged entry's ghost stands, and whether a drop there pops
-/// the conversation out (the pointer outside the window).
+/// Where the dragged entry's ghost stands.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Ghost {
     pub pos: Pos2,
     pub size: Vec2,
-    pub out: bool,
 }
 
 /// `AURORA_DEMO_CONV_REORDER`: what the synthetic drag does.
@@ -96,18 +84,12 @@ pub enum Demo {
     Drop,
     /// `hold`: the same drag, held over its landing place (the gap).
     Hold,
-    /// `out`: the first conversation dropped at the left of the window.
-    Out,
-    /// `nearby`: the nearby chat dropped at the left of the window.
-    Nearby,
 }
 
 impl Demo {
     pub fn parse(value: &str) -> Demo {
         match value.trim() {
             "hold" => Demo::Hold,
-            "out" => Demo::Out,
-            "nearby" => Demo::Nearby,
             _ => Demo::Drop,
         }
     }
@@ -118,8 +100,6 @@ pub(super) struct State {
     order: Vec<Uuid>,
     grab: Option<Grab>,
     rows: Vec<Row>,
-    /// The nearby chat's entry this frame.
-    local: Option<Rect>,
     /// How far each entry is drawn from its place, easing toward its
     /// target.
     offsets: HashMap<Uuid, Vec2>,
@@ -166,11 +146,10 @@ impl State {
             && (ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
                 || ctx.input(|i| !i.focused || (!i.pointer.primary_down() && !i.pointer.primary_released())))
         {
-            self.release(grab.conversation.zip(self.last_pointer.map(|at| at - grab.offset)));
+            self.release(self.last_pointer.map(|at| (grab.conversation, at - grab.offset)));
             self.cancel();
         }
         self.rows.clear();
-        self.local = None;
         self.seeding = std::mem::take(&mut self.seed);
     }
 
@@ -186,7 +165,7 @@ impl State {
     }
 
     /// The drag of an entry starts: where the pointer took it.
-    fn take(&mut self, conversation: Option<Uuid>, response: &Response) {
+    fn take(&mut self, conversation: Uuid, response: &Response) {
         if response.drag_started_by(egui::PointerButton::Primary) {
             // where the button went down: the drag starts a few points further
             let at = response
@@ -203,7 +182,7 @@ impl State {
     }
 
     pub fn row(&mut self, world: &World, id: Uuid, response: &Response) {
-        self.take(Some(id), response);
+        self.take(id, response);
         let offset = self.offsets.get(&id).copied().unwrap_or(Vec2::ZERO);
         self.rows.push(Row {
             id,
@@ -264,7 +243,7 @@ impl State {
         face: Option<egui::Color32>,
         add: impl FnOnce(&mut egui::Ui) -> (R, Rect),
     ) -> R {
-        if self.dragging(Some(id)) {
+        if self.dragging(id) {
             return ui
                 .scope(|ui| {
                     ui.multiply_opacity(0.0);
@@ -310,15 +289,8 @@ impl State {
         self.settling == Some(id)
     }
 
-    /// The nearby chat's entry: it drags out of the window, never within
-    /// the list.
-    pub fn local_row(&mut self, response: &Response) {
-        self.take(None, response);
-        self.local = Some(response.rect);
-    }
-
-    /// The conversation's entry is the one dragged (None: the nearby chat).
-    pub fn dragging(&self, conversation: Option<Uuid>) -> bool {
+    /// The conversation's entry is the one dragged.
+    pub fn dragging(&self, conversation: Uuid) -> bool {
         self.grab.is_some_and(|g| g.conversation == conversation)
     }
 
@@ -326,11 +298,9 @@ impl State {
     pub fn ghost(&self, ctx: &egui::Context) -> Option<Ghost> {
         let grab = self.grab?;
         let at = ctx.pointer_interact_pos().or(self.last_pointer)?;
-        let out = ctx.data(|d| d.get_temp::<bool>(out_id())).unwrap_or(false);
         Some(Ghost {
             pos: at - grab.offset,
             size: grab.size,
-            out,
         })
     }
 
@@ -340,7 +310,7 @@ impl State {
     }
 
     fn spot(&self, grab: Grab, at: Pos2, clip: Rect) -> Option<Spot> {
-        let id = grab.conversation?;
+        let id = grab.conversation;
         let source = self.rows.iter().find(|row| row.id == id)?;
         if !clip.contains(at) {
             return None;
@@ -401,11 +371,8 @@ impl State {
     }
 
     /// After the list's entries: the drag's gap, cursor and scrolling, and
-    /// its drop. A drop outside the window asks for the conversation's own
-    /// window there.
-    pub fn finish(&mut self, ui: &mut egui::Ui, p: &Palette, demo: Option<Demo>) -> Option<PopOut> {
-        // the window holding the list (the Conversations window)
-        let window = ui.ctx().memory(|m| m.area_rect(ui.layer_id().id)).unwrap_or(ui.clip_rect());
+    /// its drop.
+    pub fn finish(&mut self, ui: &mut egui::Ui, p: &Palette, demo: Option<Demo>) {
         if demo.is_some() && self.grab.is_none() {
             let first = self.rows.first().map(|first| first.rect);
             let second = self
@@ -420,8 +387,6 @@ impl State {
                         demo: demo.unwrap_or(Demo::Drop),
                         first,
                         second,
-                        local: self.local,
-                        window,
                     },
                 )
             });
@@ -429,14 +394,11 @@ impl State {
         // the frame after a drop has started every slide
         self.seeding.clear();
         self.laid_out = Some(ui.ctx().cumulative_pass_nr_for(egui::ViewportId::ROOT));
-        let grab = self.grab?;
-        let source = match grab.conversation {
-            Some(id) => self.rows.iter().find(|row| row.id == id).map(|row| row.rect),
-            None => self.local,
-        };
-        let Some(source) = source else {
+        let Some(grab) = self.grab else { return };
+        let id = grab.conversation;
+        let Some(source) = self.rows.iter().find(|row| row.id == id).map(|row| row.rect) else {
             self.cancel();
-            return None;
+            return;
         };
         let clip = ui.clip_rect();
         let pointer = ui.input(|i| i.pointer.interact_pos());
@@ -444,37 +406,23 @@ impl State {
             self.last_pointer = pointer;
         }
         let at = pointer.or(self.last_pointer);
-        let out = at.is_some_and(|at| !window.contains(at));
-        ui.ctx().data_mut(|d| d.insert_temp(out_id(), out));
-        let spot = if out { None } else { at.and_then(|at| self.spot(grab, at, clip)) };
+        let spot = at.and_then(|at| self.spot(grab, at, clip));
         let landing = spot.map(|spot| spot.landing);
-        if let Some(id) = grab.conversation {
-            self.make_way(id, spot);
-        }
+        self.make_way(id, spot);
         // where it was taken from, while nothing slides into its place
         if !matches!(landing, Some(Landing::Move(..))) {
             ui.painter()
                 .rect_filled(source, ui.visuals().window_corner_radius, p.violet.gamma_multiply(0.12));
         }
         if ui.input(|i| i.pointer.primary_released()) {
-            let drop = if out {
-                // the others close the gap it leaves smoothly
-                self.release(None);
-                at.map(|at| PopOut {
-                    conversation: grab.conversation,
-                    pos: at - grab.offset,
-                })
-            } else {
-                self.release(grab.conversation.zip(at.map(|at| at - grab.offset)));
-                if let (Some(Landing::Move(target, after)), Some(id)) = (landing, grab.conversation) {
-                    self.move_to(id, target, after);
-                }
-                None
-            };
+            self.release(at.map(|at| (id, at - grab.offset)));
+            if let Some(Landing::Move(target, after)) = landing {
+                self.move_to(id, target, after);
+            }
             self.cancel();
-            return drop;
+            return;
         }
-        let valid = landing.is_some() || out || at.is_some_and(|at| source.contains(at));
+        let valid = landing.is_some() || at.is_some_and(|at| source.contains(at));
         ui.ctx().set_cursor_icon(if valid {
             egui::CursorIcon::Grabbing
         } else {
@@ -493,7 +441,6 @@ impl State {
             ui.scroll_with_delta(egui::vec2(0.0, speed * 420.0 * dt));
         }
         ui.ctx().request_repaint();
-        None
     }
 
     fn move_to(&mut self, source: Uuid, target: Uuid, after: bool) {
@@ -525,11 +472,6 @@ fn shifted_slot(i: usize, from: usize, to: usize) -> usize {
     }
 }
 
-/// Whether the ghost stands outside the window this frame (`finish`).
-fn out_id() -> egui::Id {
-    egui::Id::unique("conversation_drag_out")
-}
-
 fn demo_id() -> egui::Id {
     egui::Id::unique("conversation_reorder_demo")
 }
@@ -540,8 +482,6 @@ struct DemoRects {
     demo: Demo,
     first: Option<Rect>,
     second: Option<Rect>,
-    local: Option<Rect>,
-    window: Rect,
 }
 
 /// Synthetic pointer events, enabled only by the explicit offline fixture:
@@ -555,30 +495,17 @@ pub(super) fn demo_events(ctx: &egui::Context, frame: u64) -> Vec<egui::Event> {
         return Vec::new();
     };
     let demo = rects.demo;
-    let source = match demo {
-        Demo::Nearby => rects.local,
-        _ => rects.first,
-    };
-    let Some(source) = source else {
+    let (Some(source), Some(second)) = (rects.first, rects.second) else {
         return Vec::new();
     };
     let start = egui::pos2(source.left() + source.width() * 0.4, source.center().y);
-    let end = match demo {
-        Demo::Drop | Demo::Hold => {
-            let Some(second) = rects.second else {
-                return Vec::new();
-            };
-            // held, the card stands over the room the second leaves it
-            let y = if demo == Demo::Hold {
-                second.center().y + 8.0
-            } else {
-                second.bottom() - 6.0
-            };
-            egui::pos2(second.left() + second.width() * 0.4, y)
-        }
-        // at the left of the window, where there is room
-        Demo::Out | Demo::Nearby => egui::pos2((rects.window.left() - 220.0).max(60.0), rects.window.top() + 60.0),
+    // held, the card stands over the room the second leaves it
+    let y = if demo == Demo::Hold {
+        second.center().y + 8.0
+    } else {
+        second.bottom() - 6.0
     };
+    let end = egui::pos2(second.left() + second.width() * 0.4, y);
     let pos = start.lerp(end, (frame.saturating_sub(701) as f32 / 19.0).min(1.0));
     let mut events = vec![egui::Event::PointerMoved(pos)];
     if frame == 701 || (frame == 760 && demo != Demo::Hold) {
@@ -616,7 +543,7 @@ mod tests {
             });
         }
         let grab = Grab {
-            conversation: Some(grabbed),
+            conversation: grabbed,
             offset: egui::vec2(20.0, 22.0),
             size: egui::vec2(200.0, 44.0),
         };
@@ -720,19 +647,8 @@ mod tests {
     }
 
     #[test]
-    fn the_nearby_chat_never_lands_in_the_list() {
-        let (mut st, mut grab) = state(A);
-        grab.conversation = None;
-        st.grab = Some(grab);
-        assert_eq!(st.landing(grab, egui::pos2(50.0, 170.0), CLIP), None);
-        assert!(st.dragging(None) && !st.dragging(Some(A)));
-    }
-
-    #[test]
     fn the_demo_modes_parse() {
         assert_eq!(Demo::parse("1"), Demo::Drop);
-        assert_eq!(Demo::parse("hold"), Demo::Hold);
-        assert_eq!(Demo::parse(" out "), Demo::Out);
-        assert_eq!(Demo::parse("nearby"), Demo::Nearby);
+        assert_eq!(Demo::parse(" hold "), Demo::Hold);
     }
 }

@@ -59,7 +59,6 @@ struct Harness {
     icons: crate::ui::icons::Icons,
     emoji: crate::ui::emoji::Emoji,
     contacts: crate::ui::contacts::ContactsUi,
-    contacts_settings: crate::ui::contacts::ContactsSettings,
     gestures: crate::gestures::Manager,
     actions: Vec<ConvAction>,
     people: crate::ui::people::PeopleUi,
@@ -90,7 +89,6 @@ impl Harness {
             icons,
             emoji: crate::ui::emoji::Emoji::load(),
             contacts: Default::default(),
-            contacts_settings: Default::default(),
             gestures: Default::default(),
             actions: Vec::new(),
             people: Default::default(),
@@ -126,7 +124,6 @@ impl Harness {
             icons,
             emoji,
             contacts,
-            contacts_settings,
             gestures,
             actions,
             people,
@@ -164,7 +161,6 @@ impl Harness {
                 gestures,
                 st,
                 contacts,
-                contacts_settings,
                 crate::ui::people::FriendsPane {
                     st: people,
                     data: &data,
@@ -615,36 +611,6 @@ fn closing_a_conversation_with_ctrl_w_closes_its_picker() {
     }
 }
 
-/// Ctrl+W on the last conversation of the window, with the nearby chat torn
-/// off into its own window and put away: that window stays put away, and
-/// its unread lines stay unread (the window never shows the nearby chat for
-/// a pass, #6327).
-#[test]
-fn closing_the_last_conversation_keeps_a_hidden_nearby_chat_unread() {
-    for style in [ChatStyle::Aurora, ChatStyle::Compact] {
-        let mut h = Harness::new(style);
-        h.st.close_im(&mut h.world, BOB);
-        h.st.popped.pop_out(None, false, false, false);
-        assert!(h.st.popped.set_hidden(None, true), "{style:?}: the nearby chat put away");
-        h.world.chat_unread = 2;
-        h.st.select_tab(Some(JANE));
-        h.st.conv_focus_request = true;
-        h.settle();
-        assert_eq!(h.st.selected, Some(JANE), "{style:?}");
-        assert_eq!(h.world.chat_unread, 2, "{style:?}: unread before the close");
-        h.frame(key(egui::Key::W, egui::Modifiers::COMMAND));
-        assert!(
-            h.actions.iter().any(|a| matches!(a, ConvAction::Close(id) if *id == JANE)),
-            "{style:?}: Ctrl+W closes Jane's conversation"
-        );
-        // as the app does with the action
-        h.st.close_im(&mut h.world, JANE);
-        h.settle();
-        assert_eq!(h.world.chat_unread, 2, "{style:?}: the nearby lines stay unread");
-        assert!(!h.st.popped.shown(None), "{style:?}: the nearby chat stays put away");
-    }
-}
-
 /// The kinds of the column's sections.
 #[test]
 fn sessions_fall_in_their_sections() {
@@ -785,20 +751,30 @@ fn conversation_drag_stays_in_its_category_and_keeps_pinned_entries() {
 }
 
 #[test]
-fn conversation_drag_pops_out_outside_cancels_with_escape_and_works_in_the_rail() {
+fn a_conversation_dragged_outside_stays_and_the_drag_cancels_with_escape_and_works_in_the_rail() {
     let mut h = Harness::new(ChatStyle::Compact);
     crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(460.0, 500.0));
     let original = [JANE, BOB];
     let ids = |h: &Harness| h.st.reorder.sessions(&h.world).into_iter().map(|(id, _)| id).collect::<Vec<_>>();
-    // dropped outside the window: in its own window there, the order kept
+    // dropped outside the window: it stays in the list, the order kept
     let from = h.conversation_rect(JANE).center();
     let outside = egui::pos2(1000.0, 700.0);
     h.drag_conversation(from, outside, Harness::drop_at(outside));
     h.settle();
     assert_eq!(ids(&h), original);
-    assert!(h.st.popped.contains(Some(JANE)), "the rail's entry popped out");
-    h.st.popped.remove(Some(JANE));
+    let windows = h.frames.ctx.memory(|m| {
+        m.areas()
+            .visible_layer_ids()
+            .iter()
+            .filter(|layer| layer.order == egui::Order::Middle)
+            .count()
+    });
+    assert_eq!(windows, 1, "the Conversations window alone");
+    // the nearby chat's entry does not drag at all
+    let local = h.rect(entry_id(Pinned::Local)).center();
+    h.drag_conversation(local, outside, Harness::drop_at(outside));
     h.settle();
+    assert_eq!(ids(&h), original);
     let from = h.conversation_rect(JANE).center();
     let to = h.conversation_rect(BOB).center() + egui::vec2(0.0, 5.0);
     h.drag_conversation(
@@ -910,51 +886,6 @@ fn conversation_drag_scrolls_to_conversations_below_the_viewport() {
     );
 }
 
-/// Dropped outside the Conversations window, an entry's conversation opens
-/// in its own window where the entry was let go, its top left corner where
-/// the ghost's was (#910), in the workspace and the tabs.
-#[test]
-fn an_entry_dropped_outside_opens_its_window_where_it_was_let_go() {
-    let style = ChatStyle::Aurora;
-    let mut h = Harness::new(style);
-    h.world.social.names.insert(JANE, "Jane".into());
-    h.world.social.names.insert(BOB, "Bob".into());
-    crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(500.0, 40.0), egui::vec2(700.0, 500.0));
-    h.settle();
-    let jane = h.conversation_rect(JANE);
-    let from = jane.center();
-    let to = egui::pos2(160.0, 300.0);
-    h.drag_conversation(from, to, Vec::new());
-    let ghost = h
-        .frames
-        .ctx
-        .memory(|m| m.area_rect(egui::Id::unique("conversation_drag_ghost")))
-        .expect("the ghost is drawn while held");
-    assert!(ghost.contains(to), "{style:?}: under the pointer");
-    // where the entry was taken
-    assert!((ghost.min - (to - (from - jane.min))).length() < 1.0, "{style:?}: {ghost:?}");
-    h.frame(Harness::drop_at(to));
-    h.settle();
-    assert!(h.st.popped.contains(Some(JANE)), "{style:?}");
-    assert_eq!(
-        h.st.reorder.sessions(&h.world).iter().map(|(id, _)| *id).collect::<Vec<_>>(),
-        [JANE, BOB],
-        "{style:?}: the order is kept"
-    );
-    let window = h
-        .frames
-        .ctx
-        .memory(|m| m.area_rect(egui::Id::unique(super::super::popout::floater_id(Some(JANE)).as_str())))
-        .expect("its window is drawn");
-    assert!(
-        (window.min - ghost.min).length() < 2.0,
-        "{style:?}: the window at {:?}, the ghost was at {:?}",
-        window.min,
-        ghost.min
-    );
-    assert!(h.actions.is_empty(), "{style:?}: no network action");
-}
-
 /// A drop in the window but off the list (the messages) changes nothing.
 #[test]
 fn a_drop_in_the_window_off_the_list_does_nothing() {
@@ -965,7 +896,6 @@ fn a_drop_in_the_window_off_the_list_does_nothing() {
     let messages = egui::pos2(800.0, 300.0);
     h.drag_conversation(from, messages, Harness::drop_at(messages));
     h.settle();
-    assert!(!h.st.popped.contains(Some(JANE)));
     assert_eq!(
         h.st.reorder.sessions(&h.world).iter().map(|(id, _)| *id).collect::<Vec<_>>(),
         [JANE, BOB]
@@ -1069,66 +999,6 @@ fn the_entries_make_way_and_the_dropped_one_glides_into_place() {
         last = now;
     }
     assert_eq!(h.st.reorder.offset_of(BOB), egui::Vec2::ZERO, "landed");
-}
-
-/// The nearby chat drags out of the window into its own (#910); the chat
-/// island's button then shows and hides that window alone.
-#[test]
-fn the_nearby_chat_drags_out_and_its_button_shows_and_hides_it() {
-    let style = ChatStyle::Aurora;
-    let mut h = Harness::new(style);
-    crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(500.0, 40.0), egui::vec2(700.0, 500.0));
-    h.settle();
-    let local = h.rect(entry_id(Pinned::Local));
-    let to = egui::pos2(160.0, 300.0);
-    h.drag_conversation(local.center(), to, Harness::drop_at(to));
-    h.settle();
-    assert!(h.st.nearby_apart(), "{style:?}");
-    assert!(h.st.nearby_window_shown(&h.frames.ctx), "{style:?}");
-    let ctx = h.frames.ctx.clone();
-    let in_sight = |h: &Harness| super::super::conversations_in_sight(&ctx, &h.st, false).contains(&None);
-    assert!(in_sight(&h), "{style:?}");
-    // put away: the window is not drawn, the nearby chat out of sight
-    h.st.toggle_nearby_window(&ctx);
-    h.settle();
-    assert!(!h.st.nearby_window_shown(&ctx) && h.st.nearby_apart(), "{style:?}");
-    assert!(!in_sight(&h), "{style:?}");
-    let window = egui::Id::unique(super::super::popout::floater_id(None).as_str());
-    let drawn = |h: &Harness| {
-        h.frames
-            .ctx
-            .memory(|m| m.areas().visible_last_frame(&egui::LayerId::new(egui::Order::Middle, window)))
-    };
-    assert!(!drawn(&h), "{style:?}");
-    // shown back
-    h.st.toggle_nearby_window(&ctx);
-    h.settle();
-    assert!(h.st.nearby_window_shown(&ctx) && drawn(&h), "{style:?}");
-    // the nearby chat cannot move among the conversations
-    assert_eq!(
-        h.st.reorder.sessions(&h.world).iter().map(|(id, _)| *id).collect::<Vec<_>>(),
-        [JANE, BOB],
-        "{style:?}"
-    );
-}
-
-#[test]
-fn conversation_reorder_demo_drags_out_of_the_window() {
-    for (demo, popped) in [
-        (super::super::ReorderDemo::Out, Some(JANE)),
-        (super::super::ReorderDemo::Nearby, None),
-    ] {
-        let mut h = Harness::new(ChatStyle::Aurora);
-        h.st.demo_reorder = Some(demo);
-        crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(500.0, 60.0), egui::vec2(700.0, 560.0));
-        h.settle();
-        for frame in 700..=760 {
-            let events = super::super::reorder::demo_events(&h.frames.ctx, frame);
-            h.frame(events);
-        }
-        h.settle();
-        assert!(h.st.popped.contains(popped), "{demo:?}");
-    }
 }
 
 #[test]
@@ -1310,44 +1180,35 @@ fn the_style_of_the_preferences_switches_the_window_live() {
     }
 }
 
-/// Switching the style must retain live media and the same consent cards,
-/// in the Conversations window and in an independent conversation (#976).
+/// Switching the style must retain live media and the same consent cards
+/// (#976).
 #[test]
-fn link_previews_survive_style_switches_and_detached_conversations() {
-    for popped in [false, true] {
-        let mut h = Harness::new(ChatStyle::Aurora);
-        h.st.selected = Some(JANE);
-        h.st.previews.demo = true;
-        h.st.previews.settings.size = crate::link_preview::Size::Small;
-        h.world
-            .conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "https://i.imgur.com/demo.gif"));
-        if popped {
-            h.st.popped.pop_out(Some(JANE), false, false, false);
-            h.open = false;
-        }
-        for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Aurora] {
-            h.st.set_style(style);
-            let texts = h.settle();
-            assert!(
-                texts.iter().any(|t| t.source == "GIF"),
-                "{style:?}, popped={popped}: the animated picture is drawn"
-            );
-            assert!(
-                texts
-                    .iter()
-                    .all(|t| t.source != "https://i.imgur.com/demo.gif" || t.rect.right() <= painted(&texts, "GIF").rect.left()),
-                "{style:?}, popped={popped}: the ready GIF replaces its raw link in the thread (#933); the sidebar keeps its message summary"
-            );
-        }
-        h.st.set_style(ChatStyle::Compact);
-        h.world
-            .conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "https://example.com/picture.png"));
+fn link_previews_survive_style_switches() {
+    let mut h = Harness::new(ChatStyle::Aurora);
+    h.st.selected = Some(JANE);
+    h.st.previews.demo = true;
+    h.st.previews.settings.size = crate::link_preview::Size::Small;
+    h.world
+        .conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "https://i.imgur.com/demo.gif"));
+    for style in [ChatStyle::Aurora, ChatStyle::Compact, ChatStyle::Aurora] {
+        h.st.set_style(style);
         let texts = h.settle();
+        assert!(texts.iter().any(|t| t.source == "GIF"), "{style:?}: the animated picture is drawn");
         assert!(
-            texts.iter().any(|t| t.source == aurora_i18n::tr!("ui-chat-preview-not-loaded")),
-            "popped={popped}: an unknown image site still waits for consent"
+            texts
+                .iter()
+                .all(|t| t.source != "https://i.imgur.com/demo.gif" || t.rect.right() <= painted(&texts, "GIF").rect.left()),
+            "{style:?}: the ready GIF replaces its raw link in the thread (#933); the sidebar keeps its message summary"
         );
     }
+    h.st.set_style(ChatStyle::Compact);
+    h.world
+        .conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "https://example.com/picture.png"));
+    let texts = h.settle();
+    assert!(
+        texts.iter().any(|t| t.source == aurora_i18n::tr!("ui-chat-preview-not-loaded")),
+        "an unknown image site still waits for consent"
+    );
 }
 
 /// The cards preserve the opt-out and never fetch links restored from
@@ -1529,14 +1390,9 @@ fn the_buttons_choice_lives_in_the_settings() {
     resize(&mut h, 700.0);
     assert!(shows_rail(&h), "still collapsed on the frames after");
 
-    // a relog: the window state made again from the saved settings
-    let saved = crate::settings::Settings {
-        chat_column_collapsed: h.column_setting,
-        ..Default::default()
-    };
+    // a relog: the window state made again, the setting kept
     let mut relog = Harness::new(ChatStyle::Aurora);
-    relog.st = ChatUi::from_settings(&saved);
-    relog.column_setting = saved.chat_column_collapsed;
+    relog.column_setting = h.column_setting;
     resize(&mut relog, 700.0);
     assert!(shows_rail(&relog), "collapsed after a relog");
     toggle_column(&mut relog);
@@ -1566,43 +1422,35 @@ fn the_buttons_choice_lives_in_the_settings() {
 /// full column (`ui/chat.rs`, the floater's least size).
 #[test]
 fn the_least_window_shows_two_entries_above_the_call() {
-    // with the Contacts tab and with Contacts torn off (Contacts pinned over
-    // Nearby chat, or Nearby chat then a section's head)
-    for contacts in [false, true] {
-        let mut h = Harness::new(ChatStyle::Aurora);
-        h.contacts_settings.torn_off = !contacts;
-        h.world.start_call(JANE);
-        h.settle();
-        // Nearby chat shown, as in AURORA_DEMO_CONV=aurora:call-away
-        h.st.selected = None;
-        for width in [460.0, 700.0] {
-            // asked smaller than the least: the floater keeps its least size
-            crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(width, 120.0));
-            for _ in 0..30 {
-                h.frame(Vec::new());
-            }
-            assert!(
-                h.frames
-                    .ctx
-                    .read_response(super::super::sidebar::control_id("panel-hang-up"))
-                    .is_some(),
-                "contacts={contacts} width {width}: the call panel is in the column"
-            );
-            let whole = [
-                Pinned::Contacts,
-                Pinned::Local,
-                Pinned::Conversation(BOB),
-                Pinned::Conversation(JANE),
-            ]
-            .into_iter()
-            .filter_map(|entry| h.frames.ctx.read_response(entry_id(entry)))
-            .filter(|entry| entry.interact_rect == entry.rect)
-            .count();
-            assert!(
-                whole >= 2,
-                "contacts={contacts} width {width}: {whole} whole entries above the call panel"
-            );
+    let mut h = Harness::new(ChatStyle::Aurora);
+    h.world.start_call(JANE);
+    h.settle();
+    // Nearby chat shown, as in AURORA_DEMO_CONV=aurora:call-away
+    h.st.selected = None;
+    for width in [460.0, 700.0] {
+        // asked smaller than the least: the floater keeps its least size
+        crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(20.0, 20.0), egui::vec2(width, 120.0));
+        for _ in 0..30 {
+            h.frame(Vec::new());
         }
+        assert!(
+            h.frames
+                .ctx
+                .read_response(super::super::sidebar::control_id("panel-hang-up"))
+                .is_some(),
+            "width {width}: the call panel is in the column"
+        );
+        let whole = [
+            Pinned::Contacts,
+            Pinned::Local,
+            Pinned::Conversation(BOB),
+            Pinned::Conversation(JANE),
+        ]
+        .into_iter()
+        .filter_map(|entry| h.frames.ctx.read_response(entry_id(entry)))
+        .filter(|entry| entry.interact_rect == entry.rect)
+        .count();
+        assert!(whole >= 2, "width {width}: {whole} whole entries above the call panel");
     }
 }
 
@@ -2234,7 +2082,6 @@ fn the_contacts_tab_shows_peoples_friends() {
             icons,
             emoji,
             contacts,
-            contacts_settings,
             gestures,
             actions,
             ..
@@ -2251,7 +2098,6 @@ fn the_contacts_tab_shows_peoples_friends() {
                 gestures,
                 st,
                 contacts,
-                contacts_settings,
                 crate::ui::people::FriendsPane {
                     st: &mut people,
                     data: &data,
@@ -2323,7 +2169,6 @@ fn contacts_pane_frames(
             icons,
             emoji,
             contacts,
-            contacts_settings,
             gestures,
             actions,
             ..
@@ -2340,7 +2185,6 @@ fn contacts_pane_frames(
                 gestures,
                 st,
                 contacts,
-                contacts_settings,
                 crate::ui::people::FriendsPane {
                     st: &mut *people,
                     data: &data,
@@ -2940,7 +2784,7 @@ fn a_group_conversation_opens_the_group_actions() {
 
 /// The same Close All command is available from nearby chat, but never closes it.
 #[test]
-fn close_all_ims_leaves_sessions_and_preserves_detached_nearby() {
+fn close_all_ims_leaves_sessions_and_keeps_nearby_chat() {
     let mut h = Harness::new(ChatStyle::Aurora);
     let group = Uuid::from_u128(0x1234);
     h.world.groups.sessions.entry(group).or_default().group = true;
@@ -2952,15 +2796,10 @@ fn close_all_ims_leaves_sessions_and_preserves_detached_nearby() {
     h.click(last(&texts, label).center());
     assert!(h.actions.iter().any(|a| matches!(a, ConvAction::CloseAll)));
     h.st.selected = Some(JANE);
-    h.st.popped.pop_out(Some(BOB), false, false, false);
-    h.st.popped.pop_out(None, false, false, false);
-
     h.st.request_close_all(&mut h.world, true);
     assert!(h.world.social.ims.is_empty());
     assert!(h.st.selected.is_none());
     assert!(h.world.groups.sessions.is_empty());
-    assert!(!h.st.popped.contains(Some(BOB)));
-    assert!(h.st.popped.contains(None));
     assert!(h.open);
     assert!(
         h.world
@@ -2971,7 +2810,6 @@ fn close_all_ims_leaves_sessions_and_preserves_detached_nearby() {
         if *id == group && *dialog == crate::world::groups::dialog::SESSION_LEAVE))
     );
 
-    h.st.popped.remove(None);
     h.actions.clear();
     h.settle();
     let local = h.rect(entry_id(Pinned::Local));
@@ -3054,7 +2892,7 @@ fn assert_no_latest_button(h: &mut Harness) {
 }
 
 /// Scrolling alone shows no button (#2364). New messages bring it up; its
-/// click reaches the end and clears the count, in every style and window.
+/// click reaches the end and clears the count, in every style.
 #[test]
 fn the_latest_button_brings_the_end_back() {
     // Measure every row deterministically: a busy machine must not change
@@ -3063,54 +2901,40 @@ fn the_latest_button_brings_the_end_back() {
     let two = aurora_i18n::tr!("ui-chat-latest-new", count = 2usize);
     let count = |texts: &[crate::ui::widgets::elide_tests::Text], s: &str| texts.iter().filter(|t| t.source == s).count();
     for style in [ChatStyle::Aurora, ChatStyle::Compact] {
-        for detached in [false, true] {
-            let mut h = Harness::new(style);
-            for k in 0..60 {
-                h.world
-                    .conversation_line(JANE, line("Jane", JANE, ChatKind::Im, &format!("old {k}")));
-            }
-            h.st.selected = Some(JANE);
-            if detached {
-                h.st.demo_pop_out(&h.frames.ctx, Some(JANE), egui::pos2(40.0, 40.0), egui::vec2(420.0, 500.0));
-            }
-            h.settle();
-            assert_no_latest_button(&mut h);
-            h.st.views.get_mut(&Some(JANE)).expect("the conversation was drawn").scroll_to(0);
-            assert_no_latest_button(&mut h);
-            assert!(
-                h.st.views[&Some(JANE)].below() > 300.0,
-                "{style:?}, detached={detached}: at the top"
-            );
-            // Notices and blocked messages do not count. Someone else's
-            // lines leave the reader scrolled up (#5590).
+        let mut h = Harness::new(style);
+        for k in 0..60 {
             h.world
-                .conversation_line(JANE, line("System", uuid::Uuid::nil(), ChatKind::System, "notice"));
-            let mut blocked = line("Jane", JANE, ChatKind::Im, "blocked");
-            blocked.blocked = true;
-            h.world.conversation_line(JANE, blocked);
-            assert_no_latest_button(&mut h);
-            assert!(
-                h.st.views[&Some(JANE)].below() > 300.0,
-                "{style:?}, detached={detached}: still at the top"
-            );
-            h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "new 1"));
-            h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "new 2"));
-            let texts = h.settle();
-            assert!(
-                h.st.views[&Some(JANE)].below() > 300.0,
-                "{style:?}, detached={detached}: someone else's lines stay up"
-            );
-            let away = count(&texts, "new 2");
-            h.click(painted(&texts, &two).rect.center());
-            let texts = (0..12).map(|_| h.frame(Vec::new())).last().unwrap_or_default();
-            assert_eq!(count(&texts, "new 2"), away + 1, "{style:?}, detached={detached}: the end in sight");
-            assert_no_latest_button(&mut h);
-            h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "after"));
-            assert_eq!(count(&h.settle(), "after"), away + 1, "{style:?}, detached={detached}");
-            // Returning to old messages must not resurrect the cleared count.
-            h.st.views.get_mut(&Some(JANE)).expect("the conversation was drawn").scroll_to(0);
-            assert_no_latest_button(&mut h);
+                .conversation_line(JANE, line("Jane", JANE, ChatKind::Im, &format!("old {k}")));
         }
+        h.st.selected = Some(JANE);
+        h.settle();
+        assert_no_latest_button(&mut h);
+        h.st.views.get_mut(&Some(JANE)).expect("the conversation was drawn").scroll_to(0);
+        assert_no_latest_button(&mut h);
+        assert!(h.st.views[&Some(JANE)].below() > 300.0, "{style:?}: at the top");
+        // Notices and blocked messages do not count. Someone else's
+        // lines leave the reader scrolled up (#5590).
+        h.world
+            .conversation_line(JANE, line("System", uuid::Uuid::nil(), ChatKind::System, "notice"));
+        let mut blocked = line("Jane", JANE, ChatKind::Im, "blocked");
+        blocked.blocked = true;
+        h.world.conversation_line(JANE, blocked);
+        assert_no_latest_button(&mut h);
+        assert!(h.st.views[&Some(JANE)].below() > 300.0, "{style:?}: still at the top");
+        h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "new 1"));
+        h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "new 2"));
+        let texts = h.settle();
+        assert!(h.st.views[&Some(JANE)].below() > 300.0, "{style:?}: someone else's lines stay up");
+        let away = count(&texts, "new 2");
+        h.click(painted(&texts, &two).rect.center());
+        let texts = (0..12).map(|_| h.frame(Vec::new())).last().unwrap_or_default();
+        assert_eq!(count(&texts, "new 2"), away + 1, "{style:?}: the end in sight");
+        assert_no_latest_button(&mut h);
+        h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "after"));
+        assert_eq!(count(&h.settle(), "after"), away + 1, "{style:?}");
+        // Returning to old messages must not resurrect the cleared count.
+        h.st.views.get_mut(&Some(JANE)).expect("the conversation was drawn").scroll_to(0);
+        assert_no_latest_button(&mut h);
     }
     crate::ui::chat::view::measure_rows_per_frame(None);
 }
@@ -3318,63 +3142,36 @@ fn a_conference_made_from_a_p2p_chat_takes_the_keyboard() {
 /// writing elsewhere. The server ID follows the draft, not the keyboard.
 #[test]
 fn a_voice_conference_takes_focus_once_and_keeps_its_draft_after_switching_chats() {
-    for detached in [false, true] {
-        let mut h = Harness::new(ChatStyle::Aurora);
-        h.world.calls.voice_enabled = true;
-        h.world.start_conference(vec![JANE, BOB]);
-        let temp = h.world.social.focus_im.expect("outgoing voice conference");
-        if detached {
-            h.st.popped.pop_out(Some(temp), false, false, false);
-        }
-        h.settle();
-        let field = |c| egui::Id::unique(("conv_input", Some(c)));
-        assert!(h.frames.ctx.memory(|m| m.has_focus(field(temp))));
-        h.frame(vec![egui::Event::Text("conference draft".into())]);
-        h.world.focus_conversation(JANE, true);
-        // (the app opens the Conversations window for it)
-        h.open = true;
-        h.settle();
-        h.frame(vec![egui::Event::Text("to Jane".into())]);
-        assert!(h.frames.ctx.memory(|m| m.has_focus(field(JANE))));
-        let real = Uuid::from_u128(0xC0FFEE);
-        h.world.apply(aurora_net::NetEvent::SessionStarted {
-            temp_session: temp,
-            session: real,
-            success: true,
-            error: String::new(),
-            agents: Vec::new(),
-        });
-        assert!(h.world.social.focus_im.is_none(), "the reply does not open a conversation");
-        h.settle();
-        assert!(h.frames.ctx.memory(|m| m.has_focus(field(JANE))));
-        h.frame(vec![egui::Event::Text("!".into())]);
-        assert_eq!(h.st.draft_mut(Some(JANE)), "to Jane!");
-        assert_eq!(h.st.draft_mut(Some(real)), "conference draft");
-        assert!(!h.st.popped.contains(Some(temp)));
-        assert_eq!(h.st.popped.contains(Some(real)), detached);
-        assert!(!h.st.drafts.contains_key(&Some(temp)));
-        assert!(h.st.draft_mut(None).is_empty());
-    }
-}
-
-#[test]
-fn conference_ack_keeps_the_picker_in_its_own_window() {
-    let ctx = egui::Context::default();
-    let unrelated = Uuid::from_u128(17);
-    for (before, after) in [
-        (None, None),
-        (Some(None), Some(None)),
-        (Some(Some(None)), Some(Some(None))),
-        (Some(Some(Some(unrelated))), Some(Some(Some(unrelated)))),
-        (Some(Some(Some(JANE))), Some(Some(Some(BOB)))),
-    ] {
-        let mut st = ChatUi {
-            picker_window: before,
-            ..Default::default()
-        };
-        st.rekey_conference(&ctx, JANE, BOB);
-        assert_eq!(st.picker_window, after);
-    }
+    let mut h = Harness::new(ChatStyle::Aurora);
+    h.world.calls.voice_enabled = true;
+    h.world.start_conference(vec![JANE, BOB]);
+    let temp = h.world.social.focus_im.expect("outgoing voice conference");
+    h.settle();
+    let field = |c| egui::Id::unique(("conv_input", Some(c)));
+    assert!(h.frames.ctx.memory(|m| m.has_focus(field(temp))));
+    h.frame(vec![egui::Event::Text("conference draft".into())]);
+    h.world.focus_conversation(JANE, true);
+    // (the app opens the Conversations window for it)
+    h.open = true;
+    h.settle();
+    h.frame(vec![egui::Event::Text("to Jane".into())]);
+    assert!(h.frames.ctx.memory(|m| m.has_focus(field(JANE))));
+    let real = Uuid::from_u128(0xC0FFEE);
+    h.world.apply(aurora_net::NetEvent::SessionStarted {
+        temp_session: temp,
+        session: real,
+        success: true,
+        error: String::new(),
+        agents: Vec::new(),
+    });
+    assert!(h.world.social.focus_im.is_none(), "the reply does not open a conversation");
+    h.settle();
+    assert!(h.frames.ctx.memory(|m| m.has_focus(field(JANE))));
+    h.frame(vec![egui::Event::Text("!".into())]);
+    assert_eq!(h.st.draft_mut(Some(JANE)), "to Jane!");
+    assert_eq!(h.st.draft_mut(Some(real)), "conference draft");
+    assert!(!h.st.drafts.contains_key(&Some(temp)));
+    assert!(h.st.draft_mut(None).is_empty());
 }
 
 #[test]
@@ -3521,9 +3318,9 @@ fn say(h: &mut Harness, who: Option<Uuid>, n: usize) {
     }
 }
 
-/// A conversation of ninety lines at its end, in the Conversations window
-/// or in its own, with the theme the viewer has.
-fn at_the_end(style: ChatStyle, who: Option<Uuid>, detached: bool) -> Harness {
+/// A conversation of ninety lines at its end, with the theme the viewer
+/// has.
+fn at_the_end(style: ChatStyle, who: Option<Uuid>) -> Harness {
     let mut h = Harness::new(style);
     crate::theme::Theme::default().apply(&h.frames.ctx, 1.0);
     h.st.selected = who;
@@ -3534,46 +3331,38 @@ fn at_the_end(style: ChatStyle, who: Option<Uuid>, detached: bool) -> Harness {
     for n in 0..90 {
         say(&mut h, who, n);
     }
-    if detached {
-        h.st.demo_pop_out(&h.frames.ctx, who, egui::pos2(40.0, 40.0), egui::vec2(420.0, 500.0));
-    }
     // (the scroll bar's strip opens over a few frames)
     for _ in 0..30 {
         h.frame(Vec::new());
     }
-    assert!(h.st.views[&who].below() < 0.01, "{style:?}, detached={detached}: opened at its end");
+    assert!(h.st.views[&who].below() < 0.01, "{style:?}: opened at its end");
     h
 }
 
 /// From a teleport to the new region's handshake the region has no name, and
 /// it often comes in the frame of a line (the arrival's notice, a resident's
 /// arrival). The nearby chat keeps following its
-/// end through it, docked or in its own window, in every style (#4197).
+/// end through it, in every style (#4197).
 #[test]
 fn the_nearby_chat_follows_its_end_through_a_teleport() {
     for style in [ChatStyle::Aurora, ChatStyle::Compact] {
-        for detached in [false, true] {
-            let mut h = at_the_end(style, None, detached);
-            teleport(&mut h.world, 2 << 40);
-            assert!(h.world.region_name().is_empty(), "the region left's name is gone");
-            h.settle();
-            handshake(&mut h.world, 2 << 40, "New Region");
-            for n in 90..110 {
-                say(&mut h, None, n);
-                h.frame(Vec::new());
-                let below = h.st.views[&None].below();
-                assert!(
-                    below < 0.01,
-                    "{style:?}, detached={detached}, line {n}: {below} points short of the end"
-                );
-            }
-            let texts = h.settle();
-            assert!(
-                texts.iter().any(|t| t.source.contains("line 109 ")),
-                "{style:?}, detached={detached}: the last line is in sight"
-            );
-            assert_no_latest_button(&mut h);
+        let mut h = at_the_end(style, None);
+        teleport(&mut h.world, 2 << 40);
+        assert!(h.world.region_name().is_empty(), "the region left's name is gone");
+        h.settle();
+        handshake(&mut h.world, 2 << 40, "New Region");
+        for n in 90..110 {
+            say(&mut h, None, n);
+            h.frame(Vec::new());
+            let below = h.st.views[&None].below();
+            assert!(below < 0.01, "{style:?}, line {n}: {below} points short of the end");
         }
+        let texts = h.settle();
+        assert!(
+            texts.iter().any(|t| t.source.contains("line 109 ")),
+            "{style:?}: the last line is in sight"
+        );
+        assert_no_latest_button(&mut h);
     }
 }
 
@@ -3583,56 +3372,67 @@ fn the_nearby_chat_follows_its_end_through_a_teleport() {
 #[test]
 fn a_conversation_that_loses_room_as_a_line_comes_keeps_its_place() {
     for style in [ChatStyle::Aurora, ChatStyle::Compact] {
-        for detached in [false, true] {
-            for typing in [false, true] {
-                for up in [false, true] {
-                    let case = format!("{style:?}, detached={detached}, typing={typing}, up={up}");
-                    let who = Some(JANE);
-                    let mut h = at_the_end(style, who, detached);
-                    let floater = if detached {
-                        super::super::popout::floater_id(who)
-                    } else {
-                        "conversations".to_owned()
-                    };
-                    let place = |h: &Harness, height: f32| {
-                        crate::ui::widgets::place_floater(&h.frames.ctx, &floater, egui::pos2(40.0, 40.0), egui::vec2(700.0, height));
-                    };
-                    place(&h, 500.0);
+        for typing in [false, true] {
+            for up in [false, true] {
+                let case = format!("{style:?}, typing={typing}, up={up}");
+                let who = Some(JANE);
+                let mut h = at_the_end(style, who);
+                let place = |h: &Harness, height: f32| {
+                    crate::ui::widgets::place_floater(&h.frames.ctx, "conversations", egui::pos2(40.0, 40.0), egui::vec2(700.0, height));
+                };
+                place(&h, 500.0);
+                for _ in 0..12 {
+                    h.frame(Vec::new());
+                }
+                if up {
+                    h.st.views.get_mut(&who).expect("the conversation was drawn").scroll_to(40);
+                }
+                // where line 40 is painted, once every row is measured
+                let place_of_40 = |h: &mut Harness| {
                     for _ in 0..12 {
                         h.frame(Vec::new());
                     }
-                    if up {
-                        h.st.views.get_mut(&who).expect("the conversation was drawn").scroll_to(40);
-                    }
-                    // where line 40 is painted, once every row is measured
-                    let place_of_40 = |h: &mut Harness| {
-                        for _ in 0..12 {
-                            h.frame(Vec::new());
-                        }
-                        let texts = h.settle();
-                        texts.iter().rfind(|t| t.source.contains("line 40 ")).map(|t| t.rect.top())
-                    };
-                    let before = place_of_40(&mut h);
-                    assert_eq!(before.is_some(), up, "{case}");
-                    if typing {
-                        // (its rows take their room a frame later)
-                        *h.st.draft_mut(who) = "a\nb\nc".to_owned();
-                        h.frame(Vec::new());
-                    } else {
-                        place(&h, 440.0);
-                    }
-                    say(&mut h, who, 90);
-                    let after = place_of_40(&mut h);
-                    let below = h.st.views[&who].below();
-                    if up {
-                        let (before, after) = (before.expect("shown"), after.expect("still shown"));
-                        assert!((after - before).abs() < 1.0, "{case}: moved from {before} to {after}");
-                        assert!(below > 300.0, "{case}: still scrolled up");
-                    } else {
-                        assert!(below < 0.01, "{case}: {below} points short of the end");
-                    }
+                    let texts = h.settle();
+                    texts.iter().rfind(|t| t.source.contains("line 40 ")).map(|t| t.rect.top())
+                };
+                let before = place_of_40(&mut h);
+                assert_eq!(before.is_some(), up, "{case}");
+                if typing {
+                    // (its rows take their room a frame later)
+                    *h.st.draft_mut(who) = "a\nb\nc".to_owned();
+                    h.frame(Vec::new());
+                } else {
+                    place(&h, 440.0);
+                }
+                say(&mut h, who, 90);
+                let after = place_of_40(&mut h);
+                let below = h.st.views[&who].below();
+                if up {
+                    let (before, after) = (before.expect("shown"), after.expect("still shown"));
+                    assert!((after - before).abs() < 1.0, "{case}: moved from {before} to {after}");
+                    assert!(below > 300.0, "{case}: still scrolled up");
+                } else {
+                    assert!(below < 0.01, "{case}: {below} points short of the end");
                 }
             }
         }
+    }
+}
+
+/// The simulator's permanent ID of a conference is not another conversation
+/// shown: the emoji picker open over its field stays.
+#[test]
+fn conference_ack_keeps_the_picker_open() {
+    let ctx = egui::Context::default();
+    for (shown, open) in [(JANE, true), (BOB, false)] {
+        let mut st = ChatUi {
+            selected: Some(JANE),
+            picker_view: Some((Some(shown), false)),
+            emoji_open: true,
+            ..Default::default()
+        };
+        st.rekey_conference(&ctx, JANE, Uuid::from_u128(17));
+        super::super::picker::follow_view(&mut st);
+        assert_eq!(st.emoji_open, open);
     }
 }

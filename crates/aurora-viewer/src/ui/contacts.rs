@@ -46,10 +46,9 @@
 //! FSPanelContactSets (fspanelcontactsets.cpp, originally under the Boost
 //! Software License, Copyright (C) 2013 Cinder Roxley: its notice is at the
 //! top of `ui/people/sets.rs` and in NOTICE.md): the
-//! first tab of the Conversations window, or its own window once torn off
-//! (ContactsTornOff), both of which show People's friends and groups
-//! (`ui/people`). Here are that window, the prompts the friends', groups'
-//! and contact sets' menus ask, and the rights of a friend.
+//! first tab of the Conversations window, which shows People's friends and
+//! groups (`ui/people`). Here are the prompts the friends', groups' and
+//! contact sets' menus ask, and the rights of a friend.
 
 use super::avatar_picker::AvatarPicker;
 use super::widgets;
@@ -74,8 +73,6 @@ mod visuals;
 pub use set_editor::DemoScroll;
 pub(crate) use set_editor::EditorTab;
 pub(crate) use visuals::{TileNumber, set_tile, set_tile_number};
-#[cfg(test)]
-mod window_tests;
 
 /// Most friends one action applies to (MAX_FRIEND_SELECT, MAX_SELECTIONS).
 const MAX_SELECT: usize = 20;
@@ -88,30 +85,12 @@ const MAX_LURES: usize = 250;
 /// the 76 of the location SLURL send_lures adds).
 pub const LURE_MESSAGE_MAX: usize = 178;
 
-/// Firestorm settings of the contacts window.
+/// Settings of the Contacts tab.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ContactsSettings {
-    /// ContactsTornOff: in its own window instead of the first tab of
-    /// Conversations.
-    pub torn_off: bool,
     /// Pill shown: 0 friends, 1 groups.
     pub tab: u8,
-}
-
-/// Where Contacts shows, as FSFloaterContacts::onOpen decides it
-/// (indra/newview/fsfloatercontacts.cpp): its own window while
-/// ContactsTornOff, the first tab of the Conversations window otherwise.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Placement {
-    /// The first tab of the Conversations window (LLMultiFloater::addFloater).
-    Docked,
-    /// Its own window (ContactsTornOff).
-    TornOff,
-}
-
-pub fn placement(torn_off: bool) -> Placement {
-    if torn_off { Placement::TornOff } else { Placement::Docked }
 }
 
 pub enum ContactsAction {
@@ -121,8 +100,6 @@ pub enum ContactsAction {
     Net(NetCommand),
     /// IM_FRIENDSHIP_OFFERED with the calling card folder.
     OfferFriendship { to: Uuid, message: String },
-    /// Detach from / back into the Conversations window.
-    ToggleTornOff,
 }
 
 /// Confirmations and text prompts (Firestorm notifications).
@@ -544,46 +521,6 @@ pub(crate) fn group_limit(world: &World) -> usize {
         .unwrap_or(0) as usize
 }
 
-/// The torn-off Contacts window (floater_fs_contacts.xml, 396 × 390); its
-/// title bar button docks it back into Conversations. It shows what the
-/// docked tab shows (#961): People's friends tab (`friends`, the same pane
-/// state as the docked tab, so the filter, selection and sheet carry over).
-pub fn window(
-    ctx: &egui::Context,
-    p: &Palette,
-    world: &mut World,
-    st: &mut ContactsUi,
-    settings: &mut ContactsSettings,
-    friends: super::people::FriendsPane<'_, '_>,
-    open: &mut bool,
-) -> (Vec<ContactsAction>, Vec<super::people::PeopleAction>) {
-    let was_open = *open;
-    let mut dock = *open && super::chat::docking::title_drop(ctx, p, "contacts");
-    let mut people = Vec::new();
-    let screen = ctx.content_rect();
-    let mut actions = Vec::new();
-    widgets::Floater::new(
-        "contacts",
-        aurora_i18n::tr!("common-contacts"),
-        egui::pos2(screen.left() + 40.0, screen.bottom() - 460.0),
-        Vec2::new(430.0, 390.0),
-    )
-    .menu_action("login-2", aurora_i18n::tr!("ui-contacts-attach-to-conversations"), &mut dock)
-    .show(ctx, p, open, |ui| {
-        // the docked pane's spacing (`chat::workspace`)
-        ui.spacing_mut().item_spacing = Vec2::ZERO;
-        people = super::people::friends_pane(ui, p, world, friends, st);
-    });
-    if dock {
-        actions.push(ContactsAction::ToggleTornOff);
-    } else if was_open && !*open {
-        // Closing a detached pinned tab returns it to its host without
-        // opening that host (#1026).
-        settings.torn_off = false;
-    }
-    (actions, people)
-}
-
 /// The resident picker of the contacts window: what it was opened for.
 enum PickFor {
     /// "Add…" of the friend list (LLFloaterAvatarPicker with
@@ -935,12 +872,6 @@ mod tests {
 
     fn id(n: u128) -> Uuid {
         Uuid::from_u128(n)
-    }
-
-    #[test]
-    fn a_torn_off_contacts_stays_in_its_window() {
-        assert_eq!(placement(false), Placement::Docked);
-        assert_eq!(placement(true), Placement::TornOff);
     }
 
     #[test]

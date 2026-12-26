@@ -133,10 +133,9 @@ pub(crate) fn paint_group_picture(ui: &egui::Ui, p: &Palette, rect: egui::Rect, 
 }
 
 /// The id of a control of the workspace by its name ("panel-mic",
-/// "head-call"…): the same every frame, for the tests to reach it; each
-/// window of its own has its own (`popout::window`).
+/// "head-call"…): the same every frame, for the tests to reach it.
 pub(super) fn control_id(name: &str) -> egui::Id {
-    egui::Id::unique(("conv_control", name, super::popout::window()))
+    egui::Id::unique(("conv_control", name))
 }
 
 /// The id of the column's search field.
@@ -261,9 +260,6 @@ struct Entry<'a> {
     in_call: bool,
     /// The violet wash of a conversation with news (`flash.rs`), 0 for none.
     flash: f32,
-    /// The conversation is in its own window (`popout.rs`): a mark where
-    /// the unread count goes.
-    popped: bool,
     /// How far from its place in the list it is drawn: it slides there
     /// while another is dragged, and glides in once dropped
     /// (`reorder::State::slide`). Its place keeps the clicks.
@@ -284,7 +280,7 @@ pub(super) enum ContactsSub {
 }
 
 /// The column (or rail). `height`: what the window gives it. Returns true
-/// when the docked Contacts entry was clicked, even if already selected.
+/// when the Contacts entry was clicked, even if already selected.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn show(
     ui: &mut egui::Ui,
@@ -298,7 +294,6 @@ pub(super) fn show(
     st: &mut ChatUi,
     actions: &mut Vec<ConvAction>,
     contacts_sub: ContactsSub,
-    docked: bool,
     rail: bool,
     // the window is narrow enough for the rail (`rail`: what is drawn)
     narrow: bool,
@@ -370,7 +365,7 @@ pub(super) fn show(
             ui.spacing_mut().item_spacing.y = 2.0;
             two.top = ui.cursor().top();
             // Contacts and the nearby chat, pinned
-            if docked && matches(aurora_i18n::tr!("common-contacts")) {
+            if matches(aurora_i18n::tr!("common-contacts")) {
                 let e = Entry {
                     icon: Icon::Glyph("users", p.violet_pale),
                     name_color: None,
@@ -389,7 +384,6 @@ pub(super) fn show(
                     ringing: false,
                     in_call: false,
                     flash: 0.0,
-                    popped: false,
                     offset: egui::Vec2::ZERO,
                 };
                 let picked = entry(ui, p, emoji, &e, rail, entry_id(Pinned::Contacts));
@@ -401,7 +395,7 @@ pub(super) fn show(
                 }
             }
             let local = aurora_i18n::tr!("common-nearby-chat");
-            if !st.popped.contains(None) && matches(local) {
+            if matches(local) {
                 let shown = st.selected.is_none() && !st.contacts;
                 let e = Entry {
                     icon: Icon::Glyph("map-pin-filled", p.teal),
@@ -415,17 +409,12 @@ pub(super) fn show(
                     ringing: false,
                     in_call: false,
                     flash: 0.0,
-                    popped: false,
                     offset: egui::Vec2::ZERO,
                 };
                 let picked = entry(ui, p, emoji, &e, rail, entry_id(Pinned::Local));
                 two.note(picked.resp.rect);
                 super::conv_menu::demo_mark(ui.ctx(), world, st, None, picked.resp.rect);
                 super::conv_menu::attach(&picked.resp, p, world, actions, None);
-                st.reorder.local_row(&picked.resp);
-                if st.reorder.dragging(None) {
-                    ghost(ui.ctx(), p, emoji, st, e, rail, Pinned::Local);
-                }
                 if picked.resp.clicked() {
                     st.select_tab(None);
                 }
@@ -439,7 +428,7 @@ pub(super) fn show(
                 let ids: Vec<(Uuid, usize)> = sessions
                     .iter()
                     .copied()
-                    .filter(|(id, _)| !st.popped.contains(Some(*id)) && self::section(world, id) == section)
+                    .filter(|(id, _)| self::section(world, id) == section)
                     .collect();
                 let titled: Vec<(Uuid, usize, String)> = ids
                     .into_iter()
@@ -493,7 +482,6 @@ pub(super) fn show(
                         ringing: world.calls.invite_for(&id).is_some(),
                         in_call: st.conversation_voice_indicator && (world.call_of(&id).is_some() || world.call_launched(&id).is_some()),
                         flash,
-                        popped: false,
                         offset: egui::Vec2::ZERO,
                     };
                     let e = Entry {
@@ -514,7 +502,7 @@ pub(super) fn show(
                     super::conv_menu::demo_mark(ui.ctx(), world, st, Some(id), picked.resp.rect);
                     super::conv_menu::attach(&picked.resp, p, world, actions, Some(id));
                     st.reorder.row(world, id, &picked.resp);
-                    if st.reorder.dragging(Some(id)) {
+                    if st.reorder.dragging(id) {
                         ghost(ui.ctx(), p, emoji, st, e, rail, Pinned::Conversation(id));
                     }
                     if picked.close {
@@ -525,9 +513,7 @@ pub(super) fn show(
                     }
                 }
             }
-            if let Some(out) = st.reorder.finish(ui, p, st.demo_reorder) {
-                actions.push(ConvAction::PopOutAt(out.conversation, out.pos));
-            }
+            st.reorder.finish(ui, p, st.demo_reorder);
             // the search starts new conversations: friends without one, and
             // the resident search
             if !filter.is_empty() && !rail {
@@ -556,7 +542,6 @@ pub(super) fn show(
                             ringing: false,
                             in_call: false,
                             flash: 0.0,
-                            popped: false,
                             offset: egui::Vec2::ZERO,
                         };
                         let picked = entry(ui, p, emoji, &e, rail, egui::Id::unique(("conversation_start", id)));
@@ -579,7 +564,6 @@ pub(super) fn show(
                     ringing: false,
                     in_call: false,
                     flash: 0.0,
-                    popped: false,
                     offset: egui::Vec2::ZERO,
                 };
                 let picked = entry(ui, p, emoji, &e, rail, egui::Id::unique("conversation_find"));
@@ -818,11 +802,6 @@ pub(super) fn entry_name(world: &World, id: &Uuid, kind: Kind) -> String {
     world.session_title(id)
 }
 
-/// The name on a conversation's tab or window: `entry_name` for its kind.
-pub(super) fn tab_title(world: &World, id: &Uuid) -> String {
-    entry_name(world, id, kind(world, id))
-}
-
 /// The head of a section (a conversation is started from the button beside
 /// the search field, `new_conversation`); a set's is its name after its
 /// colour's dot, as its pill in People › Contact sets.
@@ -893,8 +872,7 @@ fn plain_head(ui: &mut egui::Ui, p: &Palette, title: &str) {
 }
 
 /// The entry being dragged, under the pointer, as the conversation shown:
-/// its picture alone in the rail, and the mark of a window of its own
-/// while a drop pops it out there (`reorder::Ghost`).
+/// its picture alone in the rail.
 fn ghost(ctx: &egui::Context, p: &Palette, emoji: &mut crate::ui::emoji::Emoji, st: &ChatUi, e: Entry, rail: bool, pinned: Pinned) {
     let Some(g) = st.reorder.ghost(ctx) else { return };
     let e = Entry {
@@ -902,7 +880,6 @@ fn ghost(ctx: &egui::Context, p: &Palette, emoji: &mut crate::ui::emoji::Emoji, 
         unread: 0,
         close: None,
         flash: 0.0,
-        popped: g.out,
         offset: egui::Vec2::ZERO,
         ..e
     };
@@ -921,9 +898,8 @@ fn entry(ui: &mut egui::Ui, p: &Palette, emoji: &mut crate::ui::emoji::Emoji, e:
     let width = ui.available_width();
     let gap = crate::ui::widgets::two_lines_gap(ui, &egui::FontId::proportional(13.0), &egui::FontId::proportional(11.0), LINE_GAP);
     let (place, _) = ui.allocate_exact_size(egui::vec2(width, ENTRY_H + gap - LINE_GAP), egui::Sense::hover());
-    // a conversation's entry drags, to its place or out of the window; the
-    // nearby chat's, pinned, out of the window (#910)
-    let sense = if e.close.is_some() || id == entry_id(Pinned::Local) {
+    // a conversation's entry drags to its place in the list
+    let sense = if e.close.is_some() {
         egui::Sense::click_and_drag()
     } else {
         egui::Sense::click()
@@ -1010,11 +986,6 @@ fn entry(ui: &mut egui::Ui, p: &Palette, emoji: &mut crate::ui::emoji::Emoji, e:
             );
             right = count.rect.left() - 4.0;
             count.paint(ui.painter());
-        }
-        if e.popped && e.unread == 0 {
-            let r = egui::Rect::from_center_size(egui::pos2(rect.right() - 12.0, rect.center().y), egui::Vec2::splat(15.0));
-            super::popout::paint_mark(ui, p, r);
-            right = r.left() - 3.0;
         }
         if e.in_call {
             let r = egui::Rect::from_center_size(egui::pos2(right - 8.0, rect.center().y), egui::Vec2::splat(15.0));

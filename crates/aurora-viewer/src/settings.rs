@@ -114,16 +114,6 @@ pub enum ChatStyle {
     Compact,
 }
 
-/// Nearby chat belongs to the layout, unlike account-specific IM sessions.
-/// Hidden keeps its detached window available to the nearby-chat button.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum NearbyChatWindow {
-    #[default]
-    Docked,
-    Detached,
-    Hidden,
-}
-
 /// Where web pages open, like `PreferredBrowserBehavior` and
 /// `LLWeb::useExternalBrowser` in the Legacy Viewer.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -699,8 +689,6 @@ pub struct Settings {
     /// close, or the switch of Preferences › Layout › Startup turned since
     /// (`ui::StartupWindows`).
     pub show_minimap: bool,
-    /// Nearby-chat docking and visibility; geometry stays in ui_layout.ron.
-    pub nearby_chat_window: NearbyChatWindow,
     /// LLFloaterCamera / LLFloaterMove save_visibility (their floater XML).
     pub show_camera_controls: bool,
     pub show_movement_controls: bool,
@@ -934,8 +922,7 @@ pub struct Settings {
     /// (InactiveFloaterTransparency; 1 here where the Legacy Viewer has 0.95:
     /// Aurora's windows are glass already).
     pub window_opacity_inactive: f32,
-    /// Opacity of the Conversations window and the detached conversations
-    /// while not focused (FSIMOpacity, 1; there the lower of it and the
+    /// Opacity of the Conversations window while not focused (FSIMOpacity, 1; there the lower of it and the
     /// inactive windows').
     pub conversations_opacity: f32,
     /// Conversations takes the active window's opacity while it has the
@@ -2229,7 +2216,6 @@ impl Default for Settings {
             // the other windows wait for their button. A saved file keeps
             // what was open at exit, Performance aside (`show_perf`).
             show_minimap: true,
-            nearby_chat_window: NearbyChatWindow::Docked,
             show_camera_controls: false,
             show_movement_controls: false,
             inspect_columns: crate::ui::inspect::ALL_COLUMNS,

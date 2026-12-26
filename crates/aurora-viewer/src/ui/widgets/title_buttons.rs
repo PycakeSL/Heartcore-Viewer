@@ -10,9 +10,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The right-click menu of a window's title bar: every action of the window,
-//! the ones its bar draws as buttons and the ones of the menu alone
-//! (`Floater::menu_action`).
+//! The right-click menu of a window's title bar: every action of the window.
 
 /// What a title bar's right-click menu asked of its window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

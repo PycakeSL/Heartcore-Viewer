@@ -148,7 +148,7 @@ pub struct ButtonFlash {
     /// A message came while the window was closed: the button stays tinted.
     lit: bool,
     /// The same for a resident's line of nearby chat, out of sight: on its
-    /// own, as nearby chat may live in its own window (#910).
+    /// own, as nearby chat has a preference of its own.
     nearby_since: Option<f64>,
     lit_nearby: bool,
     /// Preferences › Chat › "Flash the Conversations button" is on.
@@ -193,15 +193,9 @@ impl ButtonFlash {
         self.lit_nearby = true;
     }
 
-    /// The window is shown, minimized or not: the button goes out for the
-    /// conversations.
+    /// The window is shown, minimized or not: the button goes out.
     pub fn shown(&mut self) {
         self.lit = false;
-    }
-
-    /// Nearby chat is on screen (the Conversations window, or its own
-    /// window): the button goes out for it.
-    pub fn nearby_seen(&mut self) {
         self.lit_nearby = false;
     }
 
@@ -227,20 +221,13 @@ impl ButtonFlash {
 
 /// A resident's line of nearby chat flashes the Conversations button
 /// (FSNotifyNearbyChatFlash, from on_new_message in llimview.cpp) while
-/// nearby chat is out of sight (`nearby_out_of_sight`), never in do not
+/// the Conversations window is closed (`out_of_sight`), never in do not
 /// disturb, and not when the button's right-click menu (or Preferences ›
 /// Chat) leaves nearby chat out. The Legacy Viewer flashes for objects'
 /// lines too; here only residents' lines do, or a chatty script would never
 /// let the button rest.
 pub fn nearby_flashes(button_on: bool, nearby_on: bool, out_of_sight: bool, dnd: bool) -> bool {
     button_on && nearby_on && out_of_sight && !dnd
-}
-
-/// Nearby chat is out of sight: in the Conversations window (`apart`
-/// false), that window closed (minimized it still shows, as in the Legacy
-/// Viewer); in its own window (#910), that window put away or minimized.
-pub fn nearby_out_of_sight(apart: bool, conversations_open: bool, nearby_window_shown: bool) -> bool {
-    if apart { !nearby_window_shown } else { !conversations_open }
 }
 
 /// What the Conversations button's right-click menu asks for.
@@ -316,16 +303,6 @@ mod tests {
         assert_eq!(f.wash(A, 3, 10.0), (REST, false));
     }
 
-    /// The list drawn frame after frame from `from` to `to`, a tenth of a
-    /// second apart (`begin` takes a longer gap for a hidden window).
-    fn draw_on(f: &mut Flashes, from: f64, to: f64) {
-        let mut t = from;
-        while t < to {
-            t = (t + 0.1).min(to);
-            f.begin(t);
-        }
-    }
-
     /// A message with the window closed flashes the button eight times,
     /// then leaves it tinted until the window is shown; minimized, only the
     /// bar flashes, then stays tinted like the button.
@@ -351,8 +328,7 @@ mod tests {
     }
 
     /// Nearby chat flashes the button only while the window is closed, with
-    /// both preferences on, nearby chat not shown elsewhere and no do not
-    /// disturb; turning nearby chat off leaves IMs alone (they go through
+    /// both preferences on and no do not disturb; turning nearby chat off leaves IMs alone (they go through
     /// `World::message_flashes_conversations`).
     #[test]
     fn nearby_chat_flashes_the_closed_button_unless_left_out() {
@@ -361,36 +337,22 @@ mod tests {
         assert!(!nearby_flashes(false, true, true, false), "the button's flash off");
         assert!(!nearby_flashes(true, true, false, false), "nearby chat in sight");
         assert!(!nearby_flashes(true, true, true, true), "do not disturb");
-        // in the Conversations window: out of sight only while it is closed
-        assert!(nearby_out_of_sight(false, false, false));
-        assert!(!nearby_out_of_sight(false, true, false), "open or minimized");
-        // in its own window (#910): out of sight while that one is put away,
-        // whatever the Conversations window does
-        assert!(nearby_out_of_sight(true, true, false));
-        assert!(!nearby_out_of_sight(true, false, true));
     }
 
-    /// Nearby chat and the conversations light the button each on its own:
-    /// seeing nearby chat (its own window shown) leaves an IM's tint, and
-    /// opening the Conversations window leaves nearby chat's while it lives
-    /// apart; the minimized bar only flashes for the conversations.
+    /// Nearby chat lights the button like the conversations, and the window
+    /// shown puts out both; the minimized bar only flashes for the
+    /// conversations.
     #[test]
-    fn nearby_chat_and_the_conversations_light_the_button_apart() {
+    fn nearby_chat_lights_the_button_until_the_window_shows() {
         let mut b = ButtonFlash::default();
         b.set_on(true);
         b.nearby(1.0);
         assert!(b.button(1.25).1, "nearby chat flashes the button");
         assert_eq!(b.bar(1.25), (BUTTON * REST, false), "not the minimized bar");
-        b.message(2.0, true);
-        b.nearby_seen();
-        assert!(b.button(2.25).0 > BUTTON * REST, "the IM keeps it lit");
+        assert_eq!(b.button(7.5), (BUTTON * REST, false), "then it stays tinted");
+        b.message(8.0, true);
         b.shown();
-        assert_eq!(b.button(2.3), (0.0, false));
-        b.nearby(3.0);
-        b.shown();
-        assert_eq!(b.button(7.5), (BUTTON * REST, false), "nearby chat's tint stays");
-        b.nearby_seen();
-        assert_eq!(b.button(7.6), (0.0, false));
+        assert_eq!(b.button(8.25), (0.0, false));
     }
 
     /// Nearby chat flashes by default (FSNotifyNearbyChatFlash), for a

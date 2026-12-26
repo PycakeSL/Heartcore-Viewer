@@ -164,30 +164,23 @@ pub fn relative(opacity: f32, base: f32) -> (f32, f32) {
 enum Kind {
     Plain,
     Conversations,
-    /// A conversation or the contacts detached from Conversations.
-    Detached,
 }
 
-fn kind(id: &str, chat: bool) -> Kind {
+fn kind(id: &str) -> Kind {
     match id {
         "conversations" => Kind::Conversations,
-        "contacts" => Kind::Detached,
-        _ if chat => Kind::Detached,
         _ => Kind::Plain,
     }
 }
 
 /// The level of a window. Conversations stays at its slider even focused,
-/// unless told not to: what keeps it out of the way while you type. A
-/// detached conversation is a window like the others while focused.
+/// unless told not to: what keeps it out of the way while you type.
 fn level(o: &Opacity, kind: Kind, focused: bool) -> f32 {
     let floater = if focused { o.active } else { o.inactive };
     match kind {
         Kind::Plain => floater,
         Kind::Conversations if focused && o.conversations_active_override => o.active,
         Kind::Conversations => o.conversations,
-        Kind::Detached if focused => o.active,
-        Kind::Detached => o.conversations,
     }
 }
 
@@ -254,7 +247,7 @@ fn in_front(ctx: &egui::Context, a: egui::LayerId, b: egui::LayerId) -> bool {
 
 /// The opacity of the window `id` this frame. Call once per shown window:
 /// it follows the focus (`next_holder`).
-pub fn window(ctx: &egui::Context, id: &str, chat: bool) -> f32 {
+pub fn window(ctx: &egui::Context, id: &str) -> f32 {
     let window = egui::Id::unique(id);
     let holder_id = egui::Id::unique("active_window");
     let frame = ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT);
@@ -286,7 +279,7 @@ pub fn window(ctx: &egui::Context, id: &str, chat: bool) -> f32 {
     });
     ctx.animate_value_with_time(
         window.with("opacity"),
-        level(&current(), kind(id, chat), holder == Some(window)),
+        level(&current(), kind(id), holder == Some(window)),
         FOCUS_FADE,
     )
 }
@@ -403,8 +396,6 @@ mod tests {
         };
         assert_eq!(level(&over, Kind::Conversations, true), 0.9, "the override");
         assert_eq!(level(&over, Kind::Conversations, false), 0.8);
-        assert_eq!(level(&o, Kind::Detached, true), 0.9);
-        assert_eq!(level(&o, Kind::Detached, false), 0.8);
     }
 
     /// LLFloater::setFocus: one window has the focus at a time.
@@ -436,10 +427,8 @@ mod tests {
 
     #[test]
     fn the_windows_are_told_apart_by_their_ids() {
-        assert_eq!(kind("conversations", true), Kind::Conversations);
-        assert_eq!(kind("contacts", false), Kind::Detached);
-        assert_eq!(kind("a_popped_out_chat", true), Kind::Detached);
-        assert_eq!(kind("inventory", false), Kind::Plain);
+        assert_eq!(kind("conversations"), Kind::Conversations);
+        assert_eq!(kind("inventory"), Kind::Plain);
     }
 
     #[test]

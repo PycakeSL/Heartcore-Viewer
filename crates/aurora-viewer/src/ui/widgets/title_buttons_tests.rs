@@ -29,7 +29,6 @@ struct Harness {
     p: Palette,
     time: f64,
     exported: bool,
-    detached: bool,
 }
 
 impl Harness {
@@ -44,7 +43,6 @@ impl Harness {
             p: theme.palette(),
             time: 0.0,
             exported: false,
-            detached: false,
         };
         for _ in 0..4 {
             h.frame(Vec::new());
@@ -54,7 +52,7 @@ impl Harness {
 
     fn frame(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
         self.time += 0.1;
-        let (mut export, mut detach) = (false, false);
+        let mut export = false;
         let output = self.ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(1280.0, 800.0))),
@@ -67,22 +65,19 @@ impl Harness {
                     .silent()
                     .help("Fixture help")
                     .action("file-export", "Export the fixture", &mut export)
-                    .menu_action("external-link", "Detach the fixture", &mut detach)
                     .show(&self.ctx, &self.p, &mut true, |ui| {
                         ui.label("body");
                     });
             },
         );
         self.exported |= export;
-        self.detached |= detach;
         crate::ui::login::test_output(output)
     }
 
     /// The test rects of the buttons drawn at the next frame.
     fn drawn(&mut self) -> Vec<&'static str> {
-        let marks: [(&str, egui::Id); 4] = [
+        let marks: [(&str, egui::Id); 3] = [
             ("collapse", egui::Id::unique(("floater_minimize", ID))),
-            ("detach", egui::Id::unique(("floater_action", ID, "external-link"))),
             ("help", egui::Id::unique(("floater_help", ID))),
             ("export", egui::Id::unique(("floater_action", ID, "file-export"))),
         ];
@@ -131,7 +126,7 @@ impl Harness {
 }
 
 #[test]
-fn the_bar_draws_every_button_but_the_actions_of_the_menu_alone() {
+fn the_bar_draws_every_button() {
     let mut h = Harness::new();
     assert_eq!(h.drawn(), ["collapse", "help", "export"]);
 }
@@ -151,8 +146,4 @@ fn every_action_is_in_the_right_click_menu() {
     }
     h.click("Export the fixture", egui::PointerButton::Primary);
     assert!(h.exported, "the window's own action runs from the menu too");
-    // an action of the menu alone
-    h.click("Fixture title", egui::PointerButton::Secondary);
-    h.click("Detach the fixture", egui::PointerButton::Primary);
-    assert!(h.detached);
 }

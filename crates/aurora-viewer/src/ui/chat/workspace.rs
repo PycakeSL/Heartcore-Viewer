@@ -53,7 +53,7 @@ const MESSAGES_MIN: f32 = 360.0;
 const HYSTERESIS: f32 = 40.0;
 /// Time the column and the members' panel take to reach their new width
 /// once the window's size crossed a threshold without a drag (a window
-/// maximised or restored, docked): the messages slide instead of jumping
+/// maximised or restored): the messages slide instead of jumping
 /// 170 or 210 points in one frame. While its edge is dragged the layout
 /// follows the edge at once: easing behind it, the content looked shrunk
 /// and catching up (the human's report of 2026-10-16).
@@ -154,7 +154,6 @@ pub(super) struct Env<'a> {
     pub contacts: &'a mut crate::ui::contacts::ContactsUi,
     /// People's friends tab, the Contacts tab
     pub friends: crate::ui::people::FriendsPane<'a, 'a>,
-    pub docked: bool,
     pub compact: bool,
 }
 
@@ -168,7 +167,6 @@ pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut Chat
         gestures,
         contacts,
         friends,
-        docked,
         compact,
     } = env;
     let size = ui.available_size();
@@ -209,7 +207,6 @@ pub(super) fn show(ui: &mut egui::Ui, env: Env, world: &mut World, st: &mut Chat
             st,
             actions,
             contacts_sub,
-            docked,
             rail,
             narrow,
             column,
@@ -261,8 +258,7 @@ fn contacts_pane(ui: &mut egui::Ui, p: &Palette, pane: egui::Rect, content: impl
 /// about these.
 const CONTACTS_MARGIN: egui::Vec2 = egui::vec2(12.0, 10.0);
 
-/// The conversation shown, at the right of the column, or alone in its
-/// own window (`popout.rs`).
+/// The conversation shown, at the right of the column.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn pane(
     ui: &mut egui::Ui,
@@ -282,7 +278,7 @@ pub(super) fn pane(
     h: f32,
 ) {
     // the conversation may have changed since the pass began (Ctrl+W, a tab)
-    super::popout::pickers_follow_view(st);
+    super::picker::follow_view(st);
     let pane = ui.available_rect_before_wrap();
     let pane = egui::Rect::from_min_size(pane.min, egui::vec2(pane.width(), h));
     // the mockup's `.main`: the field's colour at 55 %, its bottom right
@@ -417,7 +413,7 @@ pub(super) fn pane(
 /// handleDragAndDrop, DAD_PERSON / DAD_CALLINGCARD); inventory is given to
 /// the resident of an IM (DAD_* items → LLGiveInventory,
 /// indra/newview/llfloaterimsession.cpp). Shared by every conversation style
-/// and detached window so resident handling cannot consume inventory cargo.
+/// so resident handling cannot consume inventory cargo.
 pub(super) fn drops(
     ui: &mut egui::Ui,
     p: &Palette,
@@ -573,9 +569,8 @@ pub(super) struct NewLines {
     seen: HashMap<Option<Uuid>, u64>,
     /// The "New" line of each: above this line's number.
     at: HashMap<Option<Uuid>, u64>,
-    /// The conversations in sight (one per window: the Conversations
-    /// window's, those in their own, `popout.rs`), the frame each was last,
-    /// and whether the viewer had the focus then.
+    /// The conversations in sight, the frame each was last, and whether the
+    /// viewer had the focus then.
     present: HashMap<Option<Uuid>, (u64, bool)>,
 }
 

@@ -481,8 +481,7 @@ pub enum Action {
     Conversations,
     /// Communicate › Contacts (menu_viewer.xml, "Contacts",
     /// shortcut="control|alt|shift|F", Floater.Toggle imcontacts): the
-    /// Contacts tab of Conversations, or its torn-off window
-    /// (FSFloaterContacts::onOpen).
+    /// Contacts tab of Conversations.
     Contacts,
     /// Communicate › Nearby Chat (menu_viewer.xml, `shortcut="control|H"`,
     /// `use_mac_ctrl="true"`, Floater.ToggleOrBringToFront `fs_nearby_chat`).

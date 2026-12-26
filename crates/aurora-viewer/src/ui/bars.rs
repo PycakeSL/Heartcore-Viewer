@@ -182,8 +182,8 @@ pub enum BarAction {
     /// Floater.ToggleOrBringToFront, Marketplace.Toggle; commands.xml).
     ToggleReportAbuse,
     ToggleMarketplaceListings,
-    /// Communicate › Contacts: the Contacts tab of Conversations, or its
-    /// torn-off window (menu_viewer.xml, Floater.Toggle imcontacts).
+    /// Communicate › Contacts: the Contacts tab of Conversations
+    /// (menu_viewer.xml, Floater.Toggle imcontacts).
     Contacts,
     /// World › Environment › Use shared environments
     /// (setSharedEnvironment: drops every local choice).
@@ -1137,8 +1137,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             super::widgets::toggle_floater(ui.ctx(), super::conversation_log::WINDOW, &mut panels.conversation_log);
         }
         // menu_viewer.xml: Contacts (Floater.Toggle imcontacts), the first
-        // tab of Conversations or its torn-off window
-        // (FSFloaterContacts::onOpen), shortcut="control|alt|shift|F"
+        // tab of Conversations, shortcut="control|alt|shift|F"
         let contacts = crate::keybinds::chord_label("KeyF", true, true, true);
         if menu::command(ui, p, "common-contacts").item_keys("users", aurora_i18n::tr!("common-contacts"), &contacts) {
             *action = BarAction::Contacts;

@@ -83,7 +83,7 @@ drops its changes to them.
 | Region tracker | with the world map's Track region button |
 | Money tracker | the payment cards, the notices and the L$ at the balance stay |
 | Performance window | its graph, the resource monitor (threads, memory, network, disk…), the target frame rate (Autotune) that lowered the draw distance and the avatars by itself, and the traffic indicator of the top bar; the frame rate stays in the top bar, with the graphics presets under the pointer and in its right click |
-| Windows outside the viewer | a window dragged or sent out of the viewer's into one of the system; a conversation still detaches into its own window inside |
+| Windows outside the viewer | a window dragged or sent out of the viewer's into one of the system |
 | Separate windows for landmarks and places | with their setting; a place profile opens in Places |
 | The skin folder | theme.json, layout.json and icons read from a folder; the interface colours are chosen in Appearance |
 | Choosing the buttons of the window title bars | every button is shown; the title bar's right-click menu keeps the window's actions |
@@ -91,7 +91,8 @@ drops its changes to them.
 | The traffic and the names of the parcel's rights in the top bar | the rights stay as icons, each with its tooltip |
 | The favourites' row under the top bar and their button in the dock | the favourites are the button of the place island, with its menu |
 | The second style of each window | Firestorm's version of the windows Aurora had redrawn (bars, inventory, chat lines, notifications, profiles, groups, search, places, land, region, map, build, controls…) and the Preferences › Aurora page that chose; the other settings of that page moved to the pages they belong to |
-| Detach and reset buttons of the window titles | Detach, Attach to Conversations and "Reset window" are in the title bar's right-click menu |
+| Reset button of the window titles | "Reset window" is in the title bar's right-click menu |
+| Conversations and Contacts in windows of their own | no Detach in a menu, and an entry dragged out of the list goes back to its place; everything stays in the Conversations window, where the entries still drag to another place |
 | "Windows stop at the screen edges" | windows slide partly off the left, right and bottom, as in Firestorm |
 | Game Controls | the mapping of a gamepad's buttons and sticks sent to the scripts (GameControlData) |
 | Guided object replacement | the build window's step-by-step swap of an object for another |
@@ -103,7 +104,7 @@ drops its changes to them.
 | Recent emojis under the chat fields | the row, its arrow and its two settings; the emoji button opens the picker, which keeps its favourites |
 | Small rows for the lines no person sent | objects' lines, their messages and the viewer's notices look like the others, count as unread and ask for attention |
 | Conversations as bubbles, in a window of tabs | the messages grouped by sender, roomy or compact |
-| Chat settings, now one behaviour | the time of every message always shows; the chat bar is always on screen, and Enter in the world always types in it; the chat lines stand above it; the Contacts tab always shows; a conversation opens in the Conversations window, in the order they came, under the resident's display name, flashes while it is unread, without a glow; an IM is not announced before it is sent |
+| Chat settings, now one behaviour | the time of every message always shows; the chat bar is always on screen, and Enter in the world always types in it; the chat lines stand above it; the Contacts tab always shows; a conversation opens in the Conversations window, in the order they came, under the resident's display name, flashes while it is unread, without a glow, and keeps a tick until it is read; messages received offline do not open the window; the button back to the latest messages always shows; a script's error is never said again on a chat channel; seven points stand between two toasts; an IM is not announced before it is sent |
 | Chat Service history | the grid's copy of the private messages, fetched at login and merged with the ones kept here, and its archive; the conversations read the transcripts on this computer, like the group chats |
 | Reopening conversations at login | nothing opens by itself; a conversation opens with its first message or from Contacts, with its lines of before |
 | The large Controls window | its tabs, view buttons, saved positions and views, object view, mouselook and reset buttons, and the free camera's collisions; the compact window is the only one, for the camera and for the movement |

@@ -558,7 +558,7 @@ pub(super) fn window_icon(id: &str) -> &'static str {
     }
     match id {
         "appearance" | "appearance_item_profile" => "shirt-filled",
-        "conversations" | "contacts" => "messages-filled",
+        "conversations" => "messages-filled",
         "chat_history" => "history",
         // the toolbar's conversation_log command
         "conversation_log" => "file-text-filled",

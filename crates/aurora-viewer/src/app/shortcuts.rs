@@ -49,21 +49,11 @@ impl App {
 
     /// Communicate › Contacts (menu_viewer.xml, "Contacts",
     /// Floater.Toggle imcontacts; FSFloaterContacts::onOpen): the Contacts
-    /// pane of Conversations, or its torn-off window. A command, not a
-    /// switch: shown already, it stays and comes to the front.
+    /// pane of Conversations. A command, not a switch: shown already, it
+    /// stays and comes to the front.
     pub(super) fn reveal_contacts(&mut self) {
-        match crate::ui::contacts::placement(self.settings.contacts.torn_off) {
-            crate::ui::contacts::Placement::TornOff => {
-                crate::ui::widgets::open_floater(&self.egui_ctx, "contacts", &mut self.panels.contacts);
-            }
-            crate::ui::contacts::Placement::Docked => {
-                // addFloater(this, true): docked into Conversations, selected
-                self.settings.contacts.torn_off = false;
-                self.panels.contacts = false;
-                crate::ui::widgets::open_floater(&self.egui_ctx, "conversations", &mut self.panels.chat);
-                self.chat_ui.contacts = true;
-            }
-        }
+        crate::ui::widgets::open_floater(&self.egui_ctx, "conversations", &mut self.panels.chat);
+        self.chat_ui.contacts = true;
     }
 
     /// World.ToggleMasterAudio: all sound off, or back on, as the speaker of

@@ -127,8 +127,7 @@ pub fn current_marker(ui: &egui::Ui, p: &Palette) {
 }
 
 /// The find field of `conversation` (None: the nearby chat): each its
-/// own, as a conversation in its own window (`popout.rs`) has its find
-/// field beside the Conversations window's.
+/// own.
 pub fn field_id(conversation: Option<Uuid>) -> egui::Id {
     egui::Id::unique(("conv_find_field", conversation))
 }
