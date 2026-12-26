@@ -1015,7 +1015,7 @@ pub struct Settings {
     pub show_accepted_in_inventory: bool,
     /// The region restart alert (Preferences › Interface › Region restart).
     pub region_restart: crate::world::region_restart::Settings,
-    /// "Reduce animations": the interface's pulses, shakes and spinners
+    /// "Reduce animations": the interface's pulses and spinners
     /// stand still (the region restart alert, the rez effect, the bounce of
     /// a hovered name plate), and egui's transitions end at once
     /// (`theme::apply_motion`).

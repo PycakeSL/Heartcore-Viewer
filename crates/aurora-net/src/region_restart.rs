@@ -99,16 +99,6 @@ pub(crate) fn parse_extra(extra: &[u8]) -> Llsd {
     }
 }
 
-/// What the "announce on a channel" setting whispers for scripts
-/// (fs_report_region_restart_to_channel): the seconds left, or the
-/// cancellation.
-pub fn announcement(seconds: Option<i32>) -> String {
-    match seconds {
-        Some(s) => format!("region_restart_in:{s}"),
-        None => "region_restart_cancelled".to_owned(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,11 +132,5 @@ mod tests {
         assert_eq!(from_text("/Region restart cancelled. By the owner"), Some(Restart::Cancelled));
         assert_eq!(from_text("Region restart cancelled."), None, "a system message starts with a slash");
         assert_eq!(from_text("Home position set."), None);
-    }
-
-    #[test]
-    fn the_channel_announcement() {
-        assert_eq!(announcement(Some(300)), "region_restart_in:300");
-        assert_eq!(announcement(None), "region_restart_cancelled");
     }
 }

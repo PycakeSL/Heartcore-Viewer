@@ -494,10 +494,6 @@ pub struct Camera {
     /// The photo window's free camera: while set, the view is its own and
     /// the rest of the camera waits behind the avatar (`free.rs`).
     free: Option<FreeCamera>,
-    /// A passing pan of the view only (the region restart's shake,
-    /// `world::region_restart::view_shake`): the eye and what it looks at
-    /// move together, the camera itself does not.
-    pub shake: Vec3,
     /// Roll of the view around its direction (radians, positive turns the
     /// picture clockwise): the Roll camera keys' tilt.
     pub roll: f32,
@@ -592,7 +588,6 @@ impl Default for Camera {
             dt: 0.0,
             initialized: false,
             free: None,
-            shake: Vec3::ZERO,
             roll: 0.0,
             rlva_at_min: false,
             rlva_at_max: false,
@@ -2571,7 +2566,7 @@ impl Camera {
         // Scripts may set identical eye / focus points or look vertically.
         let direction = self.forward();
         let up = self.view_up();
-        glam::camera::rh::view::look_to_mat4(self.position + self.shake, direction, up)
+        glam::camera::rh::view::look_to_mat4(self.position, direction, up)
     }
 
     pub fn view_up(&self) -> Vec3 {
@@ -2609,14 +2604,6 @@ impl Camera {
             self.avatar.rotation.unwrap_or_else(|| agent.body_rotation())
         };
         self.avatar.seat.map_or(rotation, |seat| (seat.inverse() * rotation).normalize())
-    }
-
-    /// The view panned by `right` and `up` metres across the screen.
-    pub fn pan_offset(&self, right: f32, up: f32) -> Vec3 {
-        let forward = self.forward();
-        let side = forward.cross(Vec3::Z).normalize_or(Vec3::Y);
-        let above = side.cross(forward).normalize_or(Vec3::Z);
-        side * right + above * up
     }
 
     pub fn proj(&self, aspect: f32) -> Mat4 {

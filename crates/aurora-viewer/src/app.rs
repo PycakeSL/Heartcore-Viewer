@@ -12131,8 +12131,8 @@ impl App {
         };
         let photo_shadows = self.photo_shadows();
         // demo: every frame drawn from the camera has the position its view
-        // looks from (#3645). The shake pans the view alone.
-        if self.demo && self.camera.shake == Vec3::ZERO {
+        // looks from (#3645).
+        if self.demo {
             use std::sync::atomic::{AtomicU32, Ordering};
             static BEHIND: AtomicU32 = AtomicU32::new(0);
             let gap = crate::camera::view_eye_gap(view, render_eye);

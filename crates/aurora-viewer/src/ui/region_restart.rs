@@ -15,11 +15,11 @@
 //! empties and a border that breathes faster as the time runs out; a pill
 //! when minimized; Home, the landmarks, the neighbour region and the last
 //! place to leave; "Cancel the restart" for the region's managers. Firestorm's
-//! yellow box itself is the legacy look (`legacy_box`).
+//! yellow box itself is the legacy look.
 //!
 //! Nothing flashes: the slowest breath is 5 s, the fastest one a second (the
 //! limit is three flashes a second), and "Reduce animations" stops them all,
-//! with the shakes, the drop and the spinner.
+//! with the drop and the spinner.
 //!
 //! The rules (steps, sounds, when it comes back) are in
 //! `world/region_restart.rs`; the app drives both (`app/region_restart.rs`).
@@ -219,9 +219,8 @@ pub struct View<'a> {
 /// What the alert remembers from one frame to the next.
 #[derive(Default)]
 pub struct RestartUi {
-    /// When it dropped in (220 ms) and when it trembles (700 ms).
+    /// When it dropped in (220 ms).
     enter_at: Option<f64>,
-    shake_at: Option<f64>,
     query: String,
     confirm: bool,
     /// The landmark menu, opened by the demo for its screenshots.
@@ -240,53 +239,20 @@ impl RestartUi {
         &self.query
     }
 
-    /// The alert opens: it drops in, then trembles (the mockup's
-    /// `dropIn 220ms, shakeX 700ms 220ms`).
+    /// The alert opens: it drops in (the mockup's `dropIn 220ms`).
     pub fn opened(&mut self, now: f64) {
         self.enter_at = Some(now);
-        self.shake_at = Some(now + DROP);
         self.query.clear();
         self.expanded_in_dnd = false;
     }
 
-    pub fn shake(&mut self, now: f64) {
-        self.shake_at = Some(now);
-    }
-
     /// Something moves: a repaint is needed next frame.
     fn moving(&self, now: f64) -> bool {
-        self.enter_at.is_some_and(|t| now - t < DROP) || self.shake_at.is_some_and(|t| now - t < SHAKE)
+        self.enter_at.is_some_and(|t| now - t < DROP)
     }
 }
 
 const DROP: f64 = 0.22;
-const SHAKE: f64 = 0.7;
-
-/// The tremble of the alert (`@keyframes shakeX`, each step eased out).
-fn shake_x(t: f64) -> f32 {
-    const KEYS: [(f32, f32); 8] = [
-        (0.0, 0.0),
-        (0.12, -7.0),
-        (0.26, 6.0),
-        (0.40, -4.0),
-        (0.55, 2.5),
-        (0.70, -1.2),
-        (0.85, 0.6),
-        (1.0, 0.0),
-    ];
-    let t = (t / SHAKE) as f32;
-    if !(0.0..1.0).contains(&t) {
-        return 0.0;
-    }
-    for w in KEYS.windows(2) {
-        let ((t0, x0), (t1, x1)) = (w[0], w[1]);
-        if t <= t1 {
-            let f = easing::quadratic_out((t - t0) / (t1 - t0));
-            return x0 + (x1 - x0) * f;
-        }
-    }
-    0.0
-}
 
 /// The breath of a border (`@keyframes glow`): 0 at rest, 1 at its peak,
 /// eased in and out.
@@ -362,16 +328,13 @@ pub fn show(ctx: &egui::Context, p: &Palette, st: &mut RestartUi, v: &View<'_>) 
     let screen = ctx.content_rect();
     let width = WIDTH.min(screen.width() - 16.0);
     let top = screen.top() + screen.height() * TOP;
-    // dropped in, trembling, fading out
-    let (mut dy, mut alpha, mut dx) = (0.0, 1.0, 0.0);
+    // dropped in, fading out
+    let (mut dy, mut alpha) = (0.0, 1.0);
     if !v.still {
         if let Some(t) = st.enter_at.map(|t| now - t).filter(|t| (0.0..DROP).contains(t)) {
             let f = easing::quadratic_out((t / DROP) as f32);
             dy = -14.0 * (1.0 - f);
             alpha = f;
-        }
-        if !pill && let Some(t) = st.shake_at.map(|t| now - t) {
-            dx = shake_x(t);
         }
         let fade = a.fade();
         if fade > 0.0 {
@@ -395,7 +358,7 @@ pub fn show(ctx: &egui::Context, p: &Palette, st: &mut RestartUi, v: &View<'_>) 
         .order(egui::Order::Foreground)
         .fade_in(false)
         .pivot(Align2::CENTER_TOP)
-        .fixed_pos(Pos2::new(screen.center().x + dx, top + dy))
+        .fixed_pos(Pos2::new(screen.center().x, top + dy))
         .constrain(false)
         .show(ctx, |ui| {
             ui.multiply_opacity(alpha);
@@ -1063,14 +1026,6 @@ mod tests {
             }
         }
         assert_eq!(pill_period(Level::Calm), None, "the pill is still at first");
-    }
-
-    #[test]
-    fn the_shake_is_damped_and_ends_at_rest() {
-        assert_eq!(shake_x(0.0), 0.0);
-        assert!((shake_x(SHAKE * 0.12) + 7.0).abs() < 0.01);
-        assert!(shake_x(SHAKE * 0.85).abs() < 1.0);
-        assert_eq!(shake_x(SHAKE), 0.0);
     }
 
     #[test]

@@ -21,13 +21,11 @@
 //! process_alert_core, llviewermessage.cpp; originally LGPL 2.1).
 //!
 //! Firestorm opens its box at the first notice of the simulator, resets the
-//! count and shakes the view at each one, counts down one second a second,
-//! closes on a region change or "Region restart cancelled.". Aurora's alert
+//! count at each one, counts down one second a second, closes on a region change or "Region restart cancelled.". Aurora's alert
 //! (`ui/region_restart.rs`, the human's mockup, variant B) keeps those rules
 //! and escalates with the time left: amber from 5 minutes, orange from one,
 //! red from 30 seconds, the final count from 10. It plays its sound once per
-//! step (5 min, 1 min, 30 s) instead of at every notice, and shakes at its
-//! opening and at 30 s. Minimized, it is a pill; closed, it comes back as a
+//! step (5 min, 1 min, 30 s) instead of at every notice. Minimized, it is a pill; closed, it comes back as a
 //! pill at 30 s.
 
 use aurora_net::RegionHandle;
@@ -40,7 +38,7 @@ pub enum Level {
     Calm,
     /// One minute or less: orange.
     Near,
-    /// 30 seconds or less: red, a second shake.
+    /// 30 seconds or less: red.
     Red,
     /// The last 10 seconds.
     Final,
@@ -92,19 +90,6 @@ pub const CANCELLED_STAYS: f64 = 4.2;
 pub const LEFT_STAYS: f64 = 3.0;
 pub const FADE_OUT: f64 = 0.4;
 
-/// The shake at the opening of the alert (Preferences › Interface › Region
-/// restart; FSNoScreenShakeOnRegionRestart, inverted, keeps Firestorm's
-/// default: a shake).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum Shake {
-    /// The alert itself trembles (0.7 s, damped).
-    #[default]
-    Alert,
-    /// The view, like Firestorm (1.8 s).
-    View,
-    None,
-}
-
 /// Preferences › Interface › Region restart (Firestorm's defaults).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -112,21 +97,11 @@ pub struct Settings {
     /// FSUseNewRegionRestartNotification: the alert; off, a toast at each
     /// notice of the simulator.
     pub show_alert: bool,
-    pub shake: Shake,
-    /// FSReportRegionRestartToChat: whisper `region_restart_in:<s>` on
-    /// `channel` (FSRegionRestartAnnounceChannel) for HUDs and scripts.
-    pub announce: bool,
-    pub channel: i32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings {
-            show_alert: true,
-            shake: Shake::Alert,
-            announce: false,
-            channel: 473_405,
-        }
+        Settings { show_alert: true }
     }
 }
 
@@ -137,10 +112,7 @@ pub enum Cue {
     Open,
     /// The restart sound (UISndRestart).
     Sound,
-    /// The shake (of the alert or of the view, by the setting).
-    Shake,
-    /// A notice of the simulator, with its seconds (the nearby chat line,
-    /// the channel announcement).
+    /// A notice of the simulator, with its seconds (the nearby chat line).
     Notice(i32),
     /// The step changed (`Level`).
     Step(Level),
@@ -217,7 +189,7 @@ impl Restart {
         }
     }
 
-    /// Entering `level` from a higher one: its sound, its shake.
+    /// Entering `level` from a higher one: its sound.
     fn enter(&mut self, from: Level, to: Level, out: &mut Vec<Cue>) {
         if to <= from {
             return;
@@ -231,7 +203,6 @@ impl Restart {
                 self.minimized = true;
                 out.push(Cue::Back);
             }
-            out.push(Cue::Shake);
         }
     }
 }
@@ -244,9 +215,7 @@ pub struct Tracker {
 
 impl Tracker {
     /// A notice of the simulator. `region` names it when the simulator did
-    /// not (the agent's region, LLViewerRegion::getName); `classic`:
-    /// Firestorm's box, which plays its sound and shakes at every notice
-    /// (LLFloaterRegionRestarting::updateTime).
+    /// not (the agent's region, LLViewerRegion::getName).
     pub fn notice(&mut self, notice: &aurora_net::region_restart::Notice, region: &str, handle: Option<RegionHandle>) -> Vec<Cue> {
         let mut out = vec![Cue::Notice(notice.seconds)];
         let name = notice.region.clone().unwrap_or_else(|| region.to_owned());
@@ -265,7 +234,6 @@ impl Tracker {
                 sounded: [false; 3],
             };
             out.push(Cue::Open);
-            out.push(Cue::Shake);
             out.push(Cue::Step(a.level()));
             // the first notice always rings, whatever its step
             let level = a.level();
@@ -368,38 +336,6 @@ impl Tracker {
     }
 }
 
-/// Firestorm's view shake (LLFloaterRegionRestarting::draw): every 25 ms
-/// the camera is panned left, up, right then down, the horizontal pans a
-/// quarter of the vertical ones, for 1.8 s (the length of the sound), the
-/// magnitude falling with the square of the time left. A pan key moves the
-/// camera by `magnitude × PAN_RATE / fps` metres for one frame
-/// (LLAgentCamera::updateCamera, PAN_RATE 5 m/s); Aurora takes 60 frames a
-/// second for it, so that the shake does not shrink at a high frame rate.
-/// Returns the offset (right, up) in metres `t` seconds after the start.
-pub fn view_shake(t: f64) -> Option<(f32, f32)> {
-    const INTERVAL: f64 = 0.025;
-    const DURATION: f64 = 1.8;
-    const MAGNITUDE: f64 = 1.5;
-    const HORIZONTAL: f64 = 0.25;
-    const METRES: f64 = 5.0 / 60.0;
-    if !(0.0..DURATION).contains(&t) {
-        return None;
-    }
-    let step = (t / INTERVAL) as u64;
-    let cycle = step / 4;
-    let shaking = (cycle * 4) as f64 * INTERVAL;
-    let left = (DURATION - shaking) / DURATION;
-    let m = MAGNITUDE * left * left * METRES;
-    // where the four pans leave the camera within a cycle
-    let (x, y) = match step % 4 {
-        0 => (-m * HORIZONTAL, 0.0),
-        1 => (-m * HORIZONTAL, m),
-        2 => (0.0, m),
-        _ => (0.0, 0.0),
-    };
-    Some((x as f32, y as f32))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -433,17 +369,17 @@ mod tests {
     fn the_sound_rings_once_per_step_even_when_the_simulator_repeats() {
         let mut t = Tracker::default();
         let first = t.notice(&notice(300), "", Some(1));
-        assert!(first.contains(&Cue::Open) && first.contains(&Cue::Shake));
+        assert!(first.contains(&Cue::Open));
         assert_eq!(sounds(&first), 1);
-        // the simulator repeats at 4 and 2 minutes: no sound, no shake
+        // the simulator repeats at 4 and 2 minutes: no sound
         assert_eq!(sounds(&t.notice(&notice(240), "", Some(1))), 0);
-        assert!(!t.notice(&notice(120), "", Some(1)).contains(&Cue::Shake));
+        assert_eq!(sounds(&t.notice(&notice(120), "", Some(1))), 0);
         // the count crosses 1 minute, then 30 s
         let near = t.advance(60.5, 60.5);
-        assert_eq!((sounds(&near), near.contains(&Cue::Shake)), (1, false));
+        assert_eq!(sounds(&near), 1);
         assert_eq!(sounds(&t.notice(&notice(60), "", Some(1))), 0, "1 minute rang already");
         let red = t.advance(30.0, 30.0);
-        assert_eq!((sounds(&red), red.contains(&Cue::Shake)), (1, true));
+        assert_eq!(sounds(&red), 1);
         // the final count and 0 are silent
         assert_eq!(sounds(&t.advance(25.0, 25.0)), 0);
         let zero = t.advance(10.0, 10.0);
@@ -523,17 +459,5 @@ mod tests {
         };
         t.notice(&n, "Sandbox", Some(1));
         assert_eq!(t.alert.as_ref().map(|a| a.region.as_str()), Some("Sandbox"));
-    }
-
-    #[test]
-    fn the_view_shake_is_mostly_vertical_and_dies_out() {
-        assert_eq!(view_shake(-0.1), None);
-        assert_eq!(view_shake(1.8), None);
-        let (x, y) = view_shake(0.03).expect("up");
-        assert!(y > 0.0 && x < 0.0 && x.abs() < y);
-        assert_eq!(view_shake(0.09), Some((0.0, 0.0)), "back after the four pans");
-        let early = view_shake(0.03).map(|v| v.1).unwrap_or_default();
-        let late = view_shake(1.63).map(|v| v.1).unwrap_or_default();
-        assert!(late < early * 0.1);
     }
 }

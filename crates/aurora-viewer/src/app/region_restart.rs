@@ -21,18 +21,17 @@
 
 //! The region restart of the agent's region, from the simulator's notice to
 //! the end of the alert: the rules of `world/region_restart.rs`, the alert
-//! of `ui/region_restart.rs` (or Firestorm's box), the sound, the shakes,
-//! the taskbar, the bell's pinned card, the nearby chat line and the channel
-//! announcement (llviewermessage.cpp, llfloaterregionrestarting.cpp,
+//! of `ui/region_restart.rs` (or Firestorm's box), the sound, the
+//! taskbar, the bell's pinned card and the nearby chat line (llviewermessage.cpp, llfloaterregionrestarting.cpp,
 //! originally LGPL 2.1), and the `AURORA_DEMO_RESTART` scenario.
 
 use super::App;
 use crate::ui::region_restart::{self as alert, Action, BellInfo, Destinations, Landmark};
 use crate::ui_sound::UiSound;
 use crate::world::notifications::{Data, Kind, Response};
-use crate::world::region_restart::{Cue, Level, Phase, Shake, view_shake};
+use crate::world::region_restart::{Cue, Level, Phase};
+use aurora_net::NetCommand;
 use aurora_net::region_restart::Notice;
-use aurora_net::{ChatType, NetCommand};
 use std::time::Instant;
 use uuid::Uuid;
 
@@ -46,8 +45,6 @@ pub struct State {
     pub ui: alert::RestartUi,
     /// The pinned card of the bell.
     bell: Option<u64>,
-    /// Firestorm's view shake, since then.
-    view_shake_at: Option<Instant>,
     last_tick: Option<Instant>,
     /// The landmarks of the inventory, by its generation.
     landmarks: (Option<u64>, Vec<Landmark>),
@@ -156,8 +153,7 @@ impl App {
         self.region_restart_cues(&cues);
     }
 
-    /// "Region restart cancelled.": the alert turns green and leaves, the
-    /// channel hears it (fs_report_region_restart_to_channel(-1)).
+    /// "Region restart cancelled.": the alert turns green and leaves.
     pub(super) fn on_region_restart_cancelled(&mut self) {
         if self.world.region_restart.cancelled() {
             self.drop_restart_bell();
@@ -165,7 +161,6 @@ impl App {
                 aurora_i18n::tr!("region-restart-chat-cancelled"),
                 crate::world::notice_topics::Topic::Region,
             );
-            self.announce_restart(None);
         } else {
             // no alert to close: the simulator's system message, as Firestorm
             self.world.notifications.push(
@@ -186,11 +181,10 @@ impl App {
 
     fn region_restart_cues(&mut self, cues: &[Cue]) {
         let now = self.egui_ctx.input(|i| i.time);
-        let reduce = self.settings.reduce_motion;
         let Some(a) = self.world.region_restart.alert.as_ref() else {
             return;
         };
-        let (region, minimized, seconds) = (a.region.clone(), a.minimized, a.seconds());
+        let (region, seconds) = (a.region.clone(), a.seconds());
         for cue in cues {
             match *cue {
                 Cue::Open => {
@@ -214,23 +208,10 @@ impl App {
                     self.region_restart.bell = Some(id);
                 }
                 Cue::Sound => self.world.ui_sounds.push(UiSound::Restart),
-                Cue::Shake if !reduce => {
-                    let shake = self.settings.region_restart.shake;
-                    if shake == Shake::View {
-                        // FIRE-12900: FSNoScreenShakeOnRegionRestart
-                        if shake != Shake::None {
-                            self.region_restart.view_shake_at = Some(Instant::now());
-                        }
-                    } else if shake == Shake::Alert && !cues.contains(&Cue::Open) && !minimized {
-                        self.region_restart.ui.shake(now);
-                    }
-                }
-                Cue::Shake => {}
                 Cue::Notice(seconds) => {
                     // FIRE-6307: a line in the nearby chat at each notice
                     self.world
                         .system_notice(aurora_i18n::tr!("region-restart-chat"), crate::world::notice_topics::Topic::Region);
-                    self.announce_restart(Some(seconds));
                     if let Some(id) = self.region_restart.bell
                         && let Some(n) = self.world.notifications.list.iter_mut().find(|n| n.id == id)
                     {
@@ -249,28 +230,6 @@ impl App {
         }
     }
 
-    /// FSReportRegionRestartToChat: `region_restart_in:<s>` (or the
-    /// cancellation) whispered on FSRegionRestartAnnounceChannel.
-    fn announce_restart(&mut self, seconds: Option<i32>) {
-        let s = &self.settings.region_restart;
-        // fs_report_region_restart_to_channel (indra/newview/llviewermessage.cpp)
-        // builds its ChatFromViewer itself, past RLVa
-        if s.show_alert && s.announce {
-            let channel = s.channel;
-            self.send_to_script_channel(&aurora_net::region_restart::announcement(seconds), channel);
-        }
-    }
-
-    /// FSCommon::send_message_to_script_channel builds its ChatFromViewer
-    /// itself, past the chat path RLVa filters (send_chat_from_viewer):
-    /// @sendchannel, @redirchat and the chat volume rules never touch the
-    /// viewer's reports to the user's own scripts.
-    pub(super) fn send_to_script_channel(&mut self, message: &str, channel: i32) {
-        if let Some(command) = script_channel_chat(message, channel) {
-            self.net.send(command);
-        }
-    }
-
     /// The pinned card leaves the bell (for its history).
     fn drop_restart_bell(&mut self) {
         if let Some(id) = self.region_restart.bell.take() {
@@ -279,7 +238,7 @@ impl App {
         }
     }
 
-    /// Each frame: the demo, the count, the region left and the view shake.
+    /// Each frame: the demo, the count and the region left.
     pub(super) fn update_region_restart(&mut self) {
         let now = Instant::now();
         let real = self
@@ -310,14 +269,6 @@ impl App {
         let cues = self.world.region_restart.advance(real * rate, real);
         if !cues.is_empty() {
             self.region_restart_cues(&cues);
-        }
-        // the view shake: a pan of the eye only
-        self.camera.shake = glam::Vec3::ZERO;
-        if let Some(t) = self.region_restart.view_shake_at {
-            match view_shake(now.duration_since(t).as_secs_f64()) {
-                Some((x, y)) => self.camera.shake = self.camera.pan_offset(x, y),
-                None => self.region_restart.view_shake_at = None,
-            }
         }
         if self.world.region_restart.alert.is_none() {
             self.drop_restart_bell();
@@ -639,17 +590,6 @@ fn toast_text(region: &str, seconds: i32) -> String {
     }
 }
 
-/// FSCommon::send_message_to_script_channel (indra/newview/fscommon.cpp):
-/// the viewer's own report, whispered on a script channel, nothing on
-/// channel 0 or for an empty text.
-fn script_channel_chat(message: &str, channel: i32) -> Option<NetCommand> {
-    (channel != 0 && !message.is_empty()).then(|| NetCommand::Chat {
-        message: message.to_owned(),
-        channel,
-        chat_type: ChatType::Whisper,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -674,24 +614,5 @@ mod tests {
         }
         assert!((16.0..21.0).contains(&t), "{t}");
         assert_eq!(Demo::parse("300").expect("demo").rate(100), 1.0);
-    }
-
-    /// The viewer's reports to a script channel are sent as they are, and
-    /// past RLVa: a channel @sendchannel closes still gets them.
-    #[test]
-    fn rlva_viewer_reports_to_a_script_channel_skip_the_chat_rules() {
-        assert!(script_channel_chat("hello", 0).is_none());
-        assert!(script_channel_chat("", 5).is_none());
-        let command = script_channel_chat("region_restart_in:60", -42).expect("a report");
-        assert!(matches!(
-            &command,
-            NetCommand::Chat { message, channel: -42, chat_type: ChatType::Whisper } if message == "region_restart_in:60"
-        ));
-        let mut world = crate::world::World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
-        world.agent_id = Uuid::from_u128(1);
-        world.rlva.configure(true);
-        world.rlva_console_input("@sendchannel=n");
-        // the chat path RLVa filters would have dropped it
-        assert!(world.rlva.outgoing_chat("region_restart_in:60", -42, ChatType::Whisper).is_empty());
     }
 }
