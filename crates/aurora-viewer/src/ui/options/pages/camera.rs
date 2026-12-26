@@ -52,27 +52,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         chosen.is_some()
                     },
                 );
-                let p = cx.p;
-                cx.link_as("camera.preset_angles").row(
-                    tr!("ui-options-camera-preset-angles"),
-                    tr!("ui-options-camera-restores-the-preset-s-camera-position-and-focus-point"),
-                    &Nothing,
-                    |ui, s| {
-                        let reset = crate::ui::widgets::action_button(
-                            ui,
-                            &p,
-                            "restore",
-                            tr!("ui-options-camera-reset-angles"),
-                            crate::ui::widgets::ActionKind::Flat,
-                            egui::vec2(0.0, 26.0),
-                        )
-                        .clicked();
-                        if reset {
-                            s.camera.apply_view(s.camera.preset, &s.camera_views);
-                        }
-                        reset
-                    },
-                );
             });
             cx.group(tr!("common-camera-movement"), |cx| {
                 let p = cx.p;
