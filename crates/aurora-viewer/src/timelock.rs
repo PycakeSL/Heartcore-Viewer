@@ -157,11 +157,12 @@ pub fn keep(folder: &Path, lock: &Lock, file: Option<PathBuf>) -> io::Result<Ent
     })
 }
 
-/// Remember something about a lock that is still in the list.
+/// Remember something about a lock that is still in the list, or whose copy
+/// is: the list alone may have been lost.
 pub fn note(folder: &Path, number: &str, set: impl FnOnce(&mut Note)) -> io::Result<()> {
     change(folder, |list| {
-        if let Some(note) = list.get_mut(number) {
-            set(note);
+        if list.contains_key(number) || copy_of(folder, number).is_file() {
+            set(list.entry(number.to_owned()).or_default());
         }
     })
 }
@@ -365,6 +366,16 @@ mod tests {
         let entry = &list(&locks)[0];
         assert!(entry.lock.is_none() && !entry.ready(u64::MAX));
         assert_eq!(entry.title(), "a");
+    }
+
+    #[test]
+    fn a_lock_of_a_lost_list_is_remembered_again() {
+        let folder = temporary();
+        let lock = lock("a", 90);
+        keep(&folder.0, &lock, None).unwrap();
+        std::fs::remove_file(folder.0.join(LIST)).unwrap();
+        note(&folder.0, &lock.number(), |note| note.told = true).unwrap();
+        assert!(list(&folder.0)[0].note.told);
     }
 
     #[test]
