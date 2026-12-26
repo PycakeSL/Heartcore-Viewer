@@ -5003,7 +5003,6 @@ ui-environment-inventory-settings = Inventory settings
 build-ui-contents-reset-scripts = Reset scripts
 common-reset = Reset
 ui-context-reset-camera = Reset camera
-ui-bars-reset-camera-esc = Reset camera (Esc)
 ui-context-reset-mesh-lod = Reset mesh LOD
 ui-context-reset-mesh-lod-2 = Reset mesh LOD
 ui-context-reset-skeleton = Reset skeleton

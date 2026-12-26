@@ -4415,7 +4415,6 @@ ui-environment-inventory-settings = Ustawienia z szafy
 build-ui-contents-reset-scripts = Resetuj skrypty
 common-reset = Resetuj
 ui-context-reset-camera = Resetuj kamerę
-ui-bars-reset-camera-esc = Resetuj kamerę (Esc)
 ui-context-reset-mesh-lod = Resetuj LOD meszu
 ui-context-reset-mesh-lod-2 = Resetuj LOD meszu
 ui-context-reset-skeleton = Resetuj szkielet

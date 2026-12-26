@@ -409,12 +409,12 @@ fn plate_content(
 pub enum AvatarTags {
     /// As Preferences › Name tags say.
     Shown,
-    /// World › Hide name tags, or immersive mode without them.
+    /// "Hide name tags", or immersive mode without them.
     Hidden,
 }
 
 /// What the name tags show: each mode keeps its own switch, the immersive
-/// one (#859) and World › Hide name tags (`show_name_tags`).
+/// one (#859) and "Hide name tags" (`show_name_tags`).
 pub fn avatar_tags(immersive: bool, immersive_name_tags: bool, show_name_tags: bool) -> AvatarTags {
     match (immersive, immersive_name_tags, show_name_tags) {
         (true, true, _) | (false, _, true) => AvatarTags::Shown,

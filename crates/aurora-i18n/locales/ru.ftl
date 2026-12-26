@@ -4452,7 +4452,6 @@ ui-environment-inventory-settings = Настройки из инвентаря
 build-ui-contents-reset-scripts = Сбросить скрипты
 common-reset = Сбросить
 ui-context-reset-camera = Сбросить камеру
-ui-bars-reset-camera-esc = Сбросить камеру (Esc)
 ui-context-reset-mesh-lod = Сбросить LOD мешей
 ui-context-reset-mesh-lod-2 = Сбросить LOD мешей
 ui-context-reset-skeleton = Сбросить скелет

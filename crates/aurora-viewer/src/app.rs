@@ -15756,7 +15756,6 @@ impl App {
             BarAction::ToggleMouselook => self.toggle_mouselook(),
             BarAction::SitGround => self.toggle_ground_sit(),
             BarAction::StandUp => self.send(NetCommand::OneShotControl(control::STAND_UP)),
-            BarAction::ResetCamera => self.reset_camera_view(),
             BarAction::BanLines(v) => self.settings.maps.ban_lines = v,
             BarAction::WorldOverlays(overlays) => {
                 self.settings.world_overlays = overlays;
@@ -17803,7 +17802,6 @@ impl App {
                     double_click: self.double_click_action(),
                     quickjump: self.settings.quickjump,
                     friends_only: self.world.friends_only(),
-                    show_name_tags: self.settings.show_name_tags,
                     fly_override: self.world.fly_override,
                     quiet_snapshots: !self.settings.snapshot.sound,
                     animation_speed: self.scene.animation_speed,

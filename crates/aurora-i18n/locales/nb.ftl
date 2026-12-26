@@ -4334,7 +4334,6 @@ ui-environment-inventory-settings = Innstillinger i beholdningen
 build-ui-contents-reset-scripts = Tilbakestill skript
 common-reset = Tilbakestill
 ui-context-reset-camera = Tilbakestill kameraet
-ui-bars-reset-camera-esc = Tilbakestill kameraet (Esc)
 ui-context-reset-mesh-lod = Tilbakestill mesh-LOD
 ui-context-reset-mesh-lod-2 = Tilbakestill mesh-LOD
 ui-context-reset-skeleton = Tilbakestill skjelettet

@@ -183,10 +183,12 @@ const RETIRED: &[&str] = &[
     "water_walk",
     "weather",
     "menu:common-advanced/console",
+    "menu:common-advanced/graphics",
     "menu:common-advanced/perf",
     // the menu keeps its entry: only the button is gone
     "menu:common-me/ao_mini",
     "menu:common-world/360capture",
+    "menu:common-world/common-mouselook-m",
     "menu:common-build/avatar-studio-title",
     "menu:common-build/blender-live-title",
     "menu:common-build/ik-edit-title",
@@ -197,8 +199,11 @@ const RETIRED: &[&str] = &[
     "menu:common-me/tracker",
     "menu:common-world/common-environment/ui-bars-aurora-weather",
     "menu:common-world/photo_roll",
+    "menu:common-world/snapshot_to_disk",
     "menu:common-world/linden-home-menu",
     "menu:common-world/toolbar-command-region-tracker",
+    "menu:common-world/ui-bars-immersive-hide-tags",
+    "menu:common-world/ui-bars-reset-camera-esc",
     "menu:ui-bars-communicate/gesture-title",
 ];
 

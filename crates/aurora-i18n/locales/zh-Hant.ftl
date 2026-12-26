@@ -4328,7 +4328,6 @@ ui-environment-inventory-settings = 庫存設定
 build-ui-contents-reset-scripts = 重設指令碼
 common-reset = 重設
 ui-context-reset-camera = 重設相機
-ui-bars-reset-camera-esc = 重設相機（Esc）
 ui-context-reset-mesh-lod = 重設網格模型細節層次
 ui-context-reset-mesh-lod-2 = 重設網格模型細節層次
 ui-context-reset-skeleton = 重設骨架

@@ -4373,7 +4373,6 @@ ui-environment-inventory-settings = Configurações de inventário
 build-ui-contents-reset-scripts = Redefinir scripts
 common-reset = Redefinir
 ui-context-reset-camera = Redefinir câmera
-ui-bars-reset-camera-esc = Redefinir câmera (Esc)
 ui-context-reset-mesh-lod = Redefinir LOD da malha
 ui-context-reset-mesh-lod-2 = Redefinir LOD da malha
 ui-context-reset-skeleton = Redefinir esqueleto

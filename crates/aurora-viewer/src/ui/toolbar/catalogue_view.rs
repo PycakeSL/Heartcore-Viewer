@@ -142,13 +142,11 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:ui-bars-communicate/contact_sets" => "contact_sets",
         "menu:ui-bars-communicate/group_titles" => "group_titles",
         "menu:ui-bars-communicate/voice" => "voice",
-        "menu:common-world/snapshot_to_disk" => "snapshot_to_disk",
         "menu:common-advanced/quickprefs" => "quickprefs",
         "menu:common-advanced/gaming_mode" => "gaming_mode",
         "menu:common-help/report-abuse-title" => "reporter",
         "menu:common-help/grid_status" => "gridstatus",
         "menu:common-advanced/debug-settings" => "settings_debug",
-        "menu:common-advanced/graphics" => "graphics_preferences",
         _ => return None,
     })
 }

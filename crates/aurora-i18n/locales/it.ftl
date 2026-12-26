@@ -4333,7 +4333,6 @@ ui-environment-inventory-settings = Impostazioni dell'inventario
 build-ui-contents-reset-scripts = Ripristina gli script
 common-reset = Ripristina
 ui-context-reset-camera = Ripristina la camera
-ui-bars-reset-camera-esc = Ripristina la camera (Esc)
 ui-context-reset-mesh-lod = Ripristina il LOD della mesh
 ui-context-reset-mesh-lod-2 = Ripristina il LOD della mesh
 ui-context-reset-skeleton = Ripristina lo scheletro

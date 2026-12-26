@@ -5011,7 +5011,6 @@ ui-environment-inventory-settings = Réglage de l'inventaire
 build-ui-contents-reset-scripts = Réinit. scripts
 common-reset = Réinitialiser
 ui-context-reset-camera = Réinitialiser la caméra
-ui-bars-reset-camera-esc = Réinitialiser la caméra (Échap)
 ui-context-reset-mesh-lod = Réinitialiser le LOD du maillage
 ui-context-reset-mesh-lod-2 = Réinitialiser le LOD du mesh
 ui-context-reset-skeleton = Réinitialiser le squelette

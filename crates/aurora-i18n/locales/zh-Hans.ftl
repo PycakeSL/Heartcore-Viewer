@@ -4330,7 +4330,6 @@ ui-environment-inventory-settings = 库存设置
 build-ui-contents-reset-scripts = 重置脚本
 common-reset = 重置
 ui-context-reset-camera = 重置相机
-ui-bars-reset-camera-esc = 重置相机（Esc）
 ui-context-reset-mesh-lod = 重置网格模型细节层次
 ui-context-reset-mesh-lod-2 = 重置网格模型细节层次
 ui-context-reset-skeleton = 重置骨架

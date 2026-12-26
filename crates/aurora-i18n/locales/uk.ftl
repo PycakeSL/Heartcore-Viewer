@@ -4410,7 +4410,6 @@ ui-environment-inventory-settings = Налаштування з інвентар
 build-ui-contents-reset-scripts = Скинути скрипти
 common-reset = Скинути
 ui-context-reset-camera = Скинути камеру
-ui-bars-reset-camera-esc = Скинути камеру (Esc)
 ui-context-reset-mesh-lod = Скинути LOD меша
 ui-context-reset-mesh-lod-2 = Скинути LOD меша
 ui-context-reset-skeleton = Скинути скелет

@@ -4342,7 +4342,6 @@ ui-environment-inventory-settings = Envanter ayarları
 build-ui-contents-reset-scripts = Komut Dosyalarını Sıfırla
 common-reset = Sıfırla
 ui-context-reset-camera = Kamerayı Sıfırla
-ui-bars-reset-camera-esc = Kamerayı sıfırla (Esc)
 ui-context-reset-mesh-lod = Örgü LOD'unu Sıfırla
 ui-context-reset-mesh-lod-2 = Örgü LOD'unu Sıfırla
 ui-context-reset-skeleton = İskeleti Sıfırla

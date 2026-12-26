@@ -4932,7 +4932,6 @@ ui-environment-inventory-settings = インベントリ設定
 build-ui-contents-reset-scripts = スクリプトのリセット
 common-reset = リセット
 ui-context-reset-camera = カメラをリセット
-ui-bars-reset-camera-esc = カメラをリセット（Esc）
 ui-context-reset-mesh-lod = メッシュのＬＯＤをリセット
 ui-context-reset-mesh-lod-2 = メッシュのＬＯＤをリセット
 ui-context-reset-skeleton = スケルトンをリセット

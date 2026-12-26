@@ -143,7 +143,6 @@ pub enum BarAction {
     ToggleMouselook,
     SitGround,
     StandUp,
-    ResetCamera,
     /// Teleport history (navigation bar arrows).
     TeleportBack,
     TeleportForward,
@@ -320,7 +319,6 @@ pub struct StatusInfo<'a> {
     pub quickjump: bool,
     /// Show Friends Only is on (World › Show Friends only).
     pub friends_only: bool,
-    pub show_name_tags: bool,
     /// The fly override is on (Me › Fly override).
     pub fly_override: bool,
     /// Photos are taken without the shutter sound nor the snapshot
@@ -1367,14 +1365,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         ) {
             *action = BarAction::ToggleFriendsOnly;
         }
-        if menu::command(ui, p, "ui-bars-immersive-hide-tags").check(
-            "label-off",
-            aurora_i18n::tr!("ui-bars-immersive-hide-tags"),
-            !st.show_name_tags,
-            true,
-        ) {
-            *action = BarAction::ToggleNameTags;
-        }
         menu::separator(ui, p);
         // The Legacy Viewer's View › Camera Controls and Movement Controls: checked
         // while shown, a click toggles them as the toolbar buttons do
@@ -1404,17 +1394,10 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
                 toggle: true,
             };
         }
-        if menu::command(ui, p, "common-mouselook-m").item("eye-filled", aurora_i18n::tr!("common-mouselook-m")) {
-            *action = BarAction::ToggleMouselook;
-        }
-        if menu::command(ui, p, "ui-bars-reset-camera-esc").item("camera-filled", aurora_i18n::tr!("ui-bars-reset-camera-esc")) {
-            *action = BarAction::ResetCamera;
-        }
         let photo = crate::keybinds::chord_label("KeyS", true, false, true);
         if menu::command(ui, p, "photo-title").item_keys("photo-filled", aurora_i18n::tr!("photo-title"), &photo) {
             *action = BarAction::PhotoWindow;
         }
-        command_entry(ui, p, panels, action, "snapshot_to_disk", None);
         // Phototools (menu_viewer.xml `phototools_item_call`, alt|P)
         let phototools = crate::keybinds::chord_label("KeyP", false, true, false);
         if menu::command(ui, p, "toolbar-command-phototools").item_keys(
@@ -1430,10 +1413,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
     });
     if advanced {
         menu::command(ui, p, "common-advanced").submenu("adjustments-filled", aurora_i18n::tr!("common-advanced"), true, |ui| {
-            let graphics = aurora_i18n::tr!("ui-bars-graphics-preferences");
-            menu::identified(ui, "graphics", |ui| {
-                flip_window(ui, p, "settings-filled", graphics, super::options::WINDOW, &mut panels.settings)
-            });
             window_entry(ui, p, panels, action, "quickprefs");
             command_entry(ui, p, panels, action, "gaming_mode", Some(st.toggles.gaming_mode));
             // Advanced.ShowDebugSettings
@@ -3237,7 +3216,7 @@ mod tests {
         assert!(!panels.web_browser);
         assert!(super::super::toolbar::ready("RFO"));
         assert!(matches!(run_command(&ctx, "RFO", &mut panels), BarAction::ToggleFriendsOnly));
-        // World › Hide name tags' button
+        // the "Hide name tags" button
         assert!(super::super::toolbar::ready("name_tags"));
         assert!(matches!(run_command(&ctx, "name_tags", &mut panels), BarAction::ToggleNameTags));
         // Show User Interface and Show HUDs' buttons
