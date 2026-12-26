@@ -972,14 +972,6 @@ fn history(cx: &mut Cx) {
             tr!("ui-options-chat-logs-show-help"),
             &field!(log_show_history),
         );
-        // FSIMChatHistoryFade, adapted (`conversation_options::faded`)
-        cx.slider(
-            tr!("ui-options-history-fade"),
-            tr!("ui-options-history-fade-hint"),
-            &field!(conversation_options.history_fade),
-            crate::ui::chat::conversation_options::FADE_MIN..=1.0,
-            "",
-        );
         // Legacy Viewer › Chat (FSRestoreOpenIMs)
         cx.toggle(tr!("ui-options-reopen-ims"), tr!("ui-options-reopen-ims-help"), &field!(reopen_ims));
         // FSOpenIMContainerOnOfflineMessage, just above it in the Legacy panel

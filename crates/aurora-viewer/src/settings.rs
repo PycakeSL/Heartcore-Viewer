@@ -3450,7 +3450,6 @@ impl Settings {
             *opacity = if opacity.is_finite() { opacity.clamp(0.0, 1.0) } else { default };
         }
         self.im_toast_seconds = self.im_toast_seconds.clamp(3.0, 60.0);
-        self.conversation_options.sanitize();
         self.toast_gap = toast_gap(self.toast_gap);
         if !self.notification_width.is_finite() || self.notification_width < 0.0 {
             self.notification_width = 0.0;

@@ -30,10 +30,6 @@
 //!   indra/llui/llurlentry.cpp, strings.xml AgentNameSubst);
 //! - FSIMSystemMessageBrackets: the system's lines in brackets
 //!   (FSChatHistory::appendMessage);
-//! - FSIMChatHistoryFade, adapted: the Legacy Viewer fades the instant
-//!   messages it copies into the nearby chat (FIRE-2899) and the times of
-//!   history lines in its plain-text look, neither of which Aurora has; here
-//!   it fades the history lines themselves, which both viewers already grey;
 //! - FSOpenIMContainerOnOfflineMessage: the Conversations window opens when
 //!   messages kept while we were offline arrive (LLIMMgr::addMessage,
 //!   llimview.cpp; the flag is `Social::offline_ims`).
@@ -50,9 +46,6 @@ use std::collections::HashSet;
 use std::sync::RwLock;
 use uuid::Uuid;
 
-/// The least a history line fades to (FSIMChatHistoryFade's min_val).
-pub const FADE_MIN: f32 = 0.25;
-
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -66,9 +59,6 @@ pub struct Settings {
     pub show_you: bool,
     /// FSIMSystemMessageBrackets (off).
     pub system_brackets: bool,
-    /// How visible the history lines stay, `FADE_MIN` to 1. 1 by default:
-    /// the history keeps the grey both viewers give it (see the module).
-    pub history_fade: f32,
     /// FSOpenIMContainerOnOfflineMessage (off).
     pub open_on_offline: bool,
 }
@@ -80,18 +70,8 @@ impl Settings {
         moderator_text: FontStyle::Bold,
         show_you: false,
         system_brackets: false,
-        history_fade: 1.0,
         open_on_offline: false,
     };
-
-    /// A fade out of its range (an edited file) comes back into it.
-    pub fn sanitize(&mut self) {
-        self.history_fade = if self.history_fade.is_finite() {
-            self.history_fade.clamp(FADE_MIN, 1.0)
-        } else {
-            1.0
-        };
-    }
 }
 
 impl Default for Settings {
@@ -184,15 +164,6 @@ pub(super) fn you(s: &Settings, line: &ChatLine) -> Option<&'static str> {
 /// own runs, outside the text its links are found in.
 pub(super) fn system_brackets(s: &Settings, radar: bool) -> bool {
     s.system_brackets && !radar
-}
-
-/// The colour of a history line, faded.
-pub(super) fn faded(s: &Settings, color: egui::Color32) -> egui::Color32 {
-    if s.history_fade >= 1.0 {
-        color
-    } else {
-        color.gamma_multiply(s.history_fade.clamp(FADE_MIN, 1.0))
-    }
 }
 
 #[cfg(test)]
@@ -294,22 +265,6 @@ mod tests {
         assert!(system_brackets(&s, false));
         // the radar's alerts, and friends online or offline (CHAT_TYPE_RADAR)
         assert!(!system_brackets(&s, true));
-    }
-
-    #[test]
-    fn history_fade_stays_in_its_range() {
-        let grey = egui::Color32::from_gray(200);
-        let mut s = Settings::DEFAULT;
-        assert_eq!(faded(&s, grey), grey, "1 by default: no change");
-        s.history_fade = 0.5;
-        assert_eq!(faded(&s, grey), grey.gamma_multiply(0.5));
-        s.history_fade = 0.0;
-        assert_eq!(faded(&s, grey), grey.gamma_multiply(FADE_MIN), "never below the range");
-        for (from, to) in [(0.0, FADE_MIN), (3.0, 1.0), (f32::NAN, 1.0), (0.6, 0.6)] {
-            s.history_fade = from;
-            s.sanitize();
-            assert_eq!(s.history_fade, to);
-        }
     }
 
     #[test]

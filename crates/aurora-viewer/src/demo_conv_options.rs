@@ -12,9 +12,9 @@
 //!   660: a conference; frame 700: Tess Touch writes privately; frame 760:
 //!   the moderator and we write in Aurora Builders.
 //!
-//! `on`: every option on for the run, nothing saved: moderators' names bold and their text
-//! in italics, "(You)", brackets, history faded to 0.4, and the window
-//! opening on the offline messages. `group` or `nova` opens that
+//! `on`: every option on for the run, nothing saved: moderators' names bold
+//! and their text in italics, "(You)", brackets, and the window opening on
+//! the offline messages. `group` or `nova` opens that
 //! conversation at frame 780.
 
 use super::{DEMO_FRIEND, DEMO_GROUP1, DEMO_GROUP3, DEMO_NOVA};
@@ -81,7 +81,6 @@ pub fn force(s: &mut Settings) {
         moderator_text: FontStyle::Italic,
         show_you: true,
         system_brackets: true,
-        history_fade: 0.4,
         open_on_offline: true,
     };
 }

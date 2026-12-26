@@ -1156,15 +1156,13 @@ fn hhmm_in(t: std::time::SystemTime, twelve: bool) -> String {
 
 /// Color of the name and text of a history line: Firestorm greys what comes
 /// from the transcript (ChatHistoryMessageFromLog) and gives the chat
-/// server's replay its own tone (ChatHistoryMessageFromServerLog), faded
-/// as Preferences › Chat asks (`conversation_options::faded`).
+/// server's replay its own tone (ChatHistoryMessageFromServerLog).
 pub(crate) fn history_tone(p: &Palette, origin: Origin) -> Option<Color32> {
-    let tone = match origin {
-        Origin::Live => return None,
-        Origin::Log => p.muted_dim,
-        Origin::ServerLog => p.muted_dim.lerp_to_gamma(p.success, 0.3),
-    };
-    Some(conversation_options::faded(&conversation_options::current(), tone))
+    match origin {
+        Origin::Live => None,
+        Origin::Log => Some(p.muted_dim),
+        Origin::ServerLog => Some(p.muted_dim.lerp_to_gamma(p.success, 0.3)),
+    }
 }
 
 /// `message_emphasis`, with a moderator's text style

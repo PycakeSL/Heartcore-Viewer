@@ -320,7 +320,6 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
         "auto-replace" => row(Page::Chat, 6, tr!("ui-options-auto-replace-on")),
         // the conversation options (AURORA_DEMO_CONV_OPTIONS)
         "conversation-options" => row(Page::Chat, 0, tr!("ui-options-highlight-moderators")),
-        "history-fade" => row(Page::Chat, 3, tr!("ui-options-history-fade")),
         // how the Conversations list marks an unread one (AURORA_DEMO_UNREAD_MARK)
         "unread-mark" => row(Page::Chat, 0, tr!("ui-options-unread-mark")),
         "script-errors" => row(Page::Chat, 0, tr!("ui-options-script-errors-in-chat")),
