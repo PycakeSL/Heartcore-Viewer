@@ -132,18 +132,6 @@ impl Session<'_> {
                 m.ex_block.other_id = *other;
                 self.send_main(&m, true);
             }
-            NetCommand::OfferCallingCard { handle, dest, transaction } => {
-                // LLAvatarGiveCard: to the simulator of the avatar's region
-                let mut m = OfferCallingCard::default();
-                m.agent_data.agent_id = self.agent_id();
-                m.agent_data.session_id = self.session_id();
-                m.agent_block.dest_id = *dest;
-                m.agent_block.transaction_id = *transaction;
-                match self.sim_for_handle(*handle) {
-                    Some(addr) => self.send(addr, &m, true),
-                    None => log::warn!("calling card for {dest}: region {handle:#x} not connected"),
-                }
-            }
             NetCommand::AnswerCallingCard {
                 handle,
                 transaction,
@@ -424,10 +412,6 @@ impl Session<'_> {
                     handle,
                 },
             );
-        } else if id == AcceptCallingCard::ID {
-            emit(self.sh, NetEvent::CallingCardAnswered { accepted: true });
-        } else if id == DeclineCallingCard::ID {
-            emit(self.sh, NetEvent::CallingCardAnswered { accepted: false });
         } else {
             return Ok(false);
         }

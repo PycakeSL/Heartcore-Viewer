@@ -11,11 +11,8 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Calling cards between residents: "Give calling card" of an avatar's
-//! menu, the offers we receive and the answers to ours. Port of
-//! LLAvatarGiveCard (indra/newview/llviewermenu.cpp) and of
-//! process_offer_callingcard, callingcard_offer_callback,
-//! process_accept_callingcard and process_decline_callingcard
+//! Calling cards other residents offer us, and our answers. Port of
+//! process_offer_callingcard and callingcard_offer_callback
 //! (indra/newview/llviewermessage.cpp), originally LGPL 2.1. The card itself
 //! is created by the server in the Calling Cards folder the acceptance names,
 //! and reaches the inventory as any other new item. A card that names its
@@ -37,37 +34,6 @@ impl World {
         let names = &self.social.avatar_names;
         self.inventory
             .name_calling_cards(|id| names.get_in(super::names::NameScope::Roster, &id).map(|n| n.user_name()))
-    }
-
-    /// LLAvatarGiveCard: an avatar in sight, whose name and region we know,
-    /// gets OfferCallingCard through the simulator of its region
-    /// ("OfferedCard"); otherwise "CantOfferCallingCard".
-    pub fn offer_calling_card(&mut self, dest: Uuid) {
-        let target = self
-            .objects
-            .index_of_uuid(&dest)
-            .and_then(|i| self.objects.get(i))
-            .filter(|o| o.is_avatar() && o.full_id != self.agent_id)
-            .and_then(|o| Some((o.display_name()?, o.key.region)))
-            .filter(|(_, region)| self.regions.contains_key(region));
-        let title = aurora_i18n::tr!("world-calling-card-title");
-        match target {
-            Some((name, handle)) => {
-                self.groups.out.push(NetCommand::OfferCallingCard {
-                    handle,
-                    dest,
-                    transaction: Uuid::new_v4(),
-                });
-                let text = aurora_i18n::tr!("world-calling-card-offered", name = name.clone());
-                let id = self.notifications.push(Kind::Info, title, text, Data::None);
-                self.notifications
-                    .link_name(id, name, super::notifications::NameTarget::Avatar(dest));
-            }
-            None => {
-                let text = aurora_i18n::tr!("world-calling-card-cannot-offer");
-                self.notifications.push(Kind::Alert, title, text, Data::None);
-            }
-        }
     }
 
     /// process_offer_callingcard: from an avatar in sight only (its name
@@ -111,20 +77,6 @@ impl World {
             self.auto_im(from, Uuid::nil(), &text);
         }
     }
-
-    /// CallingCardAccepted / CallingCardDeclined.
-    pub(super) fn on_calling_card_answer(&mut self, accepted: bool) {
-        let text = if accepted {
-            aurora_i18n::tr!("world-calling-card-accepted")
-        } else {
-            aurora_i18n::tr!("world-calling-card-declined")
-        };
-        let id = self
-            .notifications
-            .push(Kind::Info, aurora_i18n::tr!("world-calling-card-title"), text, Data::None);
-        let notice = self.notice_of(id, super::attention::Open::Notifications);
-        self.ask_attention(super::attention::Cause::Notice, notice);
-    }
 }
 
 #[cfg(test)]
@@ -141,24 +93,6 @@ mod tests {
         }
         w.take_social_commands();
         w
-    }
-
-    #[test]
-    fn our_card_goes_to_an_avatar_in_sight_and_not_to_an_unknown_one() {
-        let mut w = world();
-        let wolf = crate::demo::DEMO_LOUP;
-        w.offer_calling_card(wolf);
-        let sent = w.take_social_commands();
-        assert!(
-            sent.iter()
-                .any(|c| matches!(c, NetCommand::OfferCallingCard { dest, transaction, .. } if *dest == wolf && !transaction.is_nil())),
-            "{sent:?}"
-        );
-        assert_eq!(w.notifications.list.last().map(|n| n.kind), Some(Kind::Info));
-        // nobody in sight with that id: "CantOfferCallingCard", nothing sent
-        w.offer_calling_card(Uuid::from_u128(0xdead));
-        assert!(w.take_social_commands().is_empty());
-        assert_eq!(w.notifications.list.last().map(|n| n.kind), Some(Kind::Alert));
     }
 
     #[test]

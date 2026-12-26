@@ -998,7 +998,6 @@ impl App {
                 self.set_partial_block(owner, crate::world::partial_blocks::Part::Sound(flag), blocked)
             }
             CtxAction::InviteToGroup(id) => self.group_profile_ui.invite.choose_group(vec![id]),
-            CtxAction::GiveCallingCard(id) => self.world.offer_calling_card(id),
             CtxAction::ToggleBlockObject { id, name } => {
                 if let Err(e) = self.world.toggle_block_object(id, &name) {
                     self.world.system_message(e);

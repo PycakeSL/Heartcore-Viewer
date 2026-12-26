@@ -480,11 +480,6 @@ pub enum NetEvent {
         transaction: Uuid,
         handle: RegionHandle,
     },
-    /// Our calling card was accepted or declined (AcceptCallingCard /
-    /// DeclineCallingCard from the simulator).
-    CallingCardAnswered {
-        accepted: bool,
-    },
     /// First message of a group / conference chat session (ChatterBoxInvitation).
     SessionInvite(crate::social::SessionInvite),
     /// Reply to a session we started (ChatterBoxSessionStartReply).
@@ -1942,13 +1937,6 @@ pub enum NetCommand {
         folder: Uuid,
     },
     DeclineFriendship {
-        transaction: Uuid,
-    },
-    /// Give our calling card to an avatar, through the simulator of the
-    /// region they are in (LLAvatarGiveCard: OfferCallingCard).
-    OfferCallingCard {
-        handle: RegionHandle,
-        dest: Uuid,
         transaction: Uuid,
     },
     /// Answer a calling card offer, to the simulator that brought it

@@ -342,9 +342,8 @@ pub struct Facts {
     /// are greyed (menu_avatar_other.xml, menu_attachment_other.xml:
     /// `RLV.CanShowName`).
     pub name_hidden: bool,
-    /// RLVa `@shownames` is set, whoever the resident is: the handlers of
-    /// LLAvatarGiveCard and FSAddToContactSet (llviewermenu.cpp) do nothing
-    /// then, for an `@shownames:<uuid>` exception too.
+    /// RLVa `@shownames` is set, whoever the resident is: the handler of
+    /// FSAddToContactSet (llviewermenu.cpp) does nothing then, for an `@shownames:<uuid>` exception too.
     pub names_hidden: bool,
     /// EditLinkedParts.
     pub edit_linked: bool,
@@ -556,8 +555,6 @@ pub enum CtxAction {
     /// "Invite to group" (LLAvatarActions::inviteToGroup): the groups where
     /// we may invite, then the chosen group's invitation window.
     InviteToGroup(Uuid),
-    /// "Give calling card" (LLAvatarGiveCard: OfferCallingCard).
-    GiveCallingCard(Uuid),
     /// "Create landmark" where the agent is (About Land's Landmark).
     CreateLandmark,
     /// "Set Home to Here" (LLWorldSetHomeLocation): About Land's bottom bar.

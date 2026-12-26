@@ -695,7 +695,7 @@ fn sound_block_items(ui: &mut Builder, f: &Facts, owner: Uuid) {
 /// actions direct and technical/safety actions out of their click path.
 ///
 /// `@shownames` (issue #3547): the Legacy Viewer greys View profile, Add
-/// friend, Add to set, IM, Give calling card, Call and Invite to group with
+/// friend, Add to set, IM, Call and Invite to group with
 /// `RLV.CanShowName` (menu_avatar_other.xml; the handlers LLAvatarSendIM,
 /// LLAvatarAddFriend, LLAvatarAddContact, LLAvatarInviteToGroup, ShowAgentProfile
 /// and enable_avatar_call, indra/newview/llviewermenu.cpp, test it again).
@@ -726,15 +726,6 @@ fn avatar_social_items(ui: &mut Builder, f: &Facts, id: Uuid) {
         aurora_i18n::tr!("ui-context-send-im"),
         !f.im_blocked && named,
         CtxAction::Im(id),
-    );
-    // Avatar.GiveCard (RLV.CanShowName). Its handler (LLAvatarGiveCard)
-    // does nothing while `@shownames` is set, for an exception too: greyed
-    // here, where the Legacy Viewer leaves an entry that does nothing.
-    ui.item_if(
-        "id-filled",
-        aurora_i18n::tr!("ui-context-give-my-calling-card"),
-        named && !f.names_hidden,
-        CtxAction::GiveCallingCard(id),
     );
     // Avatar.EnableCall: enable_avatar_call tests canShowName first
     ui.item_if(
@@ -1729,7 +1720,6 @@ mod tests {
                 "common-become-friends",
                 "ui-context-add-to-contact-set>",
                 "ui-context-send-im",
-                "ui-context-give-my-calling-card",
                 "common-voice-call",
                 "ui-context-invite-to-group",
                 "common-offer-teleport",
@@ -2206,7 +2196,6 @@ mod tests {
             "common-become-friends",
             "ui-context-add-to-contact-set",
             "ui-context-send-im",
-            "ui-context-give-my-calling-card",
             "common-voice-call",
             "ui-context-invite-to-group",
             "common-offer-teleport",
@@ -2342,10 +2331,6 @@ mod tests {
             let invite = find(world_menu(&target, &f, Vec3::ZERO), "ui-context-invite-to-group");
             assert!(invite.enabled);
             assert!(matches!(invite.kind, Kind::Action(CtxAction::InviteToGroup(i)) if i == id));
-            // "Give calling card": enabled, OfferCallingCard to them
-            let card = find(world_menu(&target, &f, Vec3::ZERO), "ui-context-give-my-calling-card");
-            assert!(card.enabled);
-            assert!(matches!(card.kind, Kind::Action(CtxAction::GiveCallingCard(i)) if i == id));
             // "Add to contact set": each set, then a new one
             let sets = find(world_menu(&target, &f, Vec3::ZERO), "ui-context-add-to-contact-set");
             let Kind::Submenu(rows) = sets.kind else {

@@ -3728,10 +3728,6 @@ impl World {
                 self.on_calling_card_offer(from, transaction, handle);
                 None
             }
-            NetEvent::CallingCardAnswered { accepted } => {
-                self.on_calling_card_answer(accepted);
-                None
-            }
             ev @ (NetEvent::Groups(_)
             | NetEvent::ActiveGroup { .. }
             | NetEvent::GroupDropped(_)
