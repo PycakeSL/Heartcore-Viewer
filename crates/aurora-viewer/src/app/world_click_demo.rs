@@ -51,7 +51,6 @@ impl App {
             self.panels.ao = false;
             self.panels.chat = false;
             self.panels.people = false;
-            self.panels.perf = false;
             self.panels.minimap = false;
             self.panels.inventory = false;
             self.panels.settings = false;

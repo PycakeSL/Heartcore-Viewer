@@ -55,7 +55,6 @@ impl App {
                 self.panels.people = true;
                 self.panels.people_tab = 0;
             }
-            self.panels.perf = false;
             self.settings.bridge.entry(self.world.agent_id).or_default().enabled =
                 std::env::var("AURORA_DEMO_MOVELOCK").is_ok_and(|mode| mode != "off");
             if std::env::var("AURORA_DEMO_MOVELOCK").is_ok_and(|mode| mode.starts_with("native")) {

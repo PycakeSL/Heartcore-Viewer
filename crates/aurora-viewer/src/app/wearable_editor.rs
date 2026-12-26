@@ -252,7 +252,6 @@ impl App {
         }
         self.open_wearable_editor(id);
         self.panels.inventory = false;
-        self.panels.perf = false;
         if let Some(draft) = &mut self.wearable_ui.draft
             && matches!(variant, "dirty" | "save" | "preview")
         {

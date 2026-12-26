@@ -87,7 +87,6 @@ impl Saved {
         let values = Self::capture(&quality.sanitized());
         s.choose(|s| {
             values.write(s);
-            crate::settings::autotune::Hold::chosen(s);
         });
     }
 }

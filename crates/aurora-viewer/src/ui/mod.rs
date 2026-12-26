@@ -173,7 +173,6 @@ pub mod worldmap;
 #[derive(Debug, Clone)]
 pub struct Panels {
     pub chat: bool,
-    pub perf: bool,
     pub debug_settings: bool,
     /// Advanced › Region console (SimConsoleAsync, estate managers).
     pub sim_console: bool,
@@ -263,11 +262,9 @@ impl Panels {
     /// The panels of a new session: those the settings recorded at the last
     /// exit, or, without a settings file, the first-launch layout of
     /// `Settings::default` (the radar, the mini-map and Conversations).
-    /// Performance opens only if Preferences ask for it (`show_perf`).
     pub fn from_settings(settings: &crate::settings::Settings) -> Panels {
         Panels {
             chat: settings.show_chat,
-            perf: settings.show_perf,
             debug_settings: false,
             sim_console: false,
             group_titles: false,
@@ -361,7 +358,6 @@ mod tests {
     fn open(panels: &Panels) -> Vec<&'static str> {
         [
             ("chat", panels.chat),
-            ("perf", panels.perf),
             ("people", panels.people),
             ("minimap", panels.minimap),
             ("world_map", panels.world_map),
@@ -424,8 +420,8 @@ mod tests {
         assert!(!Panels::from_settings(&settings).contacts);
     }
 
-    /// The radar in the top left corner, the mini-map in the top right one
-    /// with Performance under it, Conversations in the bottom right one:
+    /// The radar in the top left corner, the mini-map in the top right one,
+    /// Conversations in the bottom right one:
     /// inside the work area and apart, each at the same gap from the bars,
     /// the edges and its neighbor, down to a 1280 x 720 window.
     #[test]
@@ -437,12 +433,8 @@ mod tests {
             assert!(work.top() > screen.top() && work.bottom() < screen.bottom());
             let radar = egui::Rect::from_min_size(super::people::default_pos(work), super::people::AURORA_SIZE);
             let map = super::minimap::default_rect(work);
-            let perf = egui::Rect::from_min_size(
-                super::perf::default_pos(work, super::perf::WINDOW_W),
-                egui::vec2(super::perf::WINDOW_W + super::perf::SIDES, super::perf::WINDOW_H),
-            );
             let chat = super::chat::default_rect(work);
-            let windows = [("radar", radar), ("map", map), ("perf", perf), ("chat", chat)];
+            let windows = [("radar", radar), ("map", map), ("chat", chat)];
             for (i, (name, rect)) in windows.iter().enumerate() {
                 assert!(
                     work.shrink(GAP - 0.01).contains_rect(*rect),
@@ -462,9 +454,6 @@ mod tests {
             let column = super::bars::islands::HEIGHT + super::bars::islands::MARGIN;
             assert_eq!(map.right_top(), work.right_top() + egui::vec2(-GAP - column, GAP));
             assert_eq!(chat.right_bottom(), work.right_bottom() - egui::Vec2::splat(GAP));
-            // Performance stands under the mini-map, on its right edge
-            assert_eq!(perf.top(), map.bottom() + GAP);
-            assert_eq!(perf.right(), map.right());
         }
         // "Search", closed at first: opened, it stands in the middle,
         // inside the work area, and hides none of these windows entirely
@@ -475,16 +464,10 @@ mod tests {
             assert_eq!(search.size(), egui::vec2(900.0, 600.0), "{width} x {height}");
             assert!(work.shrink(GAP - 0.01).contains_rect(search), "{width} x {height}: {search:?}");
             assert!((search.center() - work.center()).length() <= 1.0, "{width} x {height}: {search:?}");
-            let perf_pos = super::perf::default_pos(work, super::perf::WINDOW_W);
-            let perf = egui::Rect::from_min_size(
-                perf_pos,
-                egui::vec2(super::perf::WINDOW_W + super::perf::SIDES, super::perf::WINDOW_H),
-            );
             let radar = egui::Rect::from_min_size(super::people::default_pos(work), super::people::AURORA_SIZE);
             for (name, rect) in [
                 ("radar", radar),
                 ("map", super::minimap::default_rect(work)),
-                ("perf", perf),
                 ("chat", super::chat::default_rect(work)),
             ] {
                 // a strip wide enough to read and to click stays beside it
@@ -504,12 +487,12 @@ mod tests {
     #[test]
     fn a_saved_session_reopens_its_own_windows() {
         let saved: Settings = serde_json::from_str(
-            r#"{"show_chat":true,"show_perf":true,"show_people":false,"show_minimap":false,
+            r#"{"show_chat":true,"show_people":false,"show_minimap":false,
                 "show_inventory":true,"people_tab":1,"radar":{"show_minimap":true}}"#,
         )
         .expect("saved settings");
         let panels = Panels::from_settings(&saved);
-        assert_eq!(open(&panels), ["chat", "perf", "inventory"]);
+        assert_eq!(open(&panels), ["chat", "inventory"]);
         assert_eq!(panels.people_tab, 1);
         assert!(saved.radar.show_minimap);
     }

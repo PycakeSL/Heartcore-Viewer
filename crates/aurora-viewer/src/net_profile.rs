@@ -66,7 +66,7 @@ pub struct NetPeriod {
     pub cache_misses: u64,
 }
 
-/// What the Performance window keeps beyond the last period.
+/// What is kept beyond the last period.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct NetTotals {
     /// The last input delay measured (periods without a key change keep it).

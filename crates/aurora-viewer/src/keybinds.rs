@@ -513,7 +513,6 @@ pub enum Action {
     RegionEstate,
     /// "Search" (Firestorm Ctrl+F, menu_viewer.xml).
     Search,
-    Performance,
     Preferences,
     /// Hide or show the interface (Firestorm's View › Show User Interface,
     /// Alt+Shift+U, `View.ToggleUI`).
@@ -919,7 +918,6 @@ pub fn sections() -> &'static Vec<(&'static str, Vec<(Action, &'static str)>)> {
                     (Action::TeleportHome, aurora_i18n::tr!("keybinds-teleport-home")),
                     (Action::RegionEstate, aurora_i18n::tr!("region-title")),
                     (Action::Search, aurora_i18n::tr!("search-title")),
-                    (Action::Performance, aurora_i18n::tr!("common-performance")),
                     (Action::Preferences, aurora_i18n::tr!("common-preferences")),
                     (Action::ToggleInterface, aurora_i18n::tr!("keybinds-hide-interface")),
                     (Action::ToggleUiFeature, aurora_i18n::tr!("keybinds-ui-feature")),
@@ -1406,7 +1404,6 @@ impl KeyBindings {
                 ],
             ),
             (Action::Search, [kmod(K::KeyF, true, false), None]),
-            (Action::Performance, [kmod(K::Digit1, true, true), None]),
             (Action::Preferences, [kmod(K::KeyP, true, false), None]),
             // menu_viewer.xml: Show User Interface, shortcut="alt|shift|U"
             (Action::ToggleInterface, [kalt(K::KeyU, false, true), None]),
@@ -3369,7 +3366,6 @@ mod tests {
             (Action::TeleportHistory, (false, false, true), [K::KeyH; 4]),
             (Action::TeleportHome, (true, true, false), [K::KeyH; 4]),
             (Action::Search, (true, false, false), [K::KeyF; 4]),
-            (Action::Performance, (true, true, false), [K::Digit1; 4]),
             (Action::Preferences, (true, false, false), [K::KeyP; 4]),
             (Action::Import, (true, false, false), [K::KeyU; 4]),
             (Action::ShowTransparency, (true, false, true), [K::KeyT; 4]),

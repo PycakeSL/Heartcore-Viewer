@@ -123,6 +123,5 @@ impl App {
                 .insert(root, order);
         }
         self.panels.wearable_favorites = true;
-        self.panels.perf = false;
     }
 }

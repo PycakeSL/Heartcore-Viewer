@@ -777,7 +777,7 @@ impl App {
                 Screen::World => "world",
             },
             fps: self.perf.fps,
-            frame_ms: self.perf.frames.avg,
+            frame_ms: self.perf.frame_ms,
             window: (size.width, size.height),
             preset: match crate::graphics_presets::Preset::matching(&self.settings) {
                 Some(crate::graphics_presets::Preset::Potato) => "potato",

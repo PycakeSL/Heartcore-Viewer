@@ -290,7 +290,6 @@ impl App {
             self.library_demo_seeded = true;
             self.panels.chat = false;
             self.panels.people = false;
-            self.panels.perf = false;
             self.panels.minimap = false;
             self.panels.ao = false;
             let inventory_drag = crate::demo::texture_library::inventory_drag_enabled();

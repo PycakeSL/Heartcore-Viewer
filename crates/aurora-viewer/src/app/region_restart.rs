@@ -624,7 +624,6 @@ impl App {
             }
         }
         // the screenshots show the alert alone
-        self.panels.perf = false;
         self.panels.chat = false;
         self.panels.people = false;
     }

@@ -23,14 +23,13 @@
 //! The controls of the top bar's glass islands, laid over the world instead
 //! of a full-width band (`top.rs` places them, `place.rs` has the place
 //! island): the account (picture with the online status, balance) and the
-//! system (SLT clock, latency, frame rate, Firestorm's traffic indicator,
-//! media and volume, a detailed tooltip).
+//! system (SLT clock, latency, frame rate, media and volume, a detailed
+//! tooltip).
 //! The islands keep the windows' blur, sampled within their rectangles
 //! (`widgets::island_shape`): no extra GPU pass.
 
 use super::{BarAction, StatusInfo, clock, paint_icon, status_color, status_menu_body, status_shape, status_tip};
 use crate::theme::Palette;
-use crate::ui::Panels;
 use crate::ui::icons::Icons;
 use crate::ui::menu;
 use egui::{Color32, FontId, Id, Pos2, Rect, Sense, Stroke, Vec2};
@@ -237,7 +236,8 @@ fn readout(
     color: Color32,
     clickable: bool,
 ) -> egui::Response {
-    let resp = ui.interact(rect, id, if clickable { Sense::click() } else { Sense::hover() });
+    // (a click each: the right click opens the menu of every readout)
+    let resp = ui.interact(rect, id, Sense::click());
     let hot = clickable && resp.hovered();
     slot_face(ui, p, rect, hot, false);
     let icon_rect = Rect::from_center_size(
@@ -435,8 +435,6 @@ fn readouts(st: &StatusInfo) -> Readouts {
 
 /// The size of the readouts' text.
 const READOUT: f32 = 12.0;
-/// The traffic indicator's curve.
-const NET_W: f32 = 36.0;
 
 /// What the system island shows, left to right.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -444,8 +442,6 @@ pub(super) enum Item {
     Clock,
     Ping,
     Fps,
-    /// Firestorm's traffic indicator (ShowNetStats).
-    Net,
     Media,
     Music,
     Volume,
@@ -463,19 +459,13 @@ fn item_width(ui: &egui::Ui, texts: &Readouts, item: Item) -> f32 {
             };
             readout_width(held_width(ui, Id::unique(("bars_readout", item)), &texts.fps, READOUT)) + tag
         }
-        Item::Net => readout_width(NET_W),
         Item::Media | Item::Music | Item::Volume => SLOT,
     }
 }
 
-/// The width of one of the system's controls, 0 for the traffic indicator
-/// while it is off (Preferences › Interface).
+/// The width of one of the system's controls.
 pub(super) fn system_part_width(ui: &egui::Ui, st: &StatusInfo, item: Item) -> f32 {
-    if item == Item::Net && !st.net_stats {
-        0.0
-    } else {
-        PAD * 2.0 + item_width(ui, &readouts(st), item)
-    }
+    PAD * 2.0 + item_width(ui, &readouts(st), item)
 }
 
 /// The frame rate's colour. Held to a rate (`StatusInfo::fps_target`): teal
@@ -524,7 +514,6 @@ pub(super) fn system_part(
     ui: &mut egui::Ui,
     p: &Palette,
     icons: &Icons,
-    panels: &mut Panels,
     st: &StatusInfo,
     audio: &mut crate::settings::AudioSettings,
     audio_ui: &mut crate::ui::audio::AudioUi,
@@ -539,7 +528,7 @@ pub(super) fn system_part(
         Item::Media => Some(TopControl::Media),
         Item::Music => Some(TopControl::Music),
         Item::Volume => Some(TopControl::Volume),
-        Item::Clock | Item::Ping | Item::Fps | Item::Net => None,
+        Item::Clock | Item::Ping | Item::Fps => None,
     };
     if let Some(control) = control {
         let mut child = ui.new_child(
@@ -563,14 +552,7 @@ pub(super) fn system_part(
             p.muted,
             false,
         ),
-        Item::Fps => frame_rate(ui, p, icons, panels, st, &texts, rect, action),
-        Item::Net => {
-            let response = traffic(ui, p, icons, st, rect);
-            if response.clicked() {
-                crate::ui::widgets::toggle_floater(ui.ctx(), "perf", &mut panels.perf);
-            }
-            response
-        }
+        Item::Fps => frame_rate(ui, p, icons, st, &texts, rect, action),
         _ => {
             let time = readout(
                 ui,
@@ -593,7 +575,7 @@ pub(super) fn system_part(
             time
         }
     };
-    menu::context_menu(&response, p, |ui| system_menu(ui, p, panels, st, action, item));
+    menu::context_menu(&response, p, |ui| system_menu(ui, p, st, action, item));
     // the demo cannot right-click: the same menu where the pointer would be
     let ctx = ui.ctx().clone();
     if item == Item::Fps
@@ -603,24 +585,19 @@ pub(super) fn system_part(
         let id = Id::unique("bars_system_demo_menu");
         let mut open = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
         let at = Pos2::new(rect.left(), slot.bottom() + MARGIN);
-        menu::popup_at(&ctx, id, at, &mut open, p, |ui| system_menu(ui, p, panels, st, action, item));
+        menu::popup_at(&ctx, id, at, &mut open, p, |ui| system_menu(ui, p, st, action, item));
         ctx.data_mut(|d| d.insert_temp(id, open));
-    }
-    // the demo cannot click: Performance opened at frame 300
-    if super::demo::get().perf && ctx.cumulative_frame_nr_for(egui::ViewportId::ROOT) == 300 && !panels.perf {
-        panels.perf = true;
     }
     // gone under a menu or the volume panel
     (AudioAction::None, item != Item::Fps && ui.rect_contains_pointer(rect))
 }
 
-/// The frame rate: a click opens Performance, the hover its own card.
+/// The frame rate: the hover opens its own card.
 #[allow(clippy::too_many_arguments)]
 fn frame_rate(
     ui: &mut egui::Ui,
     p: &Palette,
     icons: &Icons,
-    panels: &mut Panels,
     st: &StatusInfo,
     texts: &Readouts,
     rect: Rect,
@@ -638,7 +615,7 @@ fn frame_rate(
         "gauge-filled",
         galley,
         color,
-        true,
+        false,
     );
     if texts.fg {
         let tag = crate::ui::perf::fg_tag_galley(ui, READOUT);
@@ -648,39 +625,10 @@ fn frame_rate(
         let tag_rect = egui::emath::GuiRounding::round_to_pixels(tag_rect, ui.painter().pixels_per_point());
         crate::ui::perf::paint_fg_tag(ui, p, tag, tag_rect, color);
     }
-    if fps.clicked() {
-        crate::ui::widgets::toggle_floater(ui.ctx(), "perf", &mut panels.perf);
-    }
     if ui.is_enabled() {
         super::graphics::hover(&fps, p, st, action);
     }
     fps
-}
-
-/// Firestorm's traffic indicator (ShowNetStats, off by default): the
-/// network's last minute as the Performance window draws it
-/// (`perf::net_curve`, the same data), its icon in the colour of the
-/// packets lost at Firestorm's thresholds; a click opens Performance on its
-/// Network section. Firestorm draws two instant gauges (bandwidth, losses):
-/// the curve tells the same over a minute.
-fn traffic(ui: &mut egui::Ui, p: &Palette, icons: &Icons, st: &StatusInfo, rect: Rect) -> egui::Response {
-    let resp = ui.interact(rect, Id::unique("bars_island_net"), Sense::click());
-    let hot = resp.hovered();
-    slot_face(ui, p, rect, hot, false);
-    let icon_rect = Rect::from_center_size(
-        Pos2::new(rect.left() + SLOT_PAD + SYSTEM_ICON / 2.0, rect.center().y),
-        Vec2::splat(SYSTEM_ICON),
-    );
-    paint_icon(ui, icons, "arrows-down-up", icon_rect, SYSTEM_ICON, loss_color(p, st.net_loss));
-    let curve = Rect::from_min_max(
-        Pos2::new(icon_rect.right() + SLOT_PAD, rect.top() + 7.0),
-        Pos2::new(rect.right() - SLOT_PAD, rect.bottom() - 7.0),
-    );
-    crate::ui::perf::net_curve(&ui.painter().with_clip_rect(curve.expand(1.0)), p, curve, 0.0, st.perf);
-    if hot {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    resp
 }
 
 /// The right click of a readout: on the frame rate, Firestorm's graphics and
@@ -691,9 +639,9 @@ fn traffic(ui: &mut egui::Ui, p: &Palette, icons: &Icons, st: &StatusInfo, rect:
 /// indra/newview/llstatusbar.cpp), its "Show Currency Balance"
 /// (FSShowCurrencyBalanceInStatusbar) included, so a hidden balance comes
 /// back from a right click beside where it was.
-fn system_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, action: &mut BarAction, item: Item) {
+fn system_menu(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, action: &mut BarAction, item: Item) {
     match item {
-        Item::Fps => graphics_menu(ui, p, panels, st, action),
+        Item::Fps => graphics_menu(ui, p, st, action),
         Item::Clock => clock_menu(ui, p, st, action),
         _ => {}
     }
@@ -703,13 +651,10 @@ fn system_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusI
     super::balance_switch(ui, p, st, action);
 }
 
-fn graphics_menu(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusInfo, action: &mut BarAction) {
+fn graphics_menu(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, action: &mut BarAction) {
     use crate::camera::CameraPreset;
     menu::submenu(ui, p, "photo-filled", aurora_i18n::tr!("ui-bars-graphics-presets"), true, |ui| {
         super::graphics::choices(ui, p, st, action);
-        if menu::item(ui, p, "gauge-filled", aurora_i18n::tr!("ui-bars-performance-window")) {
-            crate::ui::widgets::open_floater(ui.ctx(), "perf", &mut panels.perf);
-        }
     });
     menu::submenu(ui, p, "camera-filled", aurora_i18n::tr!("ui-bars-camera-presets"), true, |ui| {
         for preset in CameraPreset::ALL {
@@ -753,21 +698,17 @@ fn clock_menu(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, action: &mut BarA
 const TIP_W: f32 = 330.0;
 /// Height of its rows (12 px text at a line height of 1.5).
 const TIP_ROW: f32 = 18.0;
-/// Height of the network's curve under its row.
-const TIP_CURVE: f32 = 28.0;
 
 /// The system island's detailed tooltip (the mockup's hover state), under
-/// the island at its right end: SLT and local time, date, latency, frame rate, losses
-/// and bandwidth with the network's last minute (`perf::net_curve`, the
-/// Performance window's data), parcel music, what the clicks do. It shows
-/// after egui's tooltip delay over the readouts and stays while the
-/// pointer goes down into it, whose network row opens Performance; a menu or the volume panel closes it.
+/// the island at its right end: SLT and local time, date, latency, frame
+/// rate, losses and bandwidth, parcel music. It shows after egui's tooltip
+/// delay over the readouts and stays while the pointer goes down into it; a
+/// menu or the volume panel closes it.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn system_tip(
     ctx: &egui::Context,
     p: &Palette,
     icons: &Icons,
-    panels: &mut Panels,
     st: &StatusInfo,
     media: crate::ui::audio::MediaState,
     island: Rect,
@@ -814,7 +755,7 @@ pub(super) fn system_tip(
     }
     let wanted = ctx
         .memory(|memory| memory.area_rect(id))
-        .map_or(TIP_ROW * 14.0 + TIP_CURVE, |rect| rect.height());
+        .map_or(TIP_ROW * 9.0, |rect| rect.height());
     let (anchor_y, above, _) = crate::ui::widgets::popup_vertical(crate::ui::bar_scale::screen(ctx), island, wanted, MARGIN);
     crate::ui::bar_scale::mark_local(ctx, egui::LayerId::new(egui::Order::Foreground, id));
     egui::Area::new(id)
@@ -837,13 +778,13 @@ pub(super) fn system_tip(
                 .show(ui, |ui| {
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
                     ui.set_width(TIP_W - 2.0 - 18.0);
-                    tip_body(ui, p, icons, panels, st, media);
+                    tip_body(ui, p, icons, st, media);
                 });
         });
 }
 
 /// The rows of the system island's tooltip.
-fn tip_body(ui: &mut egui::Ui, p: &Palette, icons: &Icons, panels: &mut Panels, st: &StatusInfo, media: crate::ui::audio::MediaState) {
+fn tip_body(ui: &mut egui::Ui, p: &Palette, icons: &Icons, st: &StatusInfo, media: crate::ui::audio::MediaState) {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
@@ -879,39 +820,20 @@ fn tip_body(ui: &mut egui::Ui, p: &Palette, icons: &Icons, panels: &mut Panels, 
         fps_color(p, shown_fps(st), st.fps_target),
     );
 
-    // the network: its row and the Performance window's curve, one button
-    let (rate_in, _) = crate::ui::perf::last_rates(st.perf);
-    let network = format!("{} · {}", loss_text(st.net_loss), rate_text(rate_in));
-    let w = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, TIP_ROW + 2.0 + TIP_CURVE + 3.0), Sense::click());
-    if resp.hovered() {
-        ui.painter().rect_filled(
-            rect.expand2(Vec2::new(4.0, 0.0)),
-            ui.visuals().window_corner_radius,
-            p.violet.gamma_multiply(0.18),
-        );
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-    }
-    let row_rect = Rect::from_min_size(rect.min, Vec2::new(w, TIP_ROW));
     // in the losses' colour once they pass Firestorm's first threshold
     let color = if st.net_loss < 1.25 { p.ink } else { loss_color(p, st.net_loss) };
-    paint_tip_row(
+    let network = format!("{} · {}", loss_text(st.net_loss), rate_text(st.net_in));
+    tip_row(
         ui,
         p,
         icons,
-        row_rect,
         "arrows-down-up",
         aurora_i18n::tr!("ui-bars-tip-network"),
         &network,
         color,
-        12.0,
     );
-    let curve = Rect::from_min_size(Pos2::new(rect.left(), row_rect.bottom() + 2.0), Vec2::new(w, TIP_CURVE));
-    crate::ui::perf::net_curve(&ui.painter().with_clip_rect(curve.expand(1.0)), p, curve, 2.0, st.perf);
-    if resp.clicked() {
-        crate::ui::widgets::open_floater(ui.ctx(), "perf", &mut panels.perf);
-    }
 
+    let w = ui.available_width();
     let music = ui
         .painter()
         .layout(media.music_status.text(), FontId::proportional(11.5), p.muted, (w - 22.0).max(1.0));
@@ -939,18 +861,6 @@ fn tip_body(ui: &mut egui::Ui, p: &Palette, icons: &Icons, panels: &mut Panels, 
             crate::ui::audio::warning_line(ui, p, icons, &crate::ui::audio::certificate_warning(issue), 11.5);
         });
     }
-
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 11.0), Sense::hover());
-    ui.painter()
-        .hline(rect.x_range(), rect.center().y, crate::ui::widgets::divider_stroke(p));
-    let hints = ui.painter().layout(
-        aurora_i18n::tr!("ui-bars-tip-hints").to_owned(),
-        FontId::proportional(11.5),
-        p.muted,
-        w,
-    );
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, hints.size().y), Sense::hover());
-    ui.painter().galley(rect.min, hints, p.muted);
 }
 
 /// A row of the tooltip: icon, label, the value in semibold at the right.
@@ -984,8 +894,8 @@ fn loss_text(loss: f32) -> String {
     }
 }
 
-/// A rate as Performance writes it (`perf::fmt_rate`), with the language's
-/// decimal separator.
+/// A rate in the unit that reads best (`perf::fmt_rate`), with the
+/// language's decimal separator.
 fn rate_text(kbps: f32) -> String {
     let rate = crate::ui::perf::fmt_rate(kbps);
     match rate.split_once(' ') {
@@ -998,6 +908,7 @@ fn rate_text(kbps: f32) -> String {
 pub(crate) mod tests {
     use super::super::{IslandsLook, StatusInfo};
     use super::*;
+    use crate::ui::Panels;
 
     /// #5982: held to 30 or 25 images a second, reaching that rate is teal,
     /// as in Firestorm (less one image); not held, 50 and 25 stay.
@@ -1111,8 +1022,7 @@ pub(crate) mod tests {
             recent: Vec::new(),
             favorites: Box::leak(Box::default()),
             system_island: Default::default(),
-            net_stats: false,
-            perf: Box::leak(Box::default()),
+            net_in: 0.0,
             net_loss: 0.0,
             graphics_preset: None,
             graphics_saved: Vec::new(),
@@ -1351,7 +1261,6 @@ pub(crate) mod tests {
         out.textures_delta.clear();
         ctx.data_mut(|data| {
             data.insert_temp(Id::unique("islands_test_shapes"), out.shapes);
-            data.insert_temp(Id::unique("islands_test_perf"), panels.perf);
         });
         action
     }
@@ -1365,17 +1274,15 @@ pub(crate) mod tests {
         }
     }
 
-    /// The traffic indicator takes no room while it is off (Preferences ›
-    /// Interface), nor the balance while it is hidden (#1340).
+    /// The balance takes no room while it is hidden (#1340).
     #[test]
     fn a_hidden_control_takes_no_room() {
         let ctx = egui::Context::default();
         let mut st = status(true);
         let widths = |st: &StatusInfo| {
-            let mut widths = (0.0, 0.0, 0.0);
+            let mut widths = (0.0, 0.0);
             let mut out = ctx.run_ui(Default::default(), |ui| {
                 widths = (
-                    system_part_width(ui, st, Item::Net),
                     account_part_width(ui, st, AccountPart::Balance),
                     account_part_width(ui, st, AccountPart::Status),
                 );
@@ -1383,16 +1290,13 @@ pub(crate) mod tests {
             out.textures_delta.clear();
             widths
         };
-        let (net, balance, picture) = widths(&st);
-        assert_eq!(net, 0.0);
+        let (balance, picture) = widths(&st);
         assert!(balance > 30.0 && picture > DISC);
-        st.net_stats = true;
-        assert_eq!(widths(&st).0, PAD * 2.0 + readout_width(NET_W));
         st.show_balance = false;
-        assert_eq!((widths(&st).1, widths(&st).2), (0.0, picture));
+        assert_eq!(widths(&st), (0.0, picture));
         st.show_balance = true;
         st.balance = None;
-        assert_eq!(widths(&st).1, 0.0);
+        assert_eq!(widths(&st).0, 0.0);
     }
 
     /// The balance ticking does not resize the island (#2675): one digit
@@ -1468,8 +1372,7 @@ pub(crate) mod tests {
 
     /// The detailed tooltip opens after egui's delay over the readouts,
     /// under the island at its right end, stays while the pointer goes down
-    /// into it, and its network row opens Performance; a right click on a readout opens its
-    /// menu.
+    /// into it; a right click on a readout opens its menu.
     #[test]
     fn the_system_tooltip_and_menu_answer_the_pointer() {
         let ctx = egui::Context::default();
@@ -1489,15 +1392,8 @@ pub(crate) mod tests {
         assert!(open(), "after the delay");
         let rect = tip().expect("the tooltip's area");
         assert_eq!(rect.width(), TIP_W);
-        // the network row: the sixth row (SLT, local time, date, latency,
-        // frame rate before it) and its curve
-        let network = Pos2::new(rect.center().x, rect.top() + 6.0 + TIP_ROW * 5.0 + TIP_ROW);
-        frame_at(&ctx, &st, 0.9, vec![egui::Event::PointerMoved(network)]);
+        frame_at(&ctx, &st, 0.9, vec![egui::Event::PointerMoved(rect.center())]);
         assert!(open(), "kept while the pointer goes into it");
-        frame_at(&ctx, &st, 0.95, vec![press(network, egui::PointerButton::Primary, true)]);
-        frame_at(&ctx, &st, 1.0, vec![press(network, egui::PointerButton::Primary, false)]);
-        let opened = ctx.data(|d| d.get_temp::<bool>(Id::unique("islands_test_perf")));
-        assert_eq!(opened, Some(true), "the network row opens Performance");
         // away: closed
         frame_at(&ctx, &st, 1.1, vec![egui::Event::PointerMoved(Pos2::new(700.0, 500.0))]);
         assert!(!open(), "closed once the pointer left");

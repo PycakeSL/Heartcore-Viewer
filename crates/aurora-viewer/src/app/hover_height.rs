@@ -18,7 +18,6 @@ impl App {
                     self.hover_height_ui.open = true;
                     self.panels.chat = false;
                     self.panels.people = false;
-                    self.panels.perf = false;
                     self.settings.camera.hover_affects_camera = mode == "camera";
                     if mode.starts_with("auto-") {
                         self.settings.auto_hover_height = mode != "auto-static-off";

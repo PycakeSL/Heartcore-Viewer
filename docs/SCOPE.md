@@ -14,7 +14,7 @@ This page is the list the rules of [AGENTS.md](../AGENTS.md) refer to
 |---|---|
 | **RLVa** | everything Aurora ported from Firestorm, always on, silent in the chat, with its own entry in the main menu |
 | **Picture** | ray tracing, FSR (with its frame generation), global illumination, reflections, shadows, LOD fading, volumetric clouds, water, PBR, environments (EEP) |
-| **Speed** | GPU culling, texture memory management, auto-tune, impostors, frame limiter |
+| **Speed** | GPU culling, texture memory management, impostors, frame limiter |
 | **Everyday Second Life** | chat, IM, groups, people, radar, contact sets, voice, inventory, outfits, appearance and shape, hover height, AO, gestures, notecards, search, places, map and mini-map, teleport history, parcels and region, media and parcel music, photos, profiles, money, marketplace listings |
 | **Building** | the build window with all its modes, mesh and texture upload, materials, script editor, object export |
 | **Camera** | normal camera, the four views, mouselook, one compact camera and movement controls window |
@@ -67,7 +67,7 @@ drops its changes to them.
 | GIF picker | link previews stay |
 | 3D sound for headphones and reverb | world sounds are panned between the ears, as in Firestorm; the Doppler shift, and sounds muffled behind walls (off by default), stay |
 | Other grids (OpenSim, Hypergrid, the grid manager) | Second Life and its beta grid, Aditi, stay; with the avatar baking, region settings, currencies and suitcase only the other grids have. An account saved for one of them is kept in the file, not shown |
-| Developer toolbox | with its debug drawings and copied diagnostics; "Show transparency", the rendering types, the Performance window and, in development builds, the RLVa self-test (main menu › RLVa) stay |
+| Developer toolbox | with its debug drawings and copied diagnostics; "Show transparency", the rendering types and, in development builds, the RLVa self-test (main menu › RLVa) stay |
 | Debug traces of the scene and of worn objects | `AURORA_STILL_CHECK`, `AURORA_SYNC_CHECK`, `AURORA_SYNC_SLOW`, `AURORA_WORN_TRACE`, `AURORA_OBJECT_MOTION_TRACE` and the reports of the light probes' walk; `AURORA_PROFILE` stays |
 | Mini AO window | the AO's toolbar panel and its full window stay |
 | Far terrain | the land drawn past the draw distance, its light objects and its Saved regions window; past the draw distance there is fog, as in Firestorm. Planet curvature stays |
@@ -80,7 +80,7 @@ drops its changes to them.
 | Group title by region | the Group titles window stays: every title in one list, one click to wear it |
 | Region tracker | with the world map's Track region button |
 | Money tracker | the payment cards, the notices and the L$ at the balance stay |
-| Resource monitor | the detailed view of the Performance window (threads, memory, network, disk…); the frame rate, its graph and the target frame rate stay |
+| Performance window | its graph, the resource monitor (threads, memory, network, disk…), the target frame rate (Autotune) that lowered the draw distance and the avatars by itself, and the traffic indicator of the top bar; the frame rate stays in the top bar, with the graphics presets under the pointer and in its right click |
 | Windows outside the viewer | a window dragged or sent out of the viewer's into one of the system; a conversation still detaches into its own window inside |
 | The second style of each window | Firestorm's version of the windows Aurora had redrawn (bars, inventory, chat lines, notifications, profiles, groups, search, places, land, region, map, build, controls…) and the Preferences › Aurora page that chose; the other settings of that page moved to the pages they belong to |
 | Detach and reset buttons of the window titles | Detach, Attach to Conversations and "Reset window" are in the title bar's right-click menu |
@@ -101,7 +101,6 @@ drops its changes to them.
 | The large Controls window | its tabs, view buttons, saved positions and views, object view, mouselook and reset buttons, and the free camera's collisions; the compact window is the only one, for the camera and for the movement |
 | Film recording | the Director's recorder, its sound and the ffmpeg download |
 | Badge of the Aurora team | the list of its avatars; Linden Lab's mark stays, it tells real employees from the others |
-| Performance and Statistics toolbar buttons | both opened the Performance window, which stays: Advanced menu, a click on the frame rate, Ctrl+Shift+1 |
 | The customizable interface | only the buttons of the bottom toolbar are added, removed and dragged; the top bar and its islands are fixed, and the side bars, blocks, separators, drawers and floating blocks, the names, icons and shortcuts given to buttons, the ready-made and saved interfaces, their notecards and the "modular interface" notice are gone |
 | Floating import bar | Import (Ctrl+U) opens the import window |
 | Conversation thumbnails' settings | the thumbnails always show, in a column under the notifications' button, flash for a new message and list in a "+N" square the ones that do not fit |

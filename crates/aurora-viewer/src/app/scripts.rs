@@ -276,7 +276,6 @@ impl App {
                 | "slua"
         );
         if self.frame_count == 280 {
-            self.panels.perf = false;
             if matches!(mode.as_str(), "word-wrap" | "no-word-wrap" | "word-wrap-preferences") {
                 self.settings.script_editor.word_wrap = mode != "no-word-wrap";
             }
@@ -879,7 +878,6 @@ impl App {
             item: Uuid::from_u128(8102),
         };
         if self.frame_count == 280 {
-            self.panels.perf = false;
             // for the run: the demo never saves the settings
             self.settings.script_editor.websocket_sync = true;
             if let Ok(port) = mode.parse::<u16>()

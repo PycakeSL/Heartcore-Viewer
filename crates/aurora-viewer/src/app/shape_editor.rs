@@ -207,7 +207,6 @@ impl App {
                 info.owner_mask &= !0x8000;
             }
         }
-        self.panels.perf = false;
         self.panels.inventory = false;
         self.panels.appearance = false;
         self.panels.people = false;

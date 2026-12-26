@@ -458,8 +458,8 @@ mod tests {
         assert!(!keys.keeps(&key(KeyCode::KeyI), true, true, false, true));
         // Ctrl+I opens and closes the Inventory window even from the explorer
         assert!(!keys.keeps(&key(KeyCode::KeyI), true, false, false, true));
-        // outside the explorer the explorer's chords stay the viewer's
-        // (Ctrl+Shift+1 is Performance), its other keys the list's
+        // outside the explorer the explorer's chords stay the viewer's,
+        // its other keys the list's
         assert!(keys.keeps(&key(KeyCode::Digit1), true, true, false, true) != cfg!(target_os = "macos"));
         assert!(!keys.keeps(&key(KeyCode::Digit1), true, true, false, false));
         assert!(!keys.keeps(&key(KeyCode::KeyF), true, false, true, false));

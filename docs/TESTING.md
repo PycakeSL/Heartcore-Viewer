@@ -265,8 +265,8 @@ as creates one. Both buttons stay beside the selector in narrow windows.
 the FPS hover card, and restart the demo to check persistence of the library
 and selection. Choosing a built-in level clears the named selection; deleting
 the selected profile does likewise without loading another profile. Check that
-moving into the hover card keeps it clickable, that ordinary FPS clicks still
-open Performance, and that the FPS cap toggle retains its numeric limit. Vsync,
+moving into the hover card keeps it clickable, that a click on the
+FPS opens nothing, and that the FPS cap toggle retains its numeric limit. Vsync,
 background cap, hardware and environment are independent of profiles. Resetting
 preferences must keep the named profile library.
 
@@ -1308,8 +1308,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_COLORS=accent:<hex>,surface:<hex>,text:<hex>,teal:<hex>` | Interface colours of this run (Preferences › Appearance › Skin), never saved |
 | `AURORA_DEMO_OPACITY=active:<0-1>,inactive:…,conversations:…,bars:…,menus:…,console:…,tags:…,minimap:…` | See-through surfaces of this run (Preferences › Appearance › Skin), never saved |
 | `AURORA_TITLE_BUTTONS=<key>:0\|1,<kind>/<key>:0\|1,…` | Title bar buttons shown or hidden for this demo run (Preferences › Layout › Window title bars), never saved |
-| `AURORA_DEMO_PERF=1` | Opens the Performance window |
-| `AURORA_DEMO_AUTOTUNE=1\|slow\|once` | The target frame rate (Autotune) running: on the real frames, or on a simulated heavy scene (with `AURORA_DEMO_CROWD=20`), with or without "Continuous" |
 | `AURORA_DEMO_QUICKPREFS=1` | Opens the Quick preferences window (toolbar `quickprefs`) |
 | `AURORA_DEMO_PHOTOTOOLS=env\|light\|dof\|general[:photo]` | Opens the Phototools window (toolbar `phototools`) on a tab, with `:photo` the photo window too |
 | `AURORA_DEMO_DEBUG_SETTINGS=1`, `warning` or `<search>` | Opens the Debug Settings window (toolbar `settings_debug`) |
@@ -1881,7 +1879,7 @@ thread.
     and contacts, `people`, `inventory` (inventory, appearance, AO),
     `menus` (context menu, confirmations, media, object windows, notecards,
     scripts, notifications), `places` (land, profiles, places), `maps`
-    (minimap and world map), `perf`, `options` (environment and
+    (minimap and world map), `options` (environment and
     preferences), `rest` (teleport screen, bug report, closing; the whole
     screen outside the world) and `pass`, what egui adds around the
     windows. A closed window counts there what its code does anyway. Then
@@ -2060,9 +2058,7 @@ thread.
 With `AURORA_PROFILE=1`, one `net summary` line per second during a grid
 session (none at the login screen or in demo mode, which has no circuit).
 Times are in milliseconds, distances in metres; counts are those of the
-second, `-` means "not measured in this second". The Performance window shows
-the input delay, the corrections, the loop pause and the event wait without
-the variable.
+second, `-` means "not measured in this second".
 
 - `ping`, `avg`: last round trip to the agent's simulator (measured every
   5 s) and the smoothed value the resend delay is computed from.

@@ -245,7 +245,6 @@ impl App {
             return;
         };
         crate::world::appearance::seed_demo(&mut self.world.inventory, self.world.agent_id);
-        self.panels.perf = false;
         self.panels.inventory = false;
         self.panels.people = false;
         self.panels.chat = false;

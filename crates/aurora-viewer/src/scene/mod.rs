@@ -958,15 +958,6 @@ pub struct SceneStats {
     pub skeletons_rebuilt: usize,
     /// How the avatars of the last lists are drawn.
     pub avatars: AvatarCounts,
-    /// Avatars, ours included, within the draw distance (Autotune).
-    pub avatars_in_range: usize,
-    /// Avatars, ours included, nearer than `Scene::avatar_count_radius`, and
-    /// than it less `autotune::DISTANCE_MARGIN`, within the draw distance
-    /// (Autotune's distance mode); 0 when it is 0. `avatars_within_radius`
-    /// is the radius they were counted with.
-    pub avatars_within: usize,
-    pub avatars_well_within: usize,
-    pub avatars_within_radius: f32,
 }
 
 /// How the avatars of a frame's lists are drawn (`avatar summary`).
@@ -1284,17 +1275,6 @@ pub struct Scene {
     complexity_slice: usize,
     /// Full avatars, including our own. Adaptive rendering favours those in view.
     pub max_avatars: usize,
-    /// While Autotune limits the crowd: the avatars (slots) the user
-    /// keeps in full, set to always render fully or friends when friends
-    /// are always shown fully, drawn in full anyway among the nearest
-    /// `avatar_keep_full_within` (the user's own limit). The Legacy Viewer's
-    /// Autotune spares them too (LLVOAvatar::updateTooSlow). Empty, and 0,
-    /// otherwise.
-    pub avatar_keep_full: std::collections::HashSet<usize>,
-    pub avatar_keep_full_within: usize,
-    /// The distance within which `stats.avatars_within` counts the avatars
-    /// (m, 0 for none).
-    pub avatar_count_radius: f32,
     /// Build reflection draw lists (planar reflections enabled).
     pub reflections: bool,
     /// Camera vertical field of view (LOD scaling).
@@ -2311,9 +2291,6 @@ impl Scene {
             complexity_round: Vec::new(),
             complexity_slice: 0,
             max_avatars: 16,
-            avatar_keep_full: Default::default(),
-            avatar_keep_full_within: 0,
-            avatar_count_radius: 0.0,
             reflections: true,
             fov_y: 1.0,
             env_tex: [(Uuid::nil(), 0); 6],
@@ -3195,7 +3172,6 @@ impl Scene {
         if let Some(mut g) = self.gpu.get_mut(i).map(std::mem::take) {
             if g.is_avatar {
                 self.impostors.forget(i);
-                self.avatar_keep_full.remove(&i);
                 self.far_avatars.remove(&i);
             }
             // (something worn left: its wearer's bake slots)
@@ -5959,25 +5935,6 @@ impl Scene {
         self.far_avatars.clear();
         self.far_avatars.extend(imp_avatars.iter().map(|a| (a.idx, *a)));
         self.stats.avatars_hidden = imp_avatars.len();
-        // (sorted by distance, ours first at -1)
-        let within = |radius: f32| {
-            let radius = radius.min(dd);
-            if radius > 0.0 {
-                avatars.partition_point(|(d, _)| *d < radius)
-            } else {
-                0
-            }
-        };
-        self.stats.avatars_in_range = within(dd);
-        let radius = self.avatar_count_radius;
-        let (outer, inner) = if radius > 0.0 {
-            (within(radius), within(radius - crate::settings::autotune::DISTANCE_MARGIN))
-        } else {
-            (0, 0)
-        };
-        self.stats.avatars_within = outer;
-        self.stats.avatars_well_within = inner;
-        self.stats.avatars_within_radius = radius;
         // every frame, not only with the probes: the crash report's last state
         // and the grid's viewer statistics read these too
         self.stats.avatars = AvatarCounts {

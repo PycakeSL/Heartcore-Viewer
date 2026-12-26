@@ -244,8 +244,6 @@ pub enum Part {
     UiPlaces,
     /// Minimap and world map.
     UiMaps,
-    /// Performance window.
-    UiPerf,
     /// Environment and preferences.
     UiOptions,
     /// Teleport screen, bug report, exit prompt; the whole screen outside
@@ -257,7 +255,7 @@ pub enum Part {
 }
 
 impl Part {
-    pub const ALL: [Part; 45] = [
+    pub const ALL: [Part; 44] = [
         Part::Fetched,
         Part::Geometry,
         Part::Decoded,
@@ -299,7 +297,6 @@ impl Part {
         Part::UiMenus,
         Part::UiPlaces,
         Part::UiMaps,
-        Part::UiPerf,
         Part::UiOptions,
         Part::UiRest,
         Part::UiPass,
@@ -358,7 +355,6 @@ impl Part {
             Part::UiMenus => "menus",
             Part::UiPlaces => "places",
             Part::UiMaps => "maps",
-            Part::UiPerf => "perf",
             Part::UiOptions => "options",
             Part::UiRest => "rest",
             Part::UiPass => "pass",

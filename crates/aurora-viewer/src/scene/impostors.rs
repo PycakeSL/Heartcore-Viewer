@@ -128,49 +128,13 @@ impl Ord for OrderedDistance {
 }
 
 /// The avatars drawn in full, by slot (`len` slots): the first `max` of
-/// `ranked` (ordered by `rank`: ours, those in view, then the others), and,
-/// while Autotune holds `max` under the user's limit `keep_within`, the
-/// avatars of `keep` (set to always render fully, friends when friends are
-/// always shown fully) among the `keep_within` nearest, in view or not:
-/// Autotune never makes them impostors, as the Autotune of the Second Life
-/// viewer and Firestorm spares them (LLVOAvatar::updateTooSlow). Both count
-/// against one budget, the user's own limit: Autotune never draws more
-/// avatars in full than the user set (settings/autotune.rs), so the kept
-/// ones are placed first and the places of `max` stop at that limit. Their
+/// `ranked` (ordered by `rank`: ours, those in view, then the others). Their
 /// silhouette rules (complexity, RLVa, "never render") still apply after.
-pub fn in_full(ranked: &[(f32, usize)], len: usize, max: usize, keep: &HashSet<usize>, keep_within: usize) -> Vec<bool> {
-    let max = max.max(1);
+pub fn in_full(ranked: &[(f32, usize)], len: usize, max: usize) -> Vec<bool> {
     let mut full = vec![false; len];
-    let mut budget = max;
-    let mut count = 0;
-    if keep_within > max && !keep.is_empty() {
-        budget = keep_within;
-        // (the window Autotune spares stays the nearest by distance, ours
-        // first at -1: `rank`'s view order must not push a kept avatar
-        // behind the camera out of it)
-        let mut nearest: Vec<(f32, usize)> = ranked.to_vec();
-        nearest.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (_, i) in nearest.iter().take(keep_within) {
-            if keep.contains(i)
-                && let Some(f) = full.get_mut(*i)
-                && !*f
-            {
-                *f = true;
-                count += 1;
-            }
-        }
-    }
-    // (ours, first in `ranked` and at -1 in the window, is kept or finds a
-    // place: the other kept ones fill at most the window less ours)
-    for (_, i) in ranked.iter().take(max) {
-        if count >= budget {
-            break;
-        }
-        if let Some(f) = full.get_mut(*i)
-            && !*f
-        {
+    for (_, i) in ranked.iter().take(max.max(1)) {
+        if let Some(f) = full.get_mut(*i) {
             *f = true;
-            count += 1;
         }
     }
     full
@@ -220,7 +184,7 @@ impl Scene {
             && !self.too_complex.contains(&idx)
     }
 
-    /// The original distance order also feeds Autotune's counts. Reorder a
+    /// The avatars come ordered by distance. Reorder a
     /// separate list so people behind the camera do not take the places of
     /// the people in view (`rank`, as the Second Life viewer and Firestorm do,
     /// Aurora issue 5184); on modest cards a focus also uses one of those
@@ -265,13 +229,7 @@ impl Scene {
         } else {
             rank(&mut ranked, in_view);
         }
-        in_full(
-            &ranked,
-            self.gpu.len(),
-            self.max_avatars,
-            &self.avatar_keep_full,
-            self.avatar_keep_full_within,
-        )
+        in_full(&ranked, self.gpu.len(), self.max_avatars)
     }
 }
 
@@ -649,33 +607,17 @@ mod tests {
         scene.loading.deferred.remove(&60);
         scene.too_complex.insert(60);
         assert_eq!(scene.full_avatars(&avatars, &view), full);
-        scene.avatar_keep_full.insert(4);
-        scene.avatar_keep_full.insert(8);
-        scene.avatar_keep_full_within = 4;
-        let tuned = scene.full_avatars(&avatars, &view);
-        assert!(tuned[0] && tuned[3] && tuned[4]);
-        assert!(!tuned[8], "Autotune only spares friends inside the user limit");
     }
 
     #[test]
-    fn autotune_spares_the_avatars_kept_in_full_within_the_users_limit() {
+    fn the_nearest_avatars_are_drawn_in_full_ours_first() {
         // ours (slot 0) first, then slots 1..=9 by distance
         let ranked: Vec<(f32, usize)> = std::iter::once((-1.0, 0)).chain((1..10).map(|i| (i as f32, i))).collect();
-        let none = HashSet::new();
-        // no Autotune: the nearest `max`, ours included
-        let full = in_full(&ranked, 10, 4, &none, 0);
+        let full = in_full(&ranked, 10, 4);
         assert_eq!(full.iter().filter(|f| **f).count(), 4);
         assert!(full[0] && full[3] && !full[4]);
-        // Autotune at 3 of the user's 8: a kept avatar at rank 6 stays in
-        // full, one at rank 9 (beyond the user's own limit) does not
-        let keep: HashSet<usize> = [6, 9].into_iter().collect();
-        let full = in_full(&ranked, 10, 3, &keep, 8);
-        assert!(full[0] && full[1] && full[2], "ours and the two nearest");
-        assert!(full[6], "kept in full");
-        assert!(!full[9], "beyond the user's own limit: as without Autotune");
-        assert!(!full[4] && !full[5], "the others become impostors");
         // at least ours, whatever the limit; a slot out of range is ignored
-        let full = in_full(&[(-1.0, 0), (1.0, 7)], 3, 0, &none, 0);
+        let full = in_full(&[(-1.0, 0), (1.0, 7)], 3, 0);
         assert_eq!(full, vec![true, false, false]);
     }
 
@@ -693,68 +635,12 @@ mod tests {
         );
         // a limit of 3: ours and the two nearest in view, not the two
         // nearer ones behind the camera
-        let full = in_full(&avatars, 6, 3, &HashSet::new(), 0);
+        let full = in_full(&avatars, 6, 3);
         assert_eq!(full, vec![true, false, false, true, true, false]);
         // with all in view, the order is by distance as before
         let mut all = vec![(5.0, 4), (1.0, 1), (-1.0, 0), (2.0, 2)];
         rank(&mut all, |_| true);
         assert_eq!(all.iter().map(|a| a.1).collect::<Vec<_>>(), vec![0, 1, 2, 4]);
-    }
-
-    #[test]
-    fn a_kept_avatar_behind_the_camera_stays_in_full_among_the_nearest() {
-        // Autotune holds 3 under the user's 8; slot 1 is kept in full,
-        // behind the camera at 4 m, the others in view
-        let mut avatars = vec![
-            (-1.0, 0),
-            (4.0, 1),
-            (1.0, 2),
-            (2.0, 3),
-            (3.0, 4),
-            (5.0, 5),
-            (6.0, 6),
-            (7.0, 7),
-            (8.0, 8),
-            (9.0, 9),
-        ];
-        rank(&mut avatars, |i| i != 1);
-        assert_eq!(avatars.last(), Some(&(4.0, 1)), "behind the camera: last in view order");
-        let keep: HashSet<usize> = [1].into_iter().collect();
-        let full = in_full(&avatars, 10, 3, &keep, 8);
-        // ours, the two nearest in view, and the kept one: among the 8
-        // nearest by distance, wherever the view puts it
-        assert_eq!(full, vec![true, true, true, true, false, false, false, false, false, false]);
-        // beyond the 8 nearest it is not spared
-        let mut far = vec![
-            (-1.0, 0),
-            (9.5, 1),
-            (1.0, 2),
-            (2.0, 3),
-            (3.0, 4),
-            (5.0, 5),
-            (6.0, 6),
-            (7.0, 7),
-            (8.0, 8),
-            (9.0, 9),
-        ];
-        rank(&mut far, |i| i != 1);
-        assert!(!in_full(&far, 10, 3, &keep, 8)[1]);
-    }
-
-    #[test]
-    fn kept_avatars_behind_the_camera_do_not_raise_the_users_limit() {
-        // Autotune at 6 of the user's 8: slots 1 to 3 are kept in full,
-        // behind the camera and nearer than the visible slots 4 to 8
-        let mut avatars: Vec<(f32, usize)> = std::iter::once((-1.0, 0)).chain((1..9).map(|i| (i as f32, i))).collect();
-        rank(&mut avatars, |i| !(1..=3).contains(&i));
-        assert_eq!(avatars.iter().map(|a| a.1).collect::<Vec<_>>(), vec![0, 4, 5, 6, 7, 8, 1, 2, 3]);
-        let keep: HashSet<usize> = [1, 2, 3].into_iter().collect();
-        let full = in_full(&avatars, 9, 6, &keep, 8);
-        assert_eq!(full.iter().filter(|f| **f).count(), 8, "never more than the user's 8");
-        assert!(full[0], "ours");
-        assert!(full[1] && full[2] && full[3], "the kept ones stay in full");
-        assert!(full[4] && full[5] && full[6] && full[7], "then the nearest in view");
-        assert!(!full[8], "the last place of the 6 is over the user's limit");
     }
 
     fn far(idx: usize, silhouette: bool) -> Far {

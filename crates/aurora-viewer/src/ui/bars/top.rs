@@ -35,7 +35,6 @@ const ISLANDS: [(&str, &[Control]); 3] = [
             Control::System(Item::Clock),
             Control::System(Item::Ping),
             Control::System(Item::Fps),
-            Control::System(Item::Net),
         ],
     ),
     (
@@ -50,8 +49,7 @@ const ISLANDS: [(&str, &[Control]); 3] = [
 ];
 
 /// What a window too narrow for the whole bar does without, first to last.
-const SPARE: [Control; 5] = [
-    Control::System(Item::Net),
+const SPARE: [Control; 4] = [
     Control::System(Item::Ping),
     Control::System(Item::Fps),
     Control::Account(AccountPart::Balance),
@@ -161,8 +159,7 @@ pub fn show(
                 match control {
                     Control::Account(part) => islands::account_part(ui, p, st, rect, &mut action, part),
                     Control::System(item) => {
-                        let (next, hovered) =
-                            islands::system_part(ui, p, icons, panels, st, audio, audio_ui, media, rect, &mut action, item);
+                        let (next, hovered) = islands::system_part(ui, p, icons, st, audio, audio_ui, media, rect, &mut action, item);
                         if !matches!(next, audio::AudioAction::None) {
                             audio_action = next;
                         }
@@ -181,7 +178,7 @@ pub fn show(
         if hovered {
             ctx.data_mut(|data| data.insert_temp(tip_id, item));
         }
-        islands::system_tip(&ctx, p, icons, panels, st, media, rect, hovered && !audio_ui.panel_open);
+        islands::system_tip(&ctx, p, icons, st, media, rect, hovered && !audio_ui.panel_open);
     }
     (action, audio_action)
 }
@@ -255,7 +252,6 @@ mod tests {
             Control::Account(AccountPart::Balance) => 90.0,
             Control::System(Item::Clock) => 110.0,
             Control::System(Item::Ping | Item::Fps) => 70.0,
-            Control::System(Item::Net) => 0.0,
             Control::System(_) | Control::Bell => HEIGHT,
         }
     }
@@ -276,8 +272,6 @@ mod tests {
         }
         assert_eq!(shown[2].rect.left() - place.right(), MARGIN);
         assert_eq!(place.left(), MARGIN + HEIGHT + MARGIN, "after the menu's island");
-        // a control not shown leaves no hole
-        assert!(!shown[2].controls.iter().any(|(control, _)| *control == Control::System(Item::Net)));
         assert_eq!(shown[2].rect.width(), 42.0 + 90.0 + 110.0 + 70.0 * 2.0 + GAP * 4.0);
     }
 

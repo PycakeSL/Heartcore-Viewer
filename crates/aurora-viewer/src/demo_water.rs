@@ -196,7 +196,6 @@ pub fn update(
         // reassert its view after the loading camera has finished.
         panels.chat = false;
         panels.people = false;
-        panels.perf = false;
         panels.minimap = false;
         panels.inventory = false;
         panels.appearance = false;

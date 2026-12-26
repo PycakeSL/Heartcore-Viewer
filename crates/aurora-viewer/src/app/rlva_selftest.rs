@@ -203,7 +203,6 @@ impl App {
             self.seed_rlva_selftest_demo();
             self.panels.chat = false;
             self.panels.inventory = false;
-            self.panels.perf = false;
             self.rlva_selftest.runner.request();
             self.rlva_selftest.runner.phase2 = true;
             self.rlva_selftest.ui.open = true;

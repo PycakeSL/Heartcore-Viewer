@@ -65,12 +65,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         (FavoritesAccess::Dock, tr!("favorites-access-dock"), false),
                     ],
                 );
-                // also in the system island's right click
-                cx.toggle(
-                    tr!("ui-options-traffic-indicator"),
-                    tr!("ui-options-traffic-indicator-help"),
-                    &field!(show_net_stats),
-                );
                 // panel_preferences_UI.xml "Show currency balance"; also the
                 // balance's right click and the account island's
                 cx.toggle(
@@ -232,7 +226,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
         }
         _ => cx.group(tr!("ui-options-at-startup"), |cx| {
             cx.toggle(tr!("ui-options-conversations-at-startup"), "", &field!(show_chat));
-            cx.toggle(tr!("ui-options-performance-at-startup"), "", &field!(show_perf));
             cx.toggle(tr!("ui-options-mini-map-at-startup"), "", &field!(show_minimap));
         }),
     }

@@ -401,11 +401,10 @@ pub struct StatusInfo<'a> {
     pub recent: Vec<HistoryItem>,
     /// The favourites and where they live.
     pub favorites: &'a favorites::View,
-    /// What the system island shows, the traffic indicator, the
-    /// network's samples and the share of packets lost last second.
+    /// What the system island shows, the network's rate and the share of
+    /// packets lost last second.
     pub system_island: crate::settings::SystemIsland,
-    pub net_stats: bool,
-    pub perf: &'a super::perf::PerfData,
+    pub net_in: f32,
     pub net_loss: f32,
     /// The graphics and camera presets in use (None: custom).
     pub graphics_preset: Option<crate::graphics_presets::Preset>,
@@ -1605,8 +1604,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
     });
     if advanced {
         menu::command(ui, p, "common-advanced").submenu("adjustments-filled", aurora_i18n::tr!("common-advanced"), true, |ui| {
-            let perf = aurora_i18n::tr!("ui-bars-performance-ctrl-shift-1");
-            menu::identified(ui, "perf", |ui| flip_window(ui, p, "gauge-filled", perf, "perf", &mut panels.perf));
             let graphics = aurora_i18n::tr!("ui-bars-graphics-preferences");
             menu::identified(ui, "graphics", |ui| {
                 flip_window(ui, p, "settings-filled", graphics, super::options::WINDOW, &mut panels.settings)

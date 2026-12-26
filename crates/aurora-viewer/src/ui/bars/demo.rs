@@ -17,9 +17,8 @@
 //! (its detailed tooltip shown), `sysmenu` (its right click),
 //! `profiles` (two saved quality fixtures), `fpspresets` (the fixtures and
 //! the FPS hover card),
-//! `netgraph` (Firestorm's traffic indicator shown), `tplist` (earlier
-//! places in the session, the back arrow's list of them open), `sysperf`
-//! (Performance opened at frame 300); the clock: `clocklocal` (local
+//! `tplist` (earlier places in the session, the back arrow's list of them
+//! open); the clock: `clocklocal` (local
 //! time, whatever is saved: a click then does not change it), `clockslt`
 //! (SLT, the same way), `noseconds`
 //! (without its seconds), `clock12` / `clock24` (12 / 24 hours). The hidden interface: `hidden`
@@ -81,16 +80,12 @@ pub struct DemoBars {
     /// Named quality fixtures; optionally show the FPS hover card.
     pub graphics_profiles: bool,
     pub fps_presets: bool,
-    /// The traffic indicator shown or hidden, whatever is saved.
-    pub net_stats: Option<bool>,
     /// The balance shown or hidden, whatever is saved.
     pub show_balance: Option<bool>,
     /// The clock's time and seconds, whatever is saved.
     pub clock_zone: Option<crate::settings::ClockZone>,
     pub clock_seconds: Option<bool>,
     pub clock_format: Option<crate::settings::ClockFormat>,
-    /// Performance opened from the system island.
-    pub perf: bool,
     /// The interface hidden at frame 600; true: the pointer at the top edge.
     pub hidden: Option<bool>,
     /// Conversations opened at frame 300, immersive mode at frame 600.
@@ -159,7 +154,6 @@ pub fn parse(value: &str) -> DemoBars {
                 d.open = Some(Open::Place);
                 d.locations = true;
             }
-            "netgraph" => d.net_stats = Some(true),
             "nobalance" => d.show_balance = Some(false),
             "balancemenu" => d.open = Some(Open::Account),
             "clocklocal" => d.clock_zone = Some(crate::settings::ClockZone::Local),
@@ -167,7 +161,6 @@ pub fn parse(value: &str) -> DemoBars {
             "clock12" => d.clock_format = Some(crate::settings::ClockFormat::H12),
             "clock24" => d.clock_format = Some(crate::settings::ClockFormat::H24),
             "noseconds" => d.clock_seconds = Some(false),
-            "sysperf" => d.perf = true,
             "hidden" => d.hidden = Some(false),
             "peek" => d.hidden = Some(true),
             "immersive" => d.immersive = true,

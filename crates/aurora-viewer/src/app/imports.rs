@@ -903,7 +903,6 @@ impl App {
             self.imports.open = false;
             self.panels.people = false;
             self.panels.inventory = false;
-            self.panels.perf = false;
             if let Some(index) = self.world.objects.index_of_uuid(&crate::demo::action_id(970))
                 && let Some(focus) = crate::camera::pick_focus_object(&self.world, index, Instant::now())
             {

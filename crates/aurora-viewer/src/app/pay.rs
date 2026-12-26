@@ -81,6 +81,5 @@ impl App {
             "group" => self.pay_ui.demo(crate::demo::DEMO_GROUP2, "group"),
             mode => self.pay_ui.demo(crate::demo::DEMO_NOVA, mode),
         }
-        self.panels.perf = false;
     }
 }

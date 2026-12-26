@@ -8,8 +8,6 @@
 //! rule comes last in the limiter's caps, and under a cap no higher (the
 //! user's, the background's, gaming mode's) or on a screen no faster it
 //! stays silent, its notification kept for the day it does lower the rate.
-//! Autotune is given the held rate like any other cap (`held_to`): it does
-//! not take the lower frame rate for a slow card.
 //!
 //! Left alone: a timed run (AURORA_CAPTURE, AURORA_PROFILE),
 //! which follows only what the launch variables set

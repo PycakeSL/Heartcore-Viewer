@@ -80,7 +80,7 @@
 //   newview/llpanelland.h, newview/llpanelpresetspulldown.cpp,
 //   newview/llpanelpresetspulldown.h, newview/llpanelprimmediacontrols.cpp,
 //   newview/llpanelprimmediacontrols.h, newview/llpanelprofile.cpp,
-//   newview/llpanelprofile.h, newview/llperfstats.cpp,
+//   newview/llpanelprofile.h,
 //   newview/llprogressview.cpp, newview/llprogressview.h,
 //   newview/llselectmgr.cpp, newview/llselectmgr.h, newview/llslurl.cpp,
 //   newview/llslurl.h, newview/llstartup.cpp, newview/llstartup.h,
@@ -285,7 +285,6 @@ mod gpu_recovery;
 mod gpu_stall;
 mod parcel_music;
 pub(crate) use gpu_stall::withdraw_all as withdraw_gpu_notices;
-mod autotune;
 mod debug_settings;
 mod draw_stepping;
 mod graphics_start;
@@ -646,8 +645,8 @@ pub struct App {
     interface: ui::interface::Interface,
     /// AURORA_PROFILE: frame laps and the summary line in the log.
     frame_profile: FrameProfile,
-    /// What the network did each second: Performance window, and the
-    /// "net summary" line in the log with AURORA_PROFILE.
+    /// What the network did each second: the packets lost, for the top bar,
+    /// and the "net summary" line in the log with AURORA_PROFILE.
     net_profile: crate::net_profile::NetProfile,
     /// AURORA_PROFILE: the lines of every 10 s (messages, HTTP, assets,
     /// avatars, memory; deep_profile.rs).
@@ -918,8 +917,6 @@ pub struct App {
     screen_rate: crate::screen_rate::ScreenRate,
     /// The window has the keyboard focus (background frame cap).
     focused: bool,
-    /// Autotune while it runs or holds its values (app/autotune.rs).
-    autotune: autotune::State,
     /// Loading / teleport screen background (last view, blurred).
     backdrop: ui::backdrop::Backdrop,
     /// Capture the 3D view on the next frame; a capture is on its way.
@@ -2300,7 +2297,6 @@ impl App {
             named_teleport: Default::default(),
             screen_rate: Default::default(),
             focused: true,
-            autotune: Default::default(),
             backdrop,
             want_scene_capture: false,
             scene_capture_pending: false,
@@ -3812,8 +3808,6 @@ impl App {
         if let Some(steps) = self.settings.draw_stepping.take() {
             self.settings.draw_distance = steps.user;
         }
-        // Autotune ends with the session too, the user's values back
-        self.autotune_stop();
         // Capture the layout before replacing account-specific UI state.
         self.chat_ui.remember_layout(&mut self.settings);
         self.settings.show_camera_controls = self.panels.camera_controls;
@@ -4922,7 +4916,6 @@ impl App {
                     self.draw_stepping_arrived();
                 } else {
                     self.start_draw_stepping("login");
-                    self.autotune_login();
                     // llstartup.cpp STATE_STARTED: "look for parcels we
                     // own", which tells World › My Linden Home its page
                     self.world.group_money.request_owned_land();
@@ -5850,7 +5843,6 @@ impl App {
             }
             Action::RegionEstate => ui::widgets::toggle_floater(&self.egui_ctx, ui::region::WINDOW, &mut self.panels.region_estate),
             Action::Search => ui::widgets::toggle_floater(&self.egui_ctx, ui::search::WINDOW, &mut self.panels.search),
-            Action::Performance => ui::widgets::toggle_floater(&self.egui_ctx, "perf", &mut self.panels.perf),
             Action::RequestAdminStatus => self.request_admin_status(true),
             Action::DebugSettings => {
                 ui::widgets::toggle_floater(&self.egui_ctx, ui::debug_settings::WINDOW, &mut self.panels.debug_settings)
@@ -13657,32 +13649,21 @@ impl App {
         let target = (drawn >= 1.0 && !paced_by_vsync).then(|| Duration::from_secs_f32(1.0 / drawn));
         // (while Windows holds the window, this thread is left to its loop:
         // the wait is done between the frames, on another thread)
-        // Autotune's frame time: the frame's work and the GPU's, without the
-        // frame limiter's wait (llperfstats.cpp subtracts RENDER_FPSLIMIT);
-        // none while Windows holds the window
-        let mut work = None;
         if !crate::window_hold::paces(target) {
             // frame pacing (aurora-render pacing.rs): when the GPU sets the
             // pace, the next frame reads its input once the GPU has finished
             // the frame before this one, instead of waiting behind it with
             // stale input; then the frame limiter
             gfx.renderer.wait_for_gpu();
-            work = Some(self.frame_start.elapsed());
             if let Some(target) = target {
                 wait_until(self.frame_start + target);
             }
         }
         self.frame_profile.lap(Lap::Limiter);
-        // the rate the loop is held to
-        let held_to = shown_rate(cap, vsync, monitor_hz);
-        // (the drawn frames': with frame generation, a part of the shown)
-        let held_to = drawn_cap(held_to, per_drawn);
-        self.autotune_frame(work, held_to);
-        // the graph's frame time: from one end of the limiter to the next,
+        // the frame's time: from one end of the limiter to the next,
         // the pace the frames really leave at. `dt` starts after the input
         // events: a click or a mouse move handled before one frame and not
-        // the next made that one look shorter than the cap (spikes above
-        // the frame rate limit in the Performance window's graph)
+        // the next made that one look shorter than the cap
         let paced = self.frame_start.elapsed();
         self.frame_start = Instant::now();
         self.frame_count += 1;
@@ -14086,7 +14067,6 @@ impl App {
             use crate::demo::set_notices as demo;
             if self.frame_count == demo::SETUP {
                 demo::setup(&mut self.world);
-                self.panels.perf = false;
                 self.panels.appearance = false;
                 if mode.starts_with("config") {
                     self.panels.chat = false;
@@ -14301,10 +14281,7 @@ impl App {
                 }
             }
         }
-        let mut net = self.net.stats.snapshot();
-        if self.demo {
-            ui::perf::demo_traffic(&mut net);
-        }
+        let net = self.net.stats.snapshot();
         self.perf.frame(paced.as_secs_f32().min(0.1) * 1000.0, net);
         self.frame_profile.lap(Lap::Tail);
         self.end_profile_frame(w, h);
@@ -18619,12 +18596,7 @@ impl App {
                     recent: self.recent_places(),
                     favorites: &favorites,
                     system_island: self.system_island(),
-                    net_stats: if self.demo {
-                        ui::bars::demo::get().net_stats.unwrap_or(self.settings.show_net_stats)
-                    } else {
-                        self.settings.show_net_stats
-                    },
-                    perf: &self.perf,
+                    net_in: self.perf.net_in,
                     net_loss: crate::net_profile::loss_percent(&self.net_profile.last),
                     graphics_preset: crate::graphics_presets::Preset::matching(&self.settings),
                     graphics_saved: crate::graphics_presets::saved::choices(&self.settings),
@@ -20691,18 +20663,6 @@ impl App {
                     }
                 }
                 t = self.ui_parts.lap(Part::UiMaps, t);
-                let mut open = self.panels.perf;
-                let requests = {
-                    let view = ui::perf::PerfView {
-                        data: &self.perf,
-                        autotune: &self.autotune_view(),
-                    };
-                    ui::perf::show(&ctx, &p, &view, &mut open)
-                };
-                self.panels.perf = open;
-                for request in requests {
-                    self.autotune_request(request);
-                }
                 self.rlva_selftest_window(&ctx, &p);
                 self.about_window(&ctx, &p, renderer);
                 self.sysinfo_window(&ctx, &p, renderer);
@@ -20731,7 +20691,6 @@ impl App {
                     &mut self.world.sim_console,
                     &mut self.sim_console_input,
                 );
-                t = self.ui_parts.lap(Part::UiPerf, t);
                 // environment selector (Firestorm's quick preferences lists)
                 if self.panels.environment || self.panels.quick_prefs || self.panels.phototools {
                     if !self.env_scan {
@@ -21170,7 +21129,6 @@ impl ApplicationHandler for App {
             }
             if std::env::var_os("AURORA_DEMO_OPTIONS").is_some() {
                 self.panels.settings = true;
-                self.panels.perf = false;
                 let value = std::env::var("AURORA_DEMO_OPTIONS").unwrap_or_default();
                 if value.split(':').nth(1) == Some("animations-sync") {
                     self.settings.synchronize_animations = true;
@@ -21474,14 +21432,6 @@ impl ApplicationHandler for App {
                     .load_texture(format!("demo-favorite-{id}"), image, egui::TextureOptions::LINEAR);
                 self.ui_images.insert(id, t);
             }
-            // AURORA_DEMO_PERF=1: the Performance window; a minute of synthetic
-            // traffic for the network's graphs
-            self.perf.demo_history();
-            self.panels.perf |= std::env::var_os("AURORA_DEMO_PERF").is_some();
-            // AURORA_DEMO_AUTOTUNE=1|slow|once: the target frame rate
-            // running, on a simulated heavy scene with slow and once
-            // (app/autotune.rs)
-            self.autotune_demo();
             // AURORA_DEMO_NIGHT_SKY: the chosen stars, at midnight
             if let Some((mode, _)) = crate::demo::night_sky::scenario() {
                 self.settings.night_sky = mode;
@@ -21742,7 +21692,6 @@ impl ApplicationHandler for App {
                 self.panels.inventory = false;
                 self.panels.chat = false;
                 self.panels.minimap = false;
-                self.panels.perf = false;
             }
             // AURORA_DEMO_RADAR_MARKS=1|legacy: the crowd's first residents
             // marked, People › Near you with its mini-map, and the mini-map
@@ -21758,7 +21707,6 @@ impl ApplicationHandler for App {
                 self.panels.minimap = true;
                 self.panels.inventory = false;
                 self.panels.chat = false;
-                self.panels.perf = false;
             }
             // AURORA_DEMO_CHAT_LINES: the lines above the chat bar, the
             // Conversations window closed (it hides them while it shows the
@@ -21776,24 +21724,20 @@ impl ApplicationHandler for App {
                 self.panels.people_tab = std::env::var("AURORA_DEMO_UI").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
                 self.panels.inventory = true;
                 self.panels.chat = true;
-                self.panels.perf = false;
                 self.panels.minimap = false;
             }
             // AURORA_DEMO_PLACE=1|lagoon|nordheim|grove|flaw|unknown: the
             // place details of a place link, as if clicked
             if let Some((region, pos)) = crate::demo::place::scenario() {
                 ui::context::request(&self.egui_ctx, ui::context::CtxAction::ShowPlaceInfo(region.to_owned(), pos));
-                self.panels.perf = false;
             }
             // AURORA_DEMO_PLACE=repere|historique: a landmark's / history
             // entry's profile (asked once the inventory is there: demo_pending)
             if let Some(source) = crate::demo::place::profile_scenario() {
                 self.demo_place = Some(source);
-                self.panels.perf = false;
             }
             if let Some(start) = ui::landmark_create::DemoStart::from_env() {
                 self.create_landmark_ui.demo_pending = Some(start);
-                self.panels.perf = false;
             }
             // AURORA_DEMO_PLACES=favorites|landmarks|history: "Places" on a tab
             // (after the tab, ":wide": Aurora's window widened to its rail and
@@ -21805,7 +21749,6 @@ impl ApplicationHandler for App {
             if let Some(tab) = ui::places::tab_from_name(demo_tab) {
                 self.places_ui.open_tab(tab);
                 self.panels.places = true;
-                self.panels.perf = false;
                 if demo_how.split(',').any(|w| w == "wide") {
                     ui::widgets::size_floater(&self.egui_ctx, "places", egui::vec2(1040.0, 640.0));
                 }
@@ -21824,7 +21767,6 @@ impl ApplicationHandler for App {
             // page, open at start
             if self.marketplace_home().is_some() {
                 self.marketplace_ui.open(None);
-                self.panels.perf = false;
             }
             // AURORA_DEMO_WEB_BROWSER=<page>: the toolbar's web browser on
             // that page, open at start
@@ -21833,13 +21775,11 @@ impl ApplicationHandler for App {
             {
                 self.web_browser_ui.go_to(&page);
                 self.panels.web_browser = true;
-                self.panels.perf = false;
             }
             // AURORA_DEMO_AVATAR_WELCOME=<page>|sl: the Avatar Welcome Pack
             // on that page (sl: the Second Life page's address), open at start
             if self.avatar_welcome_page().is_some() {
                 self.panels.avatar_welcome = true;
-                self.panels.perf = false;
             }
             // AURORA_DEMO_DESTINATIONS=<page>|sl: the Destination Guide on
             // that page (sl: the Second Life guide's address), open at start;
@@ -21847,7 +21787,6 @@ impl ApplicationHandler for App {
             if self.destination_guide().is_some() {
                 use crate::demo::destinations::Mode;
                 self.panels.destinations = true;
-                self.panels.perf = false;
                 match crate::demo::destinations::mode() {
                     Some(Mode::Compact) => {
                         self.destinations_ui.aurora.demo_open = true;
@@ -21864,7 +21803,6 @@ impl ApplicationHandler for App {
             // Me › Marketplace listings open on the demo SLM server
             if crate::world::marketplace::demo::Mode::from_env().is_some() {
                 self.demo_marketplace_listings();
-                self.panels.perf = false;
             }
             // AURORA_DEMO_TP_CONFIRM=link|landmark: a teleport confirmation on
             // screen, asked whatever the saved setting says (not saved)
@@ -21875,7 +21813,6 @@ impl ApplicationHandler for App {
                     TeleportConfirm::Link(region, pos) => self.place_confirm = Some((region.to_owned(), pos, false)),
                     TeleportConfirm::Landmark(asset, name) => self.places_ui.confirm_landmark(asset, name.to_owned()),
                 }
-                self.panels.perf = false;
             }
             // AURORA_DEMO_SEARCH=<tab>[:text]: "Search" on a tab (or on
             // Aurora's "all" chip), its search done ("page" in the text: a
@@ -21895,7 +21832,6 @@ impl ApplicationHandler for App {
                         self.search_ui.set_text(tab.unwrap_or(crate::world::search::Tab::People), text);
                     }
                     self.panels.search = true;
-                    self.panels.perf = false;
                     let requests = self.search_ui.aurora_requests(&self.settings.search);
                     let access = self.world.agent_access();
                     for request in requests {
@@ -21929,7 +21865,6 @@ impl ApplicationHandler for App {
                         self.profile_ui.open(&mut self.world, other);
                     }
                 }
-                self.panels.perf = false;
             }
             // AURORA_DEMO_REGION=overview[:owner|:manager|:resident]: Region /
             // Estate on that page
@@ -21954,7 +21889,6 @@ impl ApplicationHandler for App {
                     ui::widgets::place_floater(&self.egui_ctx, ui::region::WINDOW, pos, egui::vec2(1000.0, 840.0));
                 }
                 self.panels.region_estate = true;
-                self.panels.perf = false;
             }
             // AURORA_DEMO_LAND=<tab>[:role]: About Land on that tab
             if let Some(scenario) = crate::demo::land::scenario() {
@@ -21969,7 +21903,6 @@ impl ApplicationHandler for App {
                 };
                 ui::widgets::place_floater(&self.egui_ctx, "about_land_aurora", egui::pos2(120.0, 60.0), size);
                 self.panels.about_land = true;
-                self.panels.perf = false;
             }
             // AURORA_DEMO_GROUP_PROFILE=1|member|officer|owner|guest: the
             // profile of the demo parcel's group, as after a click on its
@@ -22010,7 +21943,6 @@ impl ApplicationHandler for App {
                 if let Some(invitees) = crate::demo::group::invitees() {
                     self.group_profile_ui.invite.open(crate::demo::group::shown_group(), invitees);
                 }
-                self.panels.perf = false;
             }
             // AURORA_DEMO_GROUP_CREATE=form|cost|refused|limit|created: "Create
             // a group", as from People › Groups, once the group list is in
@@ -22033,7 +21965,6 @@ impl ApplicationHandler for App {
                     CreateScenario::Refused | CreateScenario::Created => (Some(draft), DemoThen::Send),
                 };
                 self.group_profile_ui.create.demo(DemoStart { draft, then });
-                self.panels.perf = false;
             }
             // AURORA_DEMO_CONTACTS=friends|groups|detached|add|lost|sheet|collapsed|groups-sheet|groups-collapsed:
             // the Contacts tab of Conversations (or its torn-off window, or
@@ -22043,7 +21974,6 @@ impl ApplicationHandler for App {
             // never reopened
             if let Ok(v) = std::env::var("AURORA_DEMO_CONTACTS") {
                 self.panels.chat = true;
-                self.panels.perf = false;
                 self.chat_ui.contacts = true;
                 self.settings.contacts.tab = u8::from(matches!(v.as_str(), "groups" | "groupes" | "groups-sheet" | "groups-collapsed"));
                 let detached = matches!(v.as_str(), "detached" | "detache");
@@ -22073,7 +22003,6 @@ impl ApplicationHandler for App {
                 self.panels.chat = true;
                 self.panels.people = true;
                 self.panels.people_tab = 0;
-                self.panels.perf = false;
                 self.chat_ui.selected = Some(crate::demo::DEMO_LONG_NAME);
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(8.0, 480.0), conversations);
                 ui::widgets::place_floater(&self.egui_ctx, "people", egui::pos2(8.0, 40.0), people);
@@ -22081,7 +22010,6 @@ impl ApplicationHandler for App {
                 // =many: more conversations than the list shows, the last
                 // one opened as from a notification (the list scrolls to it)
                 self.panels.chat = true;
-                self.panels.perf = false;
                 self.chat_ui
                     .open(crate::demo::many_conversation(crate::demo::MANY_CONVERSATIONS - 1));
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(480.0, 420.0), egui::vec2(600.0, 320.0));
@@ -22089,7 +22017,6 @@ impl ApplicationHandler for App {
                 // =aurora[:…]: the window at the scene's width (its lines are
                 // added once the login is in)
                 self.panels.chat = true;
-                self.panels.perf = false;
                 // AURORA_DEMO_PREVIEW_PLAY=card|window: the first video plays
                 self.chat_ui.previews.demo_play = match std::env::var("AURORA_DEMO_PREVIEW_PLAY").as_deref() {
                     Ok("card") => Some(crate::link_preview::Player::InCard),
@@ -22116,7 +22043,6 @@ impl ApplicationHandler for App {
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), size);
             } else if crate::demo::teleport_offer_scene().is_some() {
                 self.panels.chat = true;
-                self.panels.perf = false;
                 self.chat_ui.open(crate::demo::DEMO_NOVA);
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(480.0, 420.0), egui::vec2(600.0, 320.0));
             } else if std::env::var_os("AURORA_DEMO_CONV").is_some() {
@@ -22127,7 +22053,6 @@ impl ApplicationHandler for App {
             // AURORA_DEMO_CONV_OPTIONS=<style>[:on]: the window closed (the
             // offline messages open it with the option), at a known size
             if let Some(scene) = crate::demo::conv_options::scene() {
-                self.panels.perf = false;
                 self.chat_ui.demo_style = Some(scene.style);
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(700.0, 560.0));
             }
@@ -22137,7 +22062,6 @@ impl ApplicationHandler for App {
             if let Some(scene) = crate::demo::object_chat::scene() {
                 self.panels.people = false;
                 self.panels.inventory = false;
-                self.panels.perf = false;
                 self.panels.chat = scene.style.is_some();
                 if let Some(style) = scene.style {
                     self.chat_ui.selected = scene.im.then_some(crate::demo::DEMO_FRIEND);
@@ -22150,7 +22074,6 @@ impl ApplicationHandler for App {
             if let Some((style, _)) = crate::demo::muted_chat::scene() {
                 self.panels.people = false;
                 self.panels.inventory = false;
-                self.panels.perf = false;
                 self.panels.chat = style.is_some();
                 if let Some(style) = style {
                     self.chat_ui.selected = None;
@@ -22163,7 +22086,6 @@ impl ApplicationHandler for App {
             if let Some(style) = crate::demo::chat_range::scene() {
                 self.panels.people = false;
                 self.panels.inventory = false;
-                self.panels.perf = false;
                 self.panels.chat = style.is_some();
                 if let Some(style) = style {
                     self.chat_ui.selected = None;
@@ -22176,7 +22098,6 @@ impl ApplicationHandler for App {
             if let Some(style) = crate::demo::compact_wrap::scene() {
                 self.panels.people = false;
                 self.panels.inventory = false;
-                self.panels.perf = false;
                 self.panels.chat = true;
                 self.chat_ui.selected = None;
                 self.chat_ui.demo_style = Some(style);
@@ -22187,7 +22108,6 @@ impl ApplicationHandler for App {
             if let Some(scene) = crate::demo::emotes_scene() {
                 self.panels.people = false;
                 self.panels.inventory = false;
-                self.panels.perf = false;
                 self.panels.chat = true;
                 self.chat_ui.selected = None;
                 self.chat_ui.demo_style = Some(scene.style);
@@ -22240,7 +22160,6 @@ impl ApplicationHandler for App {
                     self.minimap_ui.demo_zoom = zoom;
                     self.people_map_ui.demo_zoom = zoom;
                 }
-                self.panels.perf = false;
                 let (x, y, z) = match mode {
                     "beacon" | "beacon-click" => (160.0, 128.0, 30.0),
                     "beacon-offscreen" => (80.0, 128.0, 30.0),
@@ -22293,10 +22212,6 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            // captures: AURORA_DEMO_SIT keeps the toolbar sit button visible
-            if std::env::var_os("AURORA_DEMO_SIT").is_some() {
-                self.panels.perf = false;
-            }
             // captures: AURORA_DEMO_NOTIF=1 opens the notification list
             if std::env::var_os("AURORA_DEMO_NOTIF").is_some() {
                 self.notif_ui.open = true;
@@ -22304,7 +22219,6 @@ impl ApplicationHandler for App {
             // AURORA_DEMO_NOTIFS, AURORA_DEMO_PRESENCE: nothing else open
             // over the corners (and the nearby chat lines over the chat bar)
             if crate::demo::notifs::mode().is_some() || crate::demo::presence::position().is_some() {
-                self.panels.perf = false;
                 self.panels.chat = false;
                 self.panels.inventory = false;
             }
@@ -22313,13 +22227,11 @@ impl ApplicationHandler for App {
             }
             // AURORA_DEMO_CONV_BUTTON: the Conversations window closed
             if crate::demo::conv_button::mode().is_some() {
-                self.panels.perf = false;
                 self.panels.chat = false;
             }
             // AURORA_DEMO_TOASTS: the toasts arrive with the Conversations
             // window closed, or minimized for `minimized`
             if let Some(mode) = crate::demo::toasts::mode() {
-                self.panels.perf = false;
                 self.panels.chat = mode == "minimized";
                 if mode == "minimized" {
                     ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(700.0, 560.0));
@@ -22330,7 +22242,6 @@ impl ApplicationHandler for App {
             // Preferences, answered by the demo server
             if let Some(mode) = crate::demo::maturity_scene() {
                 self.panels.settings = true;
-                self.panels.perf = false;
                 self.options_ui.open(ui::options::Page::Privacy, 0);
                 self.notif_ui.open = mode != "agree";
             }
@@ -22339,7 +22250,6 @@ impl ApplicationHandler for App {
             if let Some(scene) = crate::demo::lure_scene() {
                 use crate::demo::LureScene;
                 self.notif_ui.open = true;
-                self.panels.perf = false;
                 if scene == LureScene::Reject {
                     self.world.status.cfg.reject_teleports = true;
                 }
@@ -22356,7 +22266,6 @@ impl ApplicationHandler for App {
             // AURORA_DEMO_INVENTORY=offer-card…: the giver's conversation in
             // sight, the card alone
             if crate::demo::offer_card_scene().is_some() {
-                self.panels.perf = false;
                 self.panels.chat = true;
                 self.chat_ui.open(crate::demo::DEMO_GIVER);
                 ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(480.0, 420.0), egui::vec2(600.0, 320.0));
@@ -22441,7 +22350,6 @@ impl ApplicationHandler for App {
                     position: glam::Vec3::ZERO,
                     message: text.clone(),
                 }));
-                self.panels.perf = false;
                 self.panels.places = false;
                 self.panels.people = false;
                 self.panels.chat = true;
@@ -22502,7 +22410,6 @@ impl ApplicationHandler for App {
                     crate::world::notifications::Data::None,
                 );
                 self.notif_ui.open = true;
-                self.panels.perf = false;
                 self.panels.places = false;
                 self.panels.people = false;
                 self.panels.chat = true;
@@ -22673,7 +22580,6 @@ impl ApplicationHandler for App {
                 // since the login: the scenarios below write in it
                 self.world.chat_log.settle(std::time::Duration::from_secs(5));
                 self.panels.chat = true;
-                self.panels.perf = false;
                 self.panels.people = false;
                 self.panels.minimap = false;
                 // windows of a known size
@@ -22890,7 +22796,6 @@ impl ApplicationHandler for App {
                     },
                 );
                 self.panels.ao = true;
-                self.panels.perf = false;
                 self.panels.inventory = false;
             }
             if let Ok(view) = std::env::var("AURORA_DEMO_APPEARANCE") {
@@ -22939,7 +22844,6 @@ impl ApplicationHandler for App {
                     self.send(cmd);
                 }
                 self.panels.appearance = !crate::world::appearance::demo_outfit_mode("closed");
-                self.panels.perf = false;
                 self.appearance_ui.open(
                     match view.as_str() {
                         "outfits"
@@ -23477,8 +23381,6 @@ impl ApplicationHandler for App {
                 // the "…-show" offers: the window opens on the kept item
                 self.panels.inventory = !crate::demo::show_accepted_scene();
                 self.settings.show_accepted_in_inventory |= crate::demo::show_accepted_scene();
-                // kept with AURORA_DEMO_PERF: its graph shows what an inventory change costs
-                self.panels.perf &= std::env::var_os("AURORA_DEMO_PERF").is_some();
                 self.panels.appearance = false;
                 self.panels.minimap = false;
                 // "offer" modes keep the sample inventory offer to answer
@@ -23774,7 +23676,6 @@ impl ApplicationHandler for App {
             self.outfit_restore_demo = crate::demo::outfit_restore::OutfitRestoreDemo::from_env();
             if let Some(demo) = &mut self.outfit_restore_demo {
                 demo.setup(&mut self.world);
-                self.panels.perf = false;
             }
             self.avatar_cache_demo = crate::demo::avatar_cache::AvatarCacheDemo::from_env();
             if let Some(demo) = &mut self.avatar_cache_demo {
@@ -23877,7 +23778,6 @@ impl ApplicationHandler for App {
                 self.panels.people = false;
                 self.panels.inventory = false;
                 self.panels.minimap = false;
-                self.panels.perf = false;
             }
             // AURORA_DEMO_EMOJI_PICKER=1|<text>: the conversation window open
             // on its emoji picker (colour emoji font); a text is put in the
@@ -24121,7 +24021,6 @@ impl ApplicationHandler for App {
                 }
                 self.settings.show_huds = mode != "hidden";
                 self.panels.inventory = false;
-                self.panels.perf = false;
                 self.panels.chat = false;
                 self.panels.appearance = false;
                 self.panels.settings = false;

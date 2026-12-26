@@ -139,7 +139,6 @@ impl App {
             self.demo_earning = Some(Instant::now() + EARNING_EVERY);
             return;
         }
-        self.panels.perf = false;
         self.panels.chat = true;
         ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(480.0, 300.0), egui::vec2(600.0, 440.0));
         use crate::world::payments::Opens;

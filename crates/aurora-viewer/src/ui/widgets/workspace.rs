@@ -572,7 +572,6 @@ pub(super) fn window_icon(id: &str) -> &'static str {
         "beacons" => "radar-filled",
         "inspect" => "scan-eye",
         "environment_selector" | "personal_lighting" => "sun-filled",
-        "perf" => "gauge-filled",
         "snapshot" => "camera-filled",
         "controls" => "video-filled",
         "display_name" => "id-filled",

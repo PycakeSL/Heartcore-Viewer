@@ -2484,7 +2484,6 @@ impl App {
         if self.frame_count == 600 {
             self.panels.chat = false;
             self.panels.people = false;
-            self.panels.perf = false;
             self.snapshots.ui.full_frame = demo.full_frame;
             if let Some(a) = demo.aspect {
                 self.settings.snapshot.aspect = a;

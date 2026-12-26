@@ -68,7 +68,6 @@ use std::path::{Path, PathBuf};
 
 pub mod area_search;
 pub mod autoresponse_account;
-pub mod autotune;
 pub mod backup;
 mod chat_log;
 pub mod draw_stepping;
@@ -650,13 +649,6 @@ pub struct Settings {
     /// The steps under way; the file keeps the user's draw distance.
     #[serde(skip)]
     pub draw_stepping: Option<draw_stepping::Stepping>,
-    /// Autotune, the Performance window's target frame rate
-    /// (settings/autotune.rs; off).
-    pub autotune: autotune::Config,
-    /// The user's draw distance and avatars in full while Autotune holds the
-    /// live ones: never saved, they are what is written in their place.
-    #[serde(skip)]
-    pub autotune_hold: Option<autotune::Hold>,
     /// The user's values where the test variables of this launch
     /// (`AURORA_*`) hold others (settings/test_hold.rs): never saved, they
     /// are what is written in their place.
@@ -810,10 +802,6 @@ pub struct Settings {
     /// every button shown, as in Firestorm, whose FSHideHelpButtons (off)
     /// hides the help button alone. The close cross is never hidden.
     pub title_buttons: crate::ui::widgets::title_buttons::TitleButtons,
-    /// Performance opens with the session (Preferences › General, off):
-    /// the user's choice only, not the window's state at exit. Off, the
-    /// frame rate of the bars opens it.
-    pub show_perf: bool,
     /// Conversations and the mini-map open with the session: the window's
     /// last open or close, or the switch of Preferences › Layout › Startup
     /// turned since (`ui::StartupWindows`).
@@ -1301,9 +1289,6 @@ pub struct Settings {
     /// The HUDs in immersive mode (#1190): shown by default, as Show HUDs
     /// leaves them, its button beside the name tags'.
     pub immersive_huds: bool,
-    /// Firestorm's traffic indicator (ShowNetStats, off by default): a
-    /// small curve of the network in the system island.
-    pub show_net_stats: bool,
     /// The L$ balance in the top bar (the Legacy Viewer's
     /// FSShowCurrencyBalanceInStatusbar, on by default; #1340): hidden, it
     /// stays out of sight on a stream.
@@ -2328,8 +2313,6 @@ impl Default for Settings {
             draw_distance_stepping: false,
             draw_distance_stepping_interval: 20,
             draw_stepping: None,
-            autotune: Default::default(),
-            autotune_hold: None,
             test_hold: None,
             gpu_adapter: String::new(),
             gpu_driver_dismissed: String::new(),
@@ -2381,7 +2364,6 @@ impl Default for Settings {
             // Conversations (bottom right) are open, as asked by the human;
             // the other windows wait for their button. A saved file keeps
             // what was open at exit, Performance aside (`show_perf`).
-            show_perf: false,
             show_chat: true,
             show_minimap: true,
             nearby_chat_window: NearbyChatWindow::Docked,
@@ -2558,7 +2540,6 @@ impl Default for Settings {
             show_name_tags: true,
             immersive_name_tags: false,
             immersive_huds: true,
-            show_net_stats: false,
             show_balance: true,
             hover_tips: HoverTips::default(),
             synchronize_animations: false,
@@ -3182,7 +3163,6 @@ impl Settings {
         self.settings_version = SETTINGS_VERSION;
         self.max_particles = self.max_particles.min(8192);
         self.max_avatars = self.max_avatars.clamp(1, 100);
-        self.autotune.sanitize();
         self.local_light_count = self.local_light_count.min(crate::scene::lights::MAX_LIGHTS as u32);
         self.complexity_mode = self.complexity_mode.min(2);
         self.avatar_physics_detail = if self.avatar_physics_detail.is_finite() {
@@ -3562,17 +3542,12 @@ impl Settings {
         copy
     }
 
-    /// The values the viewer holds for a while (the draw distance steps,
-    /// Autotune) given back, and the holds let go of: for a copy.
+    /// The value the viewer holds for a while (the draw distance steps)
+    /// given back, and the hold let go of: for a copy.
     fn end_passing_holds(&mut self) {
         // the draw distance being stepped: the user's
         if let Some(steps) = self.draw_stepping.take() {
             self.draw_distance = steps.user;
-        }
-        // the values Autotune holds: the user's (after the steps, whose
-        // own value the hold leaves alone)
-        if let Some(hold) = self.autotune_hold.take() {
-            hold.restore(self);
         }
     }
 
@@ -5030,7 +5005,7 @@ mod tests {
     fn the_defaults_are_these_and_a_choice_against_them_stays() {
         let d = Settings::default().sanitized();
         assert!(d.chat_keep_focus && d.background_fps_cap && d.object_fade && d.lod_lighten && d.maps.world_globe);
-        assert!(!d.arrow_keys_always_move && !d.show_perf && !d.sim_version_alert && !d.audio.music_autoplay);
+        assert!(!d.arrow_keys_always_move && !d.sim_version_alert && !d.audio.music_autoplay);
         assert!(d.build.limit_select_distance && d.colors.relation_names);
         assert!(!d.camera.disable_constraints && !d.camera.ignore_sim_constraints);
         assert_eq!((d.tonemapper, d.complexity_notice_seconds, d.font.as_str()), (1, 0, "Inter"));
@@ -5038,11 +5013,11 @@ mod tests {
         assert_eq!(d.ray_tracing, RayTracingSettings::OFF);
         let mut chosen = Settings::default();
         (chosen.chat_keep_focus, chosen.background_fps_cap, chosen.object_fade) = (false, false, false);
-        (chosen.show_perf, chosen.sim_version_alert, chosen.audio.music_autoplay) = (true, true, true);
+        (chosen.sim_version_alert, chosen.audio.music_autoplay) = (true, true);
         chosen.camera.disable_constraints = true;
         let kept = chosen.sanitized().sanitized();
         assert!(!kept.chat_keep_focus && !kept.background_fps_cap && !kept.object_fade);
-        assert!(kept.show_perf && kept.sim_version_alert && kept.audio.music_autoplay && kept.camera.disable_constraints);
+        assert!(kept.sim_version_alert && kept.audio.music_autoplay && kept.camera.disable_constraints);
     }
 
     #[test]
