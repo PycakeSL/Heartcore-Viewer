@@ -61,7 +61,7 @@ const THIS_PC: &[&str] = &[
     "log_legacy_layout",
     "chat_log_accounts",
     "chat_log_legacy_default",
-    // a file of this PC (Preferences › Language and updates)
+    // a file of this PC (Preferences › Language and links)
 ];
 /// The same inside `audio`: the devices of this PC.
 const THIS_PC_AUDIO: &[&str] = &["output_device", "voice_output_device", "input_device"];

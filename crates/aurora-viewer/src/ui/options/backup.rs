@@ -10,7 +10,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Preferences › Language and updates › Backup: the confirmation of a
+//! Preferences › Language and links › Backup: the confirmation of a
 //! restore, with the parts of the backup to put back (the Legacy Viewer's
 //! lists of files to restore, panel_preferences_backup.xml). The files are
 //! read and written by the app (`app/settings_backup.rs`).

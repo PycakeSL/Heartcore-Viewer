@@ -1,5 +1,5 @@
 //! AURORA_DEMO_LEGACY_LISTS: a Legacy Viewer's lists for the demo account,
-//! made up here, and Preferences › Language and updates on their import.
+//! made up here, and Preferences › Language and links on their import.
 use crate::media::filter::{self, Action, Edit, MediaFilter};
 use crate::world::contact_sets::CONTACT_SETS_FILE;
 use crate::world::derender::{self, Derender, Entry, Kind};

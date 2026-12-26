@@ -867,7 +867,7 @@ pub struct OptionsResult {
     pub friends_only: Option<bool>,
     /// "Keep Show Friends Only after teleporting" switched (Controls).
     pub friends_only_keep: Option<bool>,
-    /// "Remove Aurora from this computer" (Language and updates): the app
+    /// "Remove Aurora from this computer" (Language and links): the app
     /// asks for the confirmation.
     pub uninstall: bool,
     /// Back up the settings to a file the user chooses.

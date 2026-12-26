@@ -373,11 +373,7 @@ fn interface_sounds(cx: &mut Cx) {
         );
         cx.subs(false, |cx| {
             for e in CATALOG.iter() {
-                let hint = tr!(
-                    "extra-uisnd-sound-asset-empty-no-sound-playmodeuisnd",
-                    value0 = e.name.to_string(),
-                    value1 = e.name.to_string()
-                );
+                let hint = tr!("extra-uisnd-sound-asset-empty-no-sound-playmodeuisnd");
                 let sound = e.sound;
                 let t = Custom {
                     path: "audio.ui",
@@ -393,7 +389,7 @@ fn interface_sounds(cx: &mut Cx) {
                 cx.link_as(format_args!("audio.ui.{}", e.name))
                     .wide()
                     .keywords(e.name)
-                    .row_with((e.label)(), &hint, &t, |ui, s, st, _| {
+                    .row_with((e.label)(), hint, &t, |ui, s, st, _| {
                         let mut on = ui_sound_plays(s, e.sound);
                         let mut ch = widgets::switch(ui, &p, &mut on).changed();
                         if ch {

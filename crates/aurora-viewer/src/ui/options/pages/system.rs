@@ -10,7 +10,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Preferences › Language and updates: the interface's language, how the
+//! Preferences › Language and links: the interface's language, how the
 //! new versions come, whether the `secondlife:` links of web pages open
 //! in this viewer, the backup of the settings (`options/backup.rs`), and
 //! the removal of Aurora from this computer (`uninstall.rs`).

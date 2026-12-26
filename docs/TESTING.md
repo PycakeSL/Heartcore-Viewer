@@ -994,7 +994,7 @@ when unfocused") is ignored during a screenshot.
 | `AURORA_DEMO_TEXTURE_LIBRARY=<mode>` | Compact inventory library with synthetic folders, eight types and thumbnails. |
 | `AURORA_DEMO_UNINSTALL=confirm\|running\|result\|left` | "Remove Aurora from this computer" as a dry run: its confirmation, or the result window. |
 
-`AURORA_DEMO_UNINSTALL` opens Preferences › Language and updates on the
+`AURORA_DEMO_UNINSTALL` opens Preferences › Language and links on the
 action. `confirm` shows the confirmation and its list (the demo's made-up
 link classes, notification identity and two saved logins);
 `running` the result window while the removal works; `result` the window

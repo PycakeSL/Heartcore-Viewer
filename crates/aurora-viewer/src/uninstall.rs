@@ -9,7 +9,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Preferences › Language and updates › "Remove Aurora from this computer",
+//! Preferences › Language and links › "Remove Aurora from this computer",
 //! and the `--uninstall` command line: removes what the viewer registered
 //! outside its own folders, then lists those folders for the user to delete
 //! with the viewer.

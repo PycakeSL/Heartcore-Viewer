@@ -56,7 +56,7 @@ favorites-filter = Filter favourites
 
 favorites-empty-title = No favourites yet
 
-favorites-empty-text = Favourites are the landmarks of your inventory’s Favorites folder, as in the Legacy Viewer. The star at the end of the place island adds where you are.
+favorites-empty-text = Favourites are the landmarks of your inventory’s Favorites folder. The star at the end of the place island adds where you are.
 
 favorites-add-here = Add this place to favourites
 
@@ -75,13 +75,13 @@ ui-place-details-add-to-favorites-bar = Add to favourites bar
 
 ui-options-synchronizes-frames-with-the-monitor-refresh-rate-no-tearing = Synchronise frames with the monitor refresh rate (no tearing, slightly higher latency). Default is off.
 
-ui-options-blend-order-help = Choose how to sort transparent surfaces. Standard sorts them object by object, as the Legacy Viewer does: surfaces that cross or sit inside one another can show in the wrong order. Exact composes them in their true order at each pixel, whatever the object, for more time on the GPU and more video memory. Its levels set how faint a layer must be to be mixed with its neighbours instead of placed one by one: Full places every layer, Fast costs the least. Standard is used in place of Exact with MSAA.
+ui-options-blend-order-help = Choose how to sort transparent surfaces. Standard sorts them object by object: surfaces that cross or sit inside one another can show in the wrong order. Exact composes them in their true order at each pixel, whatever the object, for more time on the GPU and more video memory. Its levels set how faint a layer must be to be mixed with its neighbours instead of placed one by one: Full places every layer, Fast costs the least. Standard is used in place of Exact with MSAA.
 
 ui-options-colored-sky-ambient = Coloured sky ambient
 
 ui-options-pbr-rendering-hint = Turn this off to save video memory. Heartcore keeps the base colour and transparency (alpha) of objects and terrain and skips the secondary PBR texture maps.
 
-ui-options-colored-sky-ambient-help = Light with the sky’s ambient colour at full strength, as the first PBR viewers did, instead of a softened ambient that linear and HDR skies turn grey: warm or tinted skies colour the interiors again. Classic skies keep their colour either way and only get a little brighter. Differs from the Legacy Viewer.
+ui-options-colored-sky-ambient-help = Light with the sky’s ambient colour at full strength, as the first PBR viewers did, instead of a softened ambient that linear and HDR skies turn grey: warm or tinted skies colour the interiors again. Classic skies keep their colour either way and only get a little brighter.
 
 
 
@@ -89,7 +89,7 @@ ui-options-login-favorites = Show my favourite landmarks at login
 
 ui-context-attach-cancelled = Attach cancelled.
 
-ui-options-above-this-limit-the-avatar-appears-as-a-gray = Above this limit, the avatar appears as a grey silhouette without attachments (as in the Legacy Viewer; far right: unlimited).
+ui-options-above-this-limit-the-avatar-appears-as-a-gray = Above this limit, the avatar appears as a grey silhouette without attachments (far right: unlimited).
 
 app-aurora-viewer-unable-to-initialize-vulkan = { "Heartcore Viewer: could not initialise Vulkan: " }{ $e }
 
@@ -125,7 +125,7 @@ ui-minimap-auto-centering = Automatic centring
 
 ui-worldmap-center-map-on-my-position = Centre map on my position
 
-contacts-import-hint = Choose settings_friends_groups.xml from your Legacy Viewer account folder, or an exported contact set. Members are merged; existing colours and nicknames are kept.
+contacts-import-hint = Choose settings_friends_groups.xml from your Firestorm account folder, or an exported contact set. Members are merged; existing colours and nicknames are kept.
 
 contacts-import-success = Contact sets imported ({ $count }). Existing members, colours and nicknames were kept.
 
@@ -179,7 +179,7 @@ ui-options-backup-part-settings = Settings, with the colours, shortcuts and bars
 
 uninstall-second-factor = Second-factor authorisation of { $user } ({ $grid }), in the credential store
 
-ui-options-ims-in-notification-center-hint = Keep message toasts in the notification centre until their conversation is read. Off, as in the Legacy Viewer: the Conversations window keeps them.
+ui-options-ims-in-notification-center-hint = Keep message toasts in the notification centre until their conversation is read. Off by default: the Conversations window keeps them.
 
 ui-options-keywords-on-hint = Colours the messages that hold one of your words and plays a sound when they arrive.
 
@@ -288,7 +288,7 @@ ui-options-vertical-synchronization = Vertical synchronisation
 
 build-ui-texture-synchronize-materials = Synchronise materials
 
-ui-options-tone-mapping-mix-help = Mix between the linear and the tone mapped colours (0.7 as in the Legacy Viewer).
+ui-options-tone-mapping-mix-help = Mix between the linear and the tone mapped colours (default 0.7).
 
 ui-options-about-camera = Viewpoint, movements, behaviour and mouselook.
 
@@ -503,9 +503,9 @@ wearable-favorites-rename-folder-tip = Rename selected favourites folder
 
 wearable-favorites-delete-folder-tip = Delete selected favourites folder
 
-wearable-favorites-import = Import favourites from the Legacy Viewer
+wearable-favorites-import = Import favourites from Firestorm
 
-wearable-favorites-import-tip = Link the wearables favourited in the Legacy Viewer into these favourites, with their folders. Nothing is copied or moved, and the Legacy Viewer’s favourites stay as they are.
+wearable-favorites-import-tip = Link the wearables favourited in Firestorm into these favourites, with their folders. Nothing is copied or moved, and Firestorm’s favourites stay as they are.
 
 wearable-favorites-options-tip = Wearable favourites options
 

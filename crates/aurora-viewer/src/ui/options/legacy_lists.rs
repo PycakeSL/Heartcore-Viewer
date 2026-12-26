@@ -1,4 +1,4 @@
-//! Preferences › Language and updates › Backup: the window that shows what
+//! Preferences › Language and links › Backup: the window that shows what
 //! a Legacy Viewer's lists will bring, with the lists to take. The files
 //! are read and merged by the app (`app/legacy_lists.rs`).
 
