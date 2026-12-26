@@ -36,8 +36,6 @@ pub mod anti_spam;
 pub mod beacons;
 #[path = "demo_beams.rs"]
 pub mod beams;
-#[path = "demo_parcel_visibility.rs"]
-pub mod parcel_visibility;
 #[path = "demo_pointing.rs"]
 pub mod pointing;
 #[path = "demo_pose_stand.rs"]

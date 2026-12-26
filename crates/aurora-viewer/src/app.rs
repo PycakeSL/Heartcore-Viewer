@@ -4503,9 +4503,7 @@ impl App {
                 }
             }
             NetEvent::SelectedParcel { handle, sequence, parcel } => {
-                if !self.world.parcel_visibility_reply(handle, sequence, parcel.clone()) {
-                    self.build.on_selected_parcel(handle, sequence, parcel);
-                }
+                self.build.on_selected_parcel(handle, sequence, parcel);
             }
             NetEvent::HoverParcel { handle, parcel } => self.on_hover_parcel(handle, parcel),
             NetEvent::LoginProgress { message, fraction } => {
@@ -10244,20 +10242,6 @@ impl App {
         }
         // About Land requests (selection and its refresh, lists, covenant...)
         self.world.land.tick(Instant::now());
-        if self.demo
-            && let Ok(mode) = std::env::var("AURORA_DEMO_PARCEL_VISIBILITY")
-        {
-            crate::demo::parcel_visibility::update_agent_parcel(&mut self.world, &mode, self.frame_count);
-        }
-        for command in self
-            .world
-            .update_parcel_visibility(&self.settings.parcel_visibility, Instant::now())
-        {
-            self.send(command);
-        }
-        if self.demo && std::env::var("AURORA_DEMO_PARCEL_VISIBILITY").is_ok_and(|mode| mode == "crossings") {
-            crate::demo::parcel_visibility::check_crossings(&self.world, self.frame_count);
-        }
         for c in self.world.land.take_commands() {
             self.send(c);
         }
@@ -17486,8 +17470,6 @@ impl App {
         crate::world::rlva::modifiers::hide_texture_ids(&mut self.options_ui.rlva_restrictions, || {
             crate::world::inventory::asset_ids::AssetIds::per_frame(&self.world)
         });
-        self.options_ui.current_parcel = self.world.current_parcel_entry();
-        self.options_ui.selected_parcel = self.world.selected_parcel_entry();
         self.options_ui.rlva_camera_preset_locked = self.world.rlva.camera_preset_locked(uuid::Uuid::nil());
         self.options_ui.rlva_sendim_locked = self.world.rlva.has("sendim");
         // the Legacy Viewer's CameraAngle is the user's under @setcam too
@@ -21890,9 +21872,6 @@ impl ApplicationHandler for App {
                     self.world.inventory_offers.list.len(),
                     self.settings.show_accepted_in_inventory,
                 );
-            }
-            if let Ok(mode) = std::env::var("AURORA_DEMO_PARCEL_VISIBILITY") {
-                crate::demo::parcel_visibility::install(&mut self.world, &mut self.settings, &mode);
             }
             // AURORA_DEMO_APPLINKS: a link of each `secondlife:///app/...`
             // command, in a conversation

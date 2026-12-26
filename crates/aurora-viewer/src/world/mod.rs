@@ -217,7 +217,6 @@ pub mod omnifilter;
 pub mod outfit;
 pub mod outfit_folders;
 pub mod outfit_paste;
-pub mod parcel_visibility;
 pub mod parked;
 pub mod partial_blocks;
 pub mod particle_filters;
@@ -953,7 +952,6 @@ pub struct World {
     pub parcel_name: String,
     /// Full description of that parcel (navigation bar icons, media, voice).
     pub parcel: Option<Arc<aurora_net::ParcelInfo>>,
-    pub parcel_visibility: parcel_visibility::Visibility,
     /// Inventory item of the Aurora bridge while its factory sets it up
     /// (`bridge::Bridge::update`), nil otherwise: its worn object is the
     /// Library container until the simulator applies its new look, and the
@@ -1316,7 +1314,6 @@ impl World {
             sky_directions: (glam::Vec3::Z, glam::Vec3::NEG_Z),
             sky_bodies: SkyBodies::default(),
             parcel_name: String::new(),
-            parcel_visibility: Default::default(),
             concealed_attachment: Uuid::nil(),
             kept_huds: None,
             parcel: None,
@@ -5149,7 +5146,6 @@ impl World {
                 sequence,
                 data,
             } => {
-                self.parcel_visibility.invalidate(handle);
                 // handle 0: a simulator we have no circuit to; no region for it
                 if handle != 0 {
                     self.ensure_region(handle, size);

@@ -1627,7 +1627,6 @@ pub struct Settings {
     /// at the next start. The SOCKS 5 user name and password are in the
     /// credential store (`credentials::store_proxy`), never here.
     pub proxy: aurora_proxy::ProxySettings,
-    pub parcel_visibility: crate::world::parcel_visibility::Settings,
     /// Width of the chat island of the bottom islands (px, 0 = the default
     /// of the screen's width, `ui::bars::dock::default_chat_width`).
     pub chat_island_width: f32,
@@ -2505,7 +2504,6 @@ impl Default for Settings {
             downloads_at_once: aurora_net::LIMITED_FETCH_SLOTS as u32,
             no_neighbour_regions: false,
             proxy: Default::default(),
-            parcel_visibility: Default::default(),
             chat_island_width: 0.0,
             toolbar: Default::default(),
             legacy_toolbars: Default::default(),

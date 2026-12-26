@@ -76,7 +76,7 @@ mod tests {
         for event in crate::demo::events() {
             world.apply(event);
         }
-        world.parcel = Some(crate::demo::parcel_visibility::parcel_at(132.0, 132.0));
+        world.parcel = Some(crate::demo::sound_parcels::parcel_at(132.0, 132.0));
         world
     }
 

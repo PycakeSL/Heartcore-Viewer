@@ -527,7 +527,6 @@ pub struct ObjGpu {
     /// get no record, so `faces` can be shorter).
     pub built_faces: usize,
     pub is_avatar: bool,
-    pub parcel_hidden: bool,
     /// Left out by a hidden rendering type (`render_types`): kept, only flagged for the GPU
     /// lists (`object_flags::HIDDEN`) and left out of the CPU ones and of
     /// the picking, so that it comes back at once.
@@ -1035,7 +1034,6 @@ pub struct Scene {
     pub avatar_complexity: HashMap<Uuid, u32>,
     /// Avatars over RenderAvatarMaxComplexity: grey silhouettes, no attachments.
     pub too_complex: std::collections::HashSet<usize>,
-    parcel_visibility_version: u64,
     /// The frame's water clock (FrameParams::time), for the camera's
     /// waterline the blended faces are split at (`build_lists`).
     pub water_clock: f32,
@@ -2165,7 +2163,6 @@ impl Scene {
             ground_feet_native_stand: false,
             avatar_complexity: HashMap::new(),
             too_complex: Default::default(),
-            parcel_visibility_version: 0,
             water_clock: 0.0,
             hidden_types: Default::default(),
             planet_radius: None,
@@ -3676,40 +3673,6 @@ impl Scene {
         }
     }
 
-    fn sync_parcel_crossings(&mut self, world: &mut World) {
-        if world.parcel_visibility.active() {
-            // Anchored attachments normally follow their wearer entirely on the
-            // GPU. A parcel crossing must also visit those subtrees this frame.
-            let crossings: Vec<_> = self
-                .sets
-                .own_moving
-                .as_slice()
-                .iter()
-                .copied()
-                .filter(|&idx| {
-                    world.objects.get(idx).is_some_and(|o| o.is_avatar() || o.parent_id == 0)
-                        && self
-                            .gpu
-                            .get(idx)
-                            .is_some_and(|g| g.parcel_hidden == world.parcel_object_visible(idx))
-                })
-                .collect();
-            let mut visited = std::collections::HashSet::new();
-            let mut stack: Vec<_> = crossings.into_iter().map(|idx| (idx, 0)).collect();
-            while let Some((idx, depth)) = stack.pop() {
-                if depth >= sync_sets::MAX_DEPTH || !visited.insert(idx) {
-                    continue;
-                }
-                if let Some(o) = world.objects.get_mut_untracked(idx) {
-                    o.render.needs_records = true;
-                    let key = o.key;
-                    self.sets.dirty.insert(idx);
-                    stack.extend(world.objects.children_of(&key).iter().map(|&child| (child, depth + 1)));
-                }
-            }
-        }
-    }
-
     /// LLWorld::shiftRegions (indra/newview/llworld.cpp) and
     /// LLPipeline::shiftObjects (indra/newview/pipeline.cpp): an origin shift
     /// changes transforms, not the region-local terrain mesh.
@@ -3763,7 +3726,7 @@ impl Scene {
         // visible children, particles and floating text.
         Some(crate::world::motion::DampingView {
             distance_squared: distance * distance,
-            visible: !gpu.hidden && !gpu.parcel_hidden && visible,
+            visible: !gpu.hidden && visible,
         })
     }
 
@@ -3779,15 +3742,6 @@ impl Scene {
     pub fn sync(&mut self, renderer: &mut Renderer, world: &mut World, view: &CullView) {
         self.finish_mesh_lod_resets(world, Instant::now());
         self.update_surface_protection(world);
-        if self.parcel_visibility_version != world.parcel_visibility.version {
-            self.parcel_visibility_version = world.parcel_visibility.version;
-            for (idx, object) in world.objects.slots.iter_mut().enumerate() {
-                if let Some(object) = object {
-                    object.render.needs_records = true;
-                    self.sets.dirty.insert(idx);
-                }
-            }
-        }
         if self.objects_unloaded != self.hidden_types.unloaded {
             self.objects_unloaded = self.hidden_types.unloaded;
             for (idx, object) in world.objects.slots.iter_mut().enumerate() {
@@ -3888,7 +3842,6 @@ impl Scene {
         }
         touched.clear();
         self.touched_tmp = touched;
-        self.sync_parcel_crossings(world);
         // a new material generation: the faces using materials are rebuilt
         let mat_gen = self.materials.generation;
         if mat_gen != self.sets.seen_mat_gen {
@@ -4463,28 +4416,6 @@ impl Scene {
     }
 
     fn sync_object(&mut self, renderer: &mut Renderer, world: &mut World, idx: usize, now: Instant, view: &CullView, xf: Option<Xf>) {
-        let parcel_visibility = world.parcel_object_visibility(idx);
-        if parcel_visibility != Some(true) {
-            if let Some(mut g) = self.gpu.get_mut(idx).map(std::mem::take) {
-                self.release_obj(renderer, idx, &mut g);
-            }
-            if let Some(g) = self.gpu.get_mut(idx) {
-                g.parcel_hidden = true;
-            }
-            self.anchors.forget(idx);
-            self.pick.remove(idx);
-            self.list_index.remove(idx);
-            self.sets.lod.forget(idx);
-            if let Some(object) = world.objects.get_mut_untracked(idx) {
-                object.render.needs_records = parcel_visibility.is_none();
-                object.shape_dirty = false;
-                object.material_dirty = false;
-            }
-            return;
-        }
-        if let Some(g) = self.gpu.get_mut(idx) {
-            g.parcel_hidden = false;
-        }
         let Some((pos, rot, hud)) = self.sync_transform(world, idx, now, xf) else {
             return;
         };
@@ -6512,7 +6443,7 @@ impl Scene {
                 return None;
             }
             let g = &self.gpu[idx];
-            (!g.hidden && !g.parcel_hidden && !g.rlva_hidden && !g.first_person_hidden).then_some(g.center)
+            (!g.hidden && !g.rlva_hidden && !g.first_person_hidden).then_some(g.center)
         });
         self.lists.water_exclusion = result.water_exclusion;
         self.lists.opaque_two_sided = result.opaque2;
@@ -8158,9 +8089,6 @@ mod tests {
         scene.gpu[0].center.x = 0.0;
         scene.gpu[0].hidden = true;
         assert!(!scene.drawable_damping_view(0).unwrap().visible, "explicitly hidden");
-        scene.gpu[0].hidden = false;
-        scene.gpu[0].parcel_hidden = true;
-        assert!(!scene.drawable_damping_view(0).unwrap().visible, "hidden parcel");
     }
 
     #[test]

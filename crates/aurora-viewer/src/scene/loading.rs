@@ -801,9 +801,6 @@ impl Scene {
         let mut waiting = WaitSample::default();
         let mut looked = Vec::new();
         for (idx, o) in world.objects.avatars() {
-            if !world.parcel_object_visible(idx) {
-                continue;
-            }
             // silhouettes are not clouded (LL: no cloud for too complex avatars)
             if self.too_complex.contains(&idx) {
                 if let Some(s) = loading.states.get_mut(&o.full_id) {

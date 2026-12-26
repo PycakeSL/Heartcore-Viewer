@@ -830,14 +830,7 @@ impl Scene {
     /// ready.
     pub(super) fn sound_surface(&self, world: &World, idx: usize, now: Instant) -> Option<Surface> {
         let (g, o) = (self.gpu.get(idx)?, world.objects.get(idx)?);
-        if g.hud
-            || g.is_avatar
-            || g.rigged
-            || g.owner_avatar.is_some()
-            || g.parcel_hidden
-            || g.hidden
-            || super::plants::plant_face(o).is_some()
-        {
+        if g.hud || g.is_avatar || g.rigged || g.owner_avatar.is_some() || g.hidden || super::plants::plant_face(o).is_some() {
             return None;
         }
         let masks = &self.textures.pick_masks;

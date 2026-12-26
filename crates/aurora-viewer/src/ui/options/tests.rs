@@ -110,17 +110,17 @@ fn a_dotted_preference_link_finds_its_graphics_tab_and_translated_label() {
     let defaults = Settings::default();
     let mut st = OptionsUi::default();
     let mut result = OptionsResult::default();
-    st.open_setting("parcel_visibility.mode".into());
+    st.open_setting("dof.enabled".into());
     run_ui(&ctx, egui::RawInput::default(), |ui| {
         count(ui, &p, &mut settings, &defaults, &mut st, &mut result);
     });
-    assert!(matches!(st.go_to, Some((Page::Graphics, 6, Some(RowFlash::Link(_))))));
+    assert!(matches!(st.go_to, Some((Page::Graphics, 4, Some(RowFlash::Link(_))))));
     assert_eq!(
-        setting_link_label("parcel_visibility.mode"),
+        setting_link_label("dof.enabled"),
         format!(
             "{} › {}",
             aurora_i18n::tr!("common-preferences"),
-            aurora_i18n::tr!("parcel-visibility-mode")
+            aurora_i18n::tr!("ui-options-dof-enable")
         )
     );
     assert!(!result.setting_unavailable);
@@ -205,11 +205,6 @@ fn opening_preferences_focuses_search_without_taking_it_back() {
 const BEFORE: &[&str] = &[
     // Graphics
     "draw_distance",
-    "parcel_visibility.mode",
-    "parcel_visibility.same_owner",
-    "parcel_visibility.same_group",
-    "parcel_visibility.parcels",
-    "parcel_visibility.always_visible",
     "lod_factor",
     "max_avatars",
     "max_complexity",
@@ -910,7 +905,6 @@ fn every_page_names_its_tabs() {
         Page::Graphics.tabs()[5..],
         [
             aurora_i18n::tr!("ui-options-smoothness"),
-            aurora_i18n::tr!("region-parcels"),
             aurora_i18n::tr!("ui-options-tab-ray-tracing")
         ]
     );
@@ -1223,141 +1217,6 @@ fn graphics_profile_save_has_a_button_face_to_the_right_of_the_list() {
             )),
             "{width}: Save has an ordinary padded button face"
         );
-    }
-}
-
-#[test]
-fn parcel_visibility_lists_show_full_names_and_regions_with_separate_remove_controls() {
-    use crate::world::parcel_visibility::Entry;
-    fn frame(
-        frames: &mut Frames,
-        s: &mut Settings,
-        st: &mut OptionsUi,
-        view: (f32, Mode),
-        query: &str,
-        events: Vec<egui::Event>,
-    ) -> (Vec<egui::Shape>, bool) {
-        let p = crate::theme::Theme::default().palette();
-        let d = Settings::default();
-        let mut r = OptionsResult::default();
-        let mut changed = false;
-        let shapes = frames.shapes(events, |ui| {
-            ui.set_width(view.0);
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let mut cx = Cx::new(ui, p, s, &d, st, &mut r, view.1, query);
-            run_page(&mut cx, Page::Graphics, Some(6));
-            changed |= cx.changed;
-        });
-        (shapes, changed)
-    }
-    fn text<'a>(shapes: &'a [egui::Shape], source: &str) -> &'a egui::epaint::TextShape {
-        shapes
-            .iter()
-            .find_map(|shape| match shape {
-                egui::Shape::Text(t) if t.galley.text() == source => Some(t),
-                _ => None,
-            })
-            .unwrap_or_else(|| panic!("missing parcel text: {source}"))
-    }
-    // a search that finds both parcel lists, whatever the language: the
-    // longest text their two headings share ("parcels", 区画…)
-    let query = {
-        let (a, b) = (
-            cx::fold(aurora_i18n::tr!("parcel-visibility-parcels")),
-            cx::fold(aurora_i18n::tr!("parcel-visibility-always-visible")),
-        );
-        let a: Vec<char> = a.chars().collect();
-        let mut best = String::new();
-        for i in 0..a.len() {
-            for j in (i + 1..=a.len()).rev() {
-                if j - i <= best.chars().count() {
-                    break;
-                }
-                let part: String = a[i..j].iter().collect();
-                if b.contains(&part) {
-                    best = part;
-                    break;
-                }
-            }
-        }
-        best.trim().to_owned()
-    };
-    assert!(query.chars().count() >= 2, "{query:?}");
-    for width in [420.0, 700.0, 900.0] {
-        for mode in [Mode::Show, Mode::Search] {
-            let mut frames = Frames::new();
-            let (mut s, mut st) = (Settings::default(), OptionsUi::default());
-            let entries: Vec<_> = (1..=4)
-                .map(|i| Entry {
-                    region: uuid::Uuid::from_u128(i as u128),
-                    local_id: i,
-                    name: format!("Northern Aurora Gardens — Observatory, visitor centre and exhibition pavilion {i}"),
-                    region_name: format!("Aurora Demonstration Region {i}"),
-                })
-                .collect();
-            s.parcel_visibility.parcels = entries[..2].to_vec();
-            s.parcel_visibility.always_visible = entries[2..].to_vec();
-            let view = (width, mode);
-            let mut shapes = Vec::new();
-            for _ in 0..4 {
-                shapes = frame(&mut frames, &mut s, &mut st, view, &query, Vec::new()).0;
-            }
-            let heading_label = aurora_i18n::tr!("parcel-visibility-always-visible");
-            let heading = if mode == Mode::Show {
-                let filtering = text(&shapes, &aurora_i18n::tr!("parcel-visibility-filter").to_uppercase()).pos;
-                let scope = text(&shapes, &aurora_i18n::tr!("parcel-visibility-parcels").to_uppercase()).pos;
-                let exceptions = text(&shapes, &heading_label.to_uppercase()).pos;
-                assert!(filtering.y < scope.y && scope.y < exceptions.y, "three separate sections in order");
-                exceptions + egui::vec2(14.0, 0.0)
-            } else {
-                text(&shapes, heading_label).pos
-            };
-            let mut remove = None;
-            let mut right: Option<f32> = None;
-            for entry in &entries {
-                let name = text(&shapes, &entry.name);
-                let region = text(&shapes, &entry.region_name);
-                assert!(
-                    !name.galley.elided && !region.galley.elided,
-                    "{width}, {mode:?}: names and regions must be readable"
-                );
-                assert!((name.pos.x - heading.x).abs() < 1.0, "a list uses the width below its heading");
-                assert!(region.pos.y >= name.pos.y + name.galley.size().y, "the region has its own line");
-                let trash = shapes
-                    .iter()
-                    .filter_map(|shape| match shape {
-                        egui::Shape::Rect(r)
-                            if (r.rect.width() - 20.0).abs() < 0.1
-                                && (r.rect.height() - 20.0).abs() < 0.1
-                                && (r.rect.top() - name.pos.y).abs() < 1.0
-                                && r.rect.left() > name.pos.x + name.galley.size().x =>
-                        {
-                            Some(r.rect)
-                        }
-                        _ => None,
-                    })
-                    .max_by(|a, b| a.right().total_cmp(&b.right()))
-                    .expect("a separate remove control to the right of the name");
-                assert!(
-                    trash.right() - heading.x > width * 0.8,
-                    "{width}, {mode:?}: the list spans the page"
-                );
-                if let Some(right) = right {
-                    assert!((trash.right() - right).abs() < 1.0, "remove controls share a right edge");
-                }
-                right = Some(trash.right());
-                if entry == &entries[2] {
-                    remove = Some(trash.center());
-                }
-            }
-            let mut changed = false;
-            for events in click(remove.expect("remove the first always-visible entry")) {
-                changed |= frame(&mut frames, &mut s, &mut st, view, &query, events).1;
-            }
-            assert!(changed, "removing a parcel must save the preference");
-            assert_eq!(s.parcel_visibility.always_visible, entries[3..]);
-            assert_eq!(s.parcel_visibility.parcels, entries[..2], "removal belongs to its own list");
-        }
     }
 }
 
@@ -1925,7 +1784,7 @@ fn the_graphics_card_group_says_a_software_renderer_draws() {
 #[test]
 fn the_ray_tracing_group_says_why_the_card_cannot_trace() {
     use aurora_render::RayTracingSupport as Support;
-    let tab = 7;
+    let tab = 6;
     let unsupported = aurora_i18n::tr!("ui-options-ray-tracing-unsupported").to_string();
     let row = aurora_i18n::tr!("ui-options-ray-traced-shadows").to_string();
     for (support, shown) in [

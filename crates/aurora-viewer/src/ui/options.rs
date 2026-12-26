@@ -302,7 +302,7 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
     st.reveal = match what {
         "tonemap" => row(Page::Graphics, 4, tr!("ui-options-tone-mapping")),
         "occlusion" => row(Page::Graphics, 1, tr!("ui-options-screen-indirect-light")),
-        "ray-tracing" => row(Page::Graphics, 7, tr!("ui-options-ray-traced-shadows")),
+        "ray-tracing" => row(Page::Graphics, 6, tr!("ui-options-ray-traced-shadows")),
         "bloom" => row(Page::Graphics, 1, tr!("ui-options-bloom")),
         "metalfx-reactive" => row(Page::Graphics, 4, tr!("ui-options-metalfx-reactive")),
         "metalfx-fg" => row(Page::Graphics, 4, tr!("ui-options-metalfx-fg")),
@@ -423,8 +423,6 @@ pub struct ShareOffer {
 #[derive(Default)]
 pub struct OptionsUi {
     saved_graphics: saved_graphics::Editor,
-    pub current_parcel: Option<crate::world::parcel_visibility::Entry>,
-    pub selected_parcel: Option<crate::world::parcel_visibility::Entry>,
     pub rlva_tools: super::rlva::Tools,
     pub rlva_restrictions: Vec<(uuid::Uuid, String)>,
     pub rlva_camera_preset_locked: bool,

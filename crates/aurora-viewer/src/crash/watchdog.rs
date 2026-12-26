@@ -250,9 +250,6 @@ pub const OPTION_WORDS: &[&str] = &[
     "bg-gpu-pause",
     "gpu-recovery",
     "gaming-leave-focus",
-    "parcels",
-    "parcels-same-owner",
-    "parcels-same-group",
     // Quality
     "draw",
     "draw-stepping",

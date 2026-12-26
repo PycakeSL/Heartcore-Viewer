@@ -324,9 +324,6 @@ impl Scene {
     fn light_candidates(&self, world: &World, view: &LightView, now: Instant, objects: &mut Vec<usize>, lights: &mut Vec<Candidate>) {
         let eye = view.eye;
         for idx in objects.drain(..) {
-            if !world.parcel_object_visible(idx) {
-                continue;
-            }
             let Some(o) = world.objects.get(idx) else {
                 continue;
             };

@@ -344,8 +344,7 @@ pub(super) fn effects_drawn(settings: &crate::settings::Settings, drawn: (u8, u8
 /// says what the renderer draws; this says what was chosen, every option a
 /// report may need to tell a crash apart (#2968: Enhanced water effects,
 /// which no report showed). Free text, names and places stay out
-/// (the graphics card's name, the saved profiles, the night sky's place,
-/// the parcels listed by name),
+/// (the graphics card's name, the saved profiles),
 /// and so do the page's two confirmation flags (the no-transfer settings
 /// question, the Deluxe warning already accepted): not graphics.
 /// `gpu_cull`: the renderer can build its draw lists on the GPU
@@ -445,7 +444,7 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(rt && rt_indirect, "rt-indirect", None);
     word(rt && rt_indirect && s.rt_gi_probes, "rt-gi-probes", None);
     word(rt && rt_reflections && s.ssr, "rt-reflections", None);
-    // Anti-aliasing, graphics card, frames per second, parcels
+    // Anti-aliasing, graphics card, frames per second
     // FSR and MetalFX (`aa7`) set the world's size in the render scale's
     // place
     let upscaler = s.antialiasing == 7;
@@ -465,9 +464,6 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(s.background_gpu_pause, "bg-gpu-pause", None);
     word(s.gpu_recovery, "gpu-recovery", None);
     word(s.gaming_mode_leave_on_focus, "gaming-leave-focus", None);
-    word(true, "parcels", Some(s.parcel_visibility.mode as u32));
-    word(s.parcel_visibility.same_owner, "parcels-same-owner", None);
-    word(s.parcel_visibility.same_group, "parcels-same-group", None);
     // Quality
     // not on the page, which sets it with each preset level
     word(true, "draw", Some(whole(s.draw_distance)));
@@ -1006,9 +1002,6 @@ mod tests {
             tonemapper: 1,
             ..Default::default()
         };
-        s.parcel_visibility.mode = crate::world::parcel_visibility::Mode::ExceptListed;
-        s.parcel_visibility.same_owner = true;
-        s.parcel_visibility.same_group = true;
         s.water_effects = crate::settings::WaterEffectsSettings {
             enabled: true,
             quality: 3,

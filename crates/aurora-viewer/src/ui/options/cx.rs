@@ -308,8 +308,6 @@ struct Next {
     experimental: bool,
     wide: bool,
     below: bool,
-    /// The enclosing group already names this full-width control.
-    section_body: bool,
     /// Its `subs` always show under it, without a cog.
     unfolded: bool,
     /// Not greyed behind a cog that is off: another setting uses it too.
@@ -513,13 +511,6 @@ impl<'a> Cx<'a> {
         self.next.wide = true;
         self.next.below = true;
         self
-    }
-
-    /// A group's single control: keep its label for search and navigation,
-    /// without repeating the section heading on the normal page.
-    pub fn section_body(&mut self) -> &mut Self {
-        self.next.section_body = true;
-        self.below()
     }
 
     /// The `subs` of the next row always show under it, as behind an open
@@ -809,9 +800,8 @@ impl<'a> Cx<'a> {
                 } else {
                     self.linked.push((self.current_link.clone(), label.to_owned(), true));
                 }
-                // (a section's body has no label of its own to copy from; a
-                // jump only points at another row)
-                if !next.section_body && !next.jump {
+                // (a jump only points at another row)
+                if !next.jump {
                     let links = self.linked[first..].iter().map(|(id, _, sole)| (id.clone(), *sole)).collect();
                     self.link_rows.push((self.page, label.to_owned(), links));
                 }
@@ -1267,11 +1257,9 @@ impl<'a> Cx<'a> {
         }
         job.wrap.max_width = label_w.max(1.0);
         let galley = ctx.fonts_mut(|f| f.layout_job(job));
-        let section_body = next.section_body && self.mode == Mode::Show;
-        let text_h = if section_body { 0.0 } else { galley.size().y };
-        let label_gap = if section_body { 0.0 } else { 6.0 };
+        let text_h = galley.size().y;
         let height = if below {
-            text_h + label_gap + control.y + 16.0
+            text_h + control.y + 22.0
         } else {
             text_h.max(control.y).max(20.0) + 12.0
         }
@@ -1281,7 +1269,7 @@ impl<'a> Cx<'a> {
 
         // the control, at the right end of the row (or under the label)
         let control_rect = if below {
-            Rect::from_min_size(pos2(left, row.top() + 8.0 + text_h + label_gap), vec2(right - left, control.y))
+            Rect::from_min_size(pos2(left, row.top() + 14.0 + text_h), vec2(right - left, control.y))
         } else {
             Rect::from_min_size(pos2(right - control.x, row.center().y - control.y / 2.0), control)
         };
@@ -1329,15 +1317,12 @@ impl<'a> Cx<'a> {
         } else {
             pos2(left, row.center().y - text_h / 2.0)
         };
-        let label_rect = Rect::from_min_size(label_pos, if section_body { vec2(control.x, 20.0) } else { galley.size() });
+        let label_rect = Rect::from_min_size(label_pos, galley.size());
         let ink = if parent_off { p.muted } else { p.ink };
-        if !section_body {
-            self.ui.painter().galley(label_pos, galley.clone(), ink);
-        }
-        // A section body has no separate label: its control owns this space.
+        self.ui.painter().galley(label_pos, galley.clone(), ink);
         // A row hidden on its page (shown by a search) has no link: the link
         // could not show it.
-        let linked = !section_body && !self.hidden_on_page && self.row_link(t, label, None);
+        let linked = !self.hidden_on_page && self.row_link(t, label, None);
         if linked {
             let label_response = self.ui.interact(label_rect, id.with("label"), Sense::click());
             let label_response = if hint.is_empty() {

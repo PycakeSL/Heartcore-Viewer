@@ -235,7 +235,6 @@ mod tests {
     #[test]
     fn mini_map_marks_stay_on_hidden_names_and_parcels_and_close_when_the_dot_leaves() {
         use crate::ui::widgets::elide_tests::{Frames, painted};
-        use std::time::Instant;
 
         let mut w = world();
         for event in crate::demo::events() {
@@ -282,18 +281,6 @@ mod tests {
         assert!(picker.is_some());
         assert_eq!(picker.as_ref().unwrap().rgb(), blue);
         w.rlva_console_input("@shownames=y");
-
-        // A parcel hidden from the world keeps its dots and their marks, as
-        // the Legacy Viewer's map does for a private parcel.
-        let mut settings = crate::settings::Settings::default();
-        crate::demo::parcel_visibility::install(&mut w, &mut settings, "always");
-        w.agent.get_off(center);
-        w.parcel = Some(crate::demo::parcel_visibility::parcel_at(center.x, center.y));
-        let _ = w.update_parcel_visibility(&settings.parcel_visibility, Instant::now());
-        assert!(w.objects.index_of_uuid(&luna).is_some());
-        assert!(can_edit(&w, &[luna], source));
-        frames.run(Vec::new(), |ui| show(ui.ctx(), &p, &mut w, &mut picker));
-        assert!(picker.is_some());
 
         // The resident leaves the map: the open picker must not keep its colour.
         let index = w.objects.index_of_uuid(&luna).expect("loaded above");

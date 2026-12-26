@@ -483,14 +483,6 @@ fn text_anchor(pos: Vec3, scale: Vec3, eye: Vec3) -> Vec3 {
     }
 }
 
-/// Whether the object `idx` (`id`) has a label in the world at all: shown
-/// by its parcel (`parcel_object_visible`) and by the snapshot, and not a
-/// preview's local copy. The name tags and the floating
-/// texts both ask it.
-fn label_visible(world: &World, idx: usize, id: &uuid::Uuid) -> bool {
-    world.parcel_object_visible(idx) && !world.is_local_copy(id)
-}
-
 /// How opaque a floating text is `distance` metres from the camera
 /// (LLHUDText: whole up to FSHudTextFadeDistance, then fading over
 /// FSHudTextFadeRange); a highlighted text never fades.
@@ -553,7 +545,7 @@ pub fn draw(
         // (AURORA_PROFILE: the avatars' turns and the texts' apart)
         let _scope = crate::frame_profile::Scope::new(if o.is_avatar() { "tags_avatars" } else { "tags_texts" });
         // a preview's copy of us has no name tag
-        if !label_visible(world, idx, &o.full_id) || scene.hides_loading_label(world, idx) {
+        if world.is_local_copy(&o.full_id) || scene.hides_loading_label(world, idx) {
             continue;
         }
         if !o.is_avatar() && !world.rlva.hover_visible(o.full_id, scene.gpu.get(idx).is_some_and(|g| g.hud)) {

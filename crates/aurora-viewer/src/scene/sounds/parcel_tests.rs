@@ -9,7 +9,7 @@ fn fixture() -> (World, SoundManager, Uuid, Uuid, Listener) {
     let object = world.objects.iter().find(|(_, o)| o.key.local_id == 101).unwrap().1.full_id;
     let idx = world.objects.index_of_uuid(&object).unwrap();
     world.objects.get_mut(idx).unwrap().position = Vec3::new(124.0, 132.0, 30.0);
-    world.parcel = Some(crate::demo::parcel_visibility::parcel_at(132.0, 132.0));
+    world.parcel = Some(crate::demo::sound_parcels::parcel_at(132.0, 132.0));
     let asset = Uuid::from_u128(1222);
     let mut sounds = SoundManager::new(std::env::temp_dir().join("aurora-parcel-sound-tests"));
     sounds.insert(asset, SoundClip::from_pcm(&[0.0; 48_000], 1, 48_000));
@@ -37,14 +37,14 @@ fn parcel_sound_loops_stop_and_resume_with_live_parcel_and_overlay_changes() {
     );
     assert!(sounds.sources[&object].pending.is_some());
     assert!(sounds.history.entries().all(|e| e.stopped.is_some()));
-    world.parcel = Some(crate::demo::parcel_visibility::parcel_at(124.0, 132.0));
+    world.parcel = Some(crate::demo::sound_parcels::parcel_at(124.0, 132.0));
     sounds.update(None, &world, &listener, now + Duration::from_millis(20));
     assert_ne!(
         sounds.sources[&object].playing.unwrap().voice,
         first,
         "crossing into the parcel resumes the loop"
     );
-    world.parcel = Some(crate::demo::parcel_visibility::parcel_at(132.0, 132.0));
+    world.parcel = Some(crate::demo::sound_parcels::parcel_at(132.0, 132.0));
     let handle = world.main_region.unwrap();
     world.map.apply_overlay(handle, (256, 256), 2, &[0x20; 1024]);
     sounds.update(None, &world, &listener, now + Duration::from_millis(30));

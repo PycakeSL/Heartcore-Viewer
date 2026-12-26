@@ -33,6 +33,7 @@ drops its changes to them.
 | Snow on the login screen | Aurora's, all December; the sky, its stars and its ridgelines stay |
 | Night sky settings: star hour, place, star and Milky Way brightness | the real sky is the one of Paris, its hour from the region's sun, as bright as before; the choice between it and the Legacy Viewer's random stars stays |
 | Environments saved for parcels | an environment applied to oneself stays until the user changes it, as in Firestorm |
+| Parcel filtering | the objects of every parcel in view are drawn, as in Firestorm; Rendering types and derender still hide what is not wanted |
 | Login cards breaking into fragments | the chosen card still moves to the middle with the progress in it, and the others fade out |
 | VR view | the headset renderer and its settings |
 | Stream title window | parcel music stays, with its title in the music controls |
