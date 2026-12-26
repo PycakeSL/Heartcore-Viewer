@@ -827,9 +827,8 @@ pub struct Floater<'a> {
     pub resizable: bool,
     pub help: Option<&'a str>,
     /// Extra title bar buttons: (Tabler icon, tooltip, set when clicked),
-    /// the first one nearest "Collapse". Always shown (only the standard
-    /// buttons can be hidden, `title_buttons`), and in the title bar's
-    /// right-click menu too, except the size buttons on the minimized bar.
+    /// the first one nearest "Collapse". Also in the title bar's
+    /// right-click menu (`title_buttons`), except the size buttons on the minimized bar.
     pub actions: Vec<(&'a str, &'a str, &'a mut bool)>,
     /// The places in `actions` of the buttons that widen or narrow the
     /// window (`size_action`).
@@ -1012,7 +1011,6 @@ impl<'a> Floater<'a> {
     fn menu_window(&self, minimized: bool) -> title_buttons::MenuWindow<'_> {
         let collapse = minimize_title_button(minimized);
         title_buttons::MenuWindow {
-            id: self.id,
             collapse,
             // the bar leaves the size buttons out
             actions: (self.actions.iter().enumerate())
@@ -1485,8 +1483,6 @@ impl<'a> Floater<'a> {
             if framed_header.is_some() {
                 ui.spacing_mut().item_spacing.y = 0.0;
             }
-            // (its title for Preferences' list of windows)
-            title_buttons::saw(self.id, &self.title);
             let mut header_content = |ui: &mut egui::Ui| {
                 if framed_header.is_some() {
                     ui.spacing_mut().interact_size.y = 20.0;
@@ -1512,29 +1508,16 @@ impl<'a> Floater<'a> {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
-                        // the close cross and the window's own buttons
-                        // always; the standard ones as chosen (Preferences ›
-                        // Layout, the bar's right-click menu)
-                        let kind = title_buttons::window_kind(self.id);
-                        let shows = |key: &str| title_buttons::shown_in(kind, key);
                         if title_button(ui, p, "x").on_hover_text(aurora_i18n::tr!("common-close")).clicked() {
                             close = true;
                         }
                         let (icon, tip) = minimize_title_button(minimized);
-                        // collapse and expand each with its own choice
-                        let minimize_shown = shows(if minimized {
-                            title_buttons::EXPAND
-                        } else {
-                            title_buttons::COLLAPSE
-                        });
-                        if minimize_shown {
-                            let response = title_button(ui, p, icon).on_hover_text(tip);
-                            #[cfg(test)]
-                            ui.ctx()
-                                .data_mut(|d| d.insert_temp(egui::Id::unique(("floater_minimize", self.id)), response.rect));
-                            if response.clicked() {
-                                toggle_min = true;
-                            }
+                        let response = title_button(ui, p, icon).on_hover_text(tip);
+                        #[cfg(test)]
+                        ui.ctx()
+                            .data_mut(|d| d.insert_temp(egui::Id::unique(("floater_minimize", self.id)), response.rect));
+                        if response.clicked() {
+                            toggle_min = true;
                         }
                         // The minimized bar leaves help out, so
                         // the name keeps room (#4756): LLFloater::
@@ -1552,7 +1535,7 @@ impl<'a> Floater<'a> {
                                 **clicked = true;
                             }
                         }
-                        if let Some(h) = self.help.filter(|_| !minimized && shows(title_buttons::HELP)) {
+                        if let Some(h) = self.help.filter(|_| !minimized) {
                             let response = title_button(ui, p, "help-circle-filled").on_hover_text(h);
                             #[cfg(test)]
                             ui.ctx()
@@ -1672,8 +1655,7 @@ impl<'a> Floater<'a> {
                 }
             } else {
                 let title_response = ui.interact(title_rect, window_id.with("title_double_click"), Sense::click());
-                // its right-click menu: every action, a hidden button's
-                // included, and the choice of the buttons
+                // its right-click menu: every action
                 let mut pick = None;
                 crate::ui::menu::context_menu(&title_response, p, |ui| {
                     pick = title_buttons::menu(ui, p, &self.menu_window(minimized));
@@ -2793,32 +2775,6 @@ pub fn floater_backdrop(ui: &egui::Ui) -> Option<(egui::layers::ShapeIdx, egui::
         .ctx()
         .data(|d| d.get_temp::<(egui::layers::ShapeIdx, Option<egui::Rect>)>(backdrop_key(ui.layer_id())))?;
     Some((slot, rect?))
-}
-
-pub(crate) fn title_bar_sample(ui: &mut egui::Ui, p: &Palette, choices: &title_buttons::TitleButtons) {
-    ui.horizontal(|ui| {
-        ui.set_min_height(TITLE_ROW_MIN);
-        glyph(ui, "app-window-filled", p.violet_light, 18.0);
-        ui.label(
-            RichText::new(aurora_i18n::tr!("ui-title-buttons-sample-title"))
-                .size(TITLE_SIZE)
-                .strong()
-                .color(p.ink),
-        );
-        ui.add_space(24.0);
-        ui.spacing_mut().item_spacing.x = 6.0;
-        // from the left: help, collapse, then the cross
-        // (an open window: no expand)
-        for key in [title_buttons::HELP, title_buttons::COLLAPSE] {
-            let Some(known) = title_buttons::KNOWN.iter().find(|k| k.key == key) else {
-                continue;
-            };
-            if choices.shown_all(key) {
-                title_button(ui, p, known.icon).on_hover_text((known.label)());
-            }
-        }
-        title_button(ui, p, "x").on_hover_text(aurora_i18n::tr!("common-close"));
-    });
 }
 
 fn title_button(ui: &mut egui::Ui, p: &Palette, icon: &str) -> egui::Response {

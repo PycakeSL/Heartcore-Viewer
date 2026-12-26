@@ -313,7 +313,6 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
         "name-tags" => row(Page::Avatars, 0, tr!("ui-options-show-own-tag")),
         "group-titles" => row(Page::Avatars, 1, tr!("ui-options-group-titles")),
         "plates" => row(Page::Avatars, 0, tr!("ui-options-plate-click")),
-        "title-bars" => row(Page::Layout, 0, tr!("ui-options-title-bars-sample")),
         "attention" => row(Page::Chat, 1, tr!("ui-options-flash-on-message")),
         "keywords" => row(Page::Chat, 2, tr!("ui-options-keywords-on")),
         "spelling" => row(Page::Chat, 6, tr!("ui-options-spelling-on")),
@@ -764,13 +763,6 @@ impl OptionsUi {
     pub fn open_videos(&mut self) {
         self.open(Page::Chat, 0);
         self.reveal = Some((Page::Chat, 0, aurora_i18n::tr!("ui-options-video-volume")));
-    }
-
-    /// Opens Preferences › Layout on the windows' title bars (a title bar's
-    /// right-click menu, `title_buttons`).
-    pub fn open_title_bars(&mut self) {
-        self.open(Page::Layout, 0);
-        self.reveal = Some((Page::Layout, 0, aurora_i18n::tr!("ui-options-title-bars-sample")));
     }
 
     /// Opens Preferences › Chat › Away and replies on the auto-reply texts

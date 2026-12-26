@@ -737,12 +737,6 @@ pub struct Settings {
     /// Windows snap to each other and to the edges while they are moved or
     /// resized (Firestorm SnapEnabled, on).
     pub snap_windows: bool,
-    /// Which buttons the windows' title bars show, for every window and for
-    /// one kind of window (Preferences › Layout › Window title bars, and the
-    /// title bar's right-click menu; `ui::widgets::title_buttons`). Empty:
-    /// every button shown, as in Firestorm, whose FSHideHelpButtons (off)
-    /// hides the help button alone. The close cross is never hidden.
-    pub title_buttons: crate::ui::widgets::title_buttons::TitleButtons,
     /// Conversations and the mini-map open with the session: the window's
     /// last open or close, or the switch of Preferences › Layout › Startup
     /// turned since (`ui::StartupWindows`).
@@ -2294,7 +2288,6 @@ impl Default for Settings {
             bar_scale: 1.0,
             particle_filters: Default::default(),
             snap_windows: true,
-            title_buttons: Default::default(),
             // First launch (no settings file): the radar (People on its
             // first tab, top left), the mini-map (top right) and
             // Conversations (bottom right) are open, as asked by the human;

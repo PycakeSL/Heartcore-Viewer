@@ -2785,14 +2785,10 @@ fn every_preference_row_has_a_link() {
 }
 
 #[test]
-fn link_ids_take_indexes_and_stable_keys() {
+fn link_ids_take_indexes() {
     let mut out = String::new();
     cx::link_id("camera.focus_offset[2]", &mut out);
     assert_eq!(out, "camera.focus_offset.2");
-    assert_eq!(cx::LinkPart("Strafe left/right").to_string(), "strafe_left_right");
-    assert_eq!(cx::LinkPart("  Zoom -/+ ").to_string(), "zoom_minus_plus");
-    assert_eq!(cx::LinkPart("Zoom +").to_string(), "zoom_plus");
-    assert_eq!(cx::LinkPart("Push-to-talk").to_string(), "push_to_talk");
 }
 
 #[test]
@@ -2812,19 +2808,13 @@ fn a_setting_on_two_rows_links_to_the_row_that_edits_it_alone() {
 /// The rows #4414 could not link: one that edits no saved setting, one of
 /// many sharing a setting, one setting on two rows, an indexed setting;
 /// and the rows only some states draw (another game-control mode than the
-/// edited one, a controller, a maturity, SOCKS credentials, a window kind of
-/// the resident's own title-bar choices).
+/// edited one, a controller, a maturity, SOCKS credentials).
 #[test]
 fn rows_without_a_path_of_their_own_open_from_their_link() {
     let ctx = egui::Context::default();
     let p = crate::theme::Theme::default().palette();
     let mut settings = Settings::default();
     settings.proxy.socks_auth = aurora_proxy::SocksAuth::UserPass;
-    // a kind no window of the tests draws: a drawn one is named after its title
-    settings.title_buttons.windows.insert(
-        "link_test_window".to_owned(),
-        [(crate::ui::widgets::title_buttons::COLLAPSE.to_owned(), false)].into(),
-    );
     let defaults = Settings::default();
     // (link, page, tab); the very row is the one the link is copied from,
     // in whatever language the tests run
@@ -2839,8 +2829,6 @@ fn rows_without_a_path_of_their_own_open_from_their_link() {
         ("privacy.content_rated", Page::Privacy, 0),
         ("proxy.credentials", Page::Network, 0),
         ("spelling.auto_replace_keywords", Page::Chat, 6),
-        ("title_buttons.sync", Page::Layout, 0),
-        ("title_buttons.window.link_test_window", Page::Layout, 0),
     ];
     if crate::url_scheme::supported() {
         cases.push(("system.slurl_links", Page::System, 0));
@@ -2864,16 +2852,11 @@ fn rows_without_a_path_of_their_own_open_from_their_link() {
             st.go_to.map(|(page, tab, _)| (page, tab))
         );
         let row = st.link_row.clone().unwrap_or_else(|| panic!("{id} opened no row"));
-        if id.starts_with("title_buttons.window.") {
-            // (a window kind is the resident's own: the catalogue cannot name it)
-            assert_eq!(row, "link_test_window");
-        } else {
-            assert_eq!(
-                setting_link_label(id),
-                format!("{preferences} › {row}"),
-                "{id}: not the row copied from"
-            );
-        }
+        assert_eq!(
+            setting_link_label(id),
+            format!("{preferences} › {row}"),
+            "{id}: not the row copied from"
+        );
         assert!(!result.setting_unavailable, "{id}");
         assert!(!result.changed, "{id} changed a value");
     }

@@ -12,12 +12,9 @@
 //! A window's title bar with the choice of its buttons
 //! (`title_buttons`): what it draws, and its right-click menu.
 
-use super::title_buttons::{self as tb, Edit, TitleButtons};
 use super::*;
 
-/// One of many windows of its kind: its choices are the kind's.
 const ID: &str = "title_buttons_fixture_7";
-const KIND: &str = "title_buttons_fixture";
 
 fn text_rect(shape: &egui::Shape, label: &str) -> Option<egui::Rect> {
     match shape {
@@ -127,118 +124,21 @@ impl Harness {
         self.frame(event(false));
     }
 
-    fn hover(&mut self, label: &str) {
-        let out = self.frame(Vec::new());
-        let pos = out
-            .shapes
-            .iter()
-            .find_map(|s| text_rect(&s.shape, label))
-            .unwrap_or_else(|| panic!("missing: {label}"))
-            .center();
-        for _ in 0..6 {
-            self.frame(vec![egui::Event::PointerMoved(pos)]);
-        }
-    }
-
     fn shows_text(&mut self, label: &str) -> bool {
-        self.texts(label) > 0
-    }
-
-    /// How many times the text `label` is drawn.
-    fn texts(&mut self, label: &str) -> usize {
         let out = self.frame(Vec::new());
-        out.shapes.iter().filter(|s| text_rect(&s.shape, label).is_some()).count()
+        out.shapes.iter().any(|s| text_rect(&s.shape, label).is_some())
     }
-}
-
-fn hiding(keys: &[&str]) -> TitleButtons {
-    let mut c = TitleButtons::default();
-    for key in keys {
-        c.apply(Edit::Window {
-            kind: KIND.into(),
-            key: (*key).into(),
-            shown: false,
-        });
-    }
-    c
 }
 
 #[test]
-fn the_bar_draws_only_the_buttons_its_kind_shows() {
-    tb::publish(&TitleButtons::default());
+fn the_bar_draws_every_button_but_the_actions_of_the_menu_alone() {
     let mut h = Harness::new();
-    assert_eq!(h.drawn(), ["collapse", "help", "export"], "nothing chosen: every button");
-    tb::publish(&hiding(&["help"]));
-    assert_eq!(h.drawn(), ["collapse", "export"]);
-    // (a key for its own button: an earlier test build's settings)
-    tb::publish(&hiding(&[tb::COLLAPSE, tb::HELP, "export"]));
-    assert_eq!(h.drawn(), ["export"], "the window's own button always stays");
-    // another kind of window's choice changes nothing here
-    let mut other = TitleButtons::default();
-    other.apply(Edit::Window {
-        kind: "inventory".into(),
-        key: tb::HELP.into(),
-        shown: false,
-    });
-    tb::publish(&other);
     assert_eq!(h.drawn(), ["collapse", "help", "export"]);
-    // every window's choice reaches it
-    let mut all = TitleButtons::default();
-    all.apply(Edit::All {
-        key: tb::HELP.into(),
-        shown: false,
-    });
-    tb::publish(&all);
-    assert_eq!(h.drawn(), ["collapse", "export"]);
-    tb::publish(&TitleButtons::default());
 }
 
 #[test]
-fn expand_is_a_button_of_its_own() {
-    tb::publish(&hiding(&[tb::EXPAND]));
+fn every_action_is_in_the_right_click_menu() {
     let mut h = Harness::new();
-    assert!(h.drawn().contains(&"collapse"), "an open window keeps its collapse button");
-    // collapse it with that button
-    let at = h
-        .ctx
-        .data(|d| d.get_temp::<egui::Rect>(egui::Id::unique(("floater_minimize", ID))))
-        .expect("the collapse button")
-        .center();
-    let event = |pressed| {
-        vec![
-            egui::Event::PointerMoved(at),
-            egui::Event::PointerButton {
-                pos: at,
-                pressed,
-                button: egui::PointerButton::Primary,
-                modifiers: Default::default(),
-            },
-        ]
-    };
-    h.frame(event(true));
-    h.frame(event(false));
-    for _ in 0..30 {
-        h.frame(Vec::new());
-    }
-    assert!(!h.drawn().contains(&"collapse"), "its bar shows no expand button");
-    // and the menu still expands it
-    h.click("Fixture title", egui::PointerButton::Secondary);
-    h.click(aurora_i18n::tr!("common-expand"), egui::PointerButton::Primary);
-    for _ in 0..30 {
-        h.frame(Vec::new());
-    }
-    assert!(
-        h.drawn().contains(&"collapse"),
-        "expanded again from the menu, its collapse button back"
-    );
-    tb::publish(&TitleButtons::default());
-}
-
-#[test]
-fn a_hidden_buttons_action_stays_in_the_right_click_menu() {
-    tb::publish(&hiding(&[tb::COLLAPSE, tb::HELP]));
-    let mut h = Harness::new();
-    assert_eq!(h.drawn(), ["export"]);
     h.click("Fixture title", egui::PointerButton::Secondary);
     for label in [
         aurora_i18n::tr!("common-collapse"),
@@ -255,73 +155,4 @@ fn a_hidden_buttons_action_stays_in_the_right_click_menu() {
     h.click("Fixture title", egui::PointerButton::Secondary);
     h.click("Detach the fixture", egui::PointerButton::Primary);
     assert!(h.detached);
-    tb::publish(&TitleButtons::default());
-}
-
-#[test]
-fn the_menu_shows_or_hides_a_button_for_its_kind() {
-    tb::publish(&TitleButtons::default());
-    let _ = tb::take_edits();
-    let mut h = Harness::new();
-    h.click("Fixture title", egui::PointerButton::Secondary);
-    h.hover(aurora_i18n::tr!("ui-title-buttons-menu"));
-    assert_eq!(
-        h.texts("Export the fixture"),
-        1,
-        "the window's own button: an action of the menu, no switch"
-    );
-    h.click(aurora_i18n::tr!("ui-title-buttons-collapse"), egui::PointerButton::Primary);
-    assert_eq!(
-        tb::take_edits(),
-        [Edit::Window {
-            kind: KIND.into(),
-            key: tb::COLLAPSE.into(),
-            shown: false,
-        }]
-    );
-}
-
-#[test]
-fn synced_the_menu_changes_every_window_and_turns_sync_off() {
-    tb::publish(&TitleButtons {
-        sync: true,
-        ..TitleButtons::default()
-    });
-    let _ = tb::take_edits();
-    let mut h = Harness::new();
-    h.click("Fixture title", egui::PointerButton::Secondary);
-    h.hover(aurora_i18n::tr!("ui-title-buttons-menu"));
-    h.click(aurora_i18n::tr!("ui-title-buttons-collapse"), egui::PointerButton::Primary);
-    assert_eq!(
-        tb::take_edits(),
-        [Edit::All {
-            key: tb::COLLAPSE.into(),
-            shown: false,
-        }],
-        "synced: every window's change"
-    );
-    h.click("Fixture title", egui::PointerButton::Secondary);
-    h.hover(aurora_i18n::tr!("ui-title-buttons-menu"));
-    h.click(aurora_i18n::tr!("ui-title-buttons-sync"), egui::PointerButton::Primary);
-    let edits = tb::take_edits();
-    assert!(
-        matches!(edits.as_slice(), [Edit::Sync { on: false, from: Some((kind, _)) }] if kind == KIND),
-        "{edits:?}"
-    );
-}
-
-#[test]
-fn sync_turned_on_from_the_menu_sends_its_window() {
-    tb::publish(&TitleButtons::default());
-    let _ = tb::take_edits();
-    let mut h = Harness::new();
-    h.click("Fixture title", egui::PointerButton::Secondary);
-    h.hover(aurora_i18n::tr!("ui-title-buttons-menu"));
-    h.click(aurora_i18n::tr!("ui-title-buttons-sync"), egui::PointerButton::Primary);
-    let edits = tb::take_edits();
-    assert!(
-        matches!(edits.as_slice(), [Edit::Sync { on: true, from: Some((kind, keys)) }]
-            if kind == KIND && keys.iter().any(|k| k == tb::COLLAPSE) && !keys.iter().any(|k| k == "export")),
-        "{edits:?}"
-    );
 }

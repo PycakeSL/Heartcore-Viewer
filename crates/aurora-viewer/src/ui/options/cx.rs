@@ -143,50 +143,11 @@ pub(super) fn link_id(path: &str, out: &mut String) {
     }
 }
 
-/// A stable key as one part of a link id (`Cx::link_as`): lowercase
-/// letters and digits, every other run of characters one `_`, a `+` or a
-/// lone `-` spelled out, so that `Zoom +` and `Zoom -` stay apart
-/// (`Strafe left/right` → `strafe_left_right`, `Zoom -/+` →
-/// `zoom_minus_plus`).
-pub(super) struct LinkPart<'s>(pub &'s str);
-
-impl std::fmt::Display for LinkPart<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let bytes = self.0.as_bytes();
-        let word = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_alphanumeric);
-        let mut gap = false;
-        let mut started = false;
-        for (i, &b) in bytes.iter().enumerate() {
-            let part = match b {
-                b if b.is_ascii_alphanumeric() => None,
-                b'+' => Some("plus"),
-                b'-' if !(i > 0 && word(i - 1) && word(i + 1)) => Some("minus"),
-                _ => {
-                    gap = true;
-                    continue;
-                }
-            };
-            // a spelled sign is a word of its own
-            if started && (gap || part.is_some() || (i > 0 && !word(i - 1))) {
-                f.write_str("_")?;
-            }
-            gap = false;
-            started = true;
-            match part {
-                Some(text) => f.write_str(text)?,
-                None => write!(f, "{}", b.to_ascii_lowercase() as char)?,
-            }
-        }
-        Ok(())
-    }
-}
-
 /// Whether a link to `id` leads to the row labelled `label` (`sole`: the
 /// row links to that one destination only). A destination several rows
 /// share leads to the one [`super::LinkDest`] chose. `explicit`: the row's
 /// own id (`link_as`), which the catalogue may not list when the row is
-/// made from the resident's own data (a window kind of the title bars):
-/// still this row's, unless the catalogue found it ambiguous.
+/// made from the resident's own data: still this row's, unless the catalogue found it ambiguous.
 fn owns(id: &str, label: &str, sole: bool, explicit: bool) -> bool {
     with_setting_labels(|labels| match labels.get(id) {
         None => explicit,
