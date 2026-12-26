@@ -6927,7 +6927,7 @@ mod tests {
         let theme = crate::theme::Theme::default();
         theme.apply(&frames.ctx, 1.0);
         let p = theme.palette();
-        let icons = Icons::load(&frames.ctx, None);
+        let icons = Icons::load(&frames.ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         crate::world::appearance::seed_demo(&mut world.inventory, crate::demo::DEMO_AGENT);
         let mut st = InventoryUi::default();
@@ -6965,7 +6965,7 @@ mod tests {
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
         let p = theme.palette();
-        let icons = Icons::load(&ctx, None);
+        let icons = Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         crate::world::appearance::seed_demo(&mut world.inventory, crate::demo::DEMO_AGENT);
         let mut st = InventoryUi::default();
@@ -7030,7 +7030,7 @@ mod tests {
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
         let p = theme.palette();
-        let icons = Icons::load(&ctx, None);
+        let icons = Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         crate::world::appearance::seed_demo(&mut world.inventory, crate::demo::DEMO_AGENT);
         let mut st = InventoryUi::default();
@@ -7109,7 +7109,7 @@ mod tests {
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
         let p = theme.palette();
-        let icons = Icons::load(&ctx, None);
+        let icons = Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         crate::world::inventory::demo::seed(&mut world.inventory, crate::demo::DEMO_AGENT);
         assert!(world.inventory.folders.contains_key(&outfits) && world.inventory.folders.contains_key(&sub));
@@ -7180,7 +7180,7 @@ mod tests {
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
         let p = theme.palette();
-        let icons = Icons::load(&ctx, None);
+        let icons = Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         crate::world::appearance::seed_demo(&mut world.inventory, crate::demo::DEMO_AGENT);
         let mut st = InventoryUi::default();

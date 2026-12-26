@@ -227,7 +227,7 @@ mod tests {
     impl Card {
         fn new() -> Card {
             let frames = Frames::new();
-            let icons = crate::ui::icons::Icons::load(&frames.ctx, None);
+            let icons = crate::ui::icons::Icons::load(&frames.ctx);
             Card {
                 frames,
                 icons,

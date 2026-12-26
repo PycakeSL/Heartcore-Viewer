@@ -44,7 +44,6 @@ mod dof;
 mod editor_sync;
 mod external_url;
 mod fast_hash;
-mod file_watch;
 mod frame_par;
 mod frame_profile;
 mod gestures;

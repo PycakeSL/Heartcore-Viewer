@@ -856,7 +856,7 @@ mod tests {
         }
 
         fn show(&mut self, ctx: &egui::Context, p: &Palette) {
-            let icons = self.icons.get_or_insert_with(|| crate::ui::icons::Icons::load(ctx, None));
+            let icons = self.icons.get_or_insert_with(|| crate::ui::icons::Icons::load(ctx));
             let pics = HashMap::new();
             crate::ui::close_key::begin(ctx);
             let mut open = self.main_open;

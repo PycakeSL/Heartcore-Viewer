@@ -188,7 +188,7 @@ fn native_action_markers_are_visible_without_hover_and_keep_copy_and_click_targe
             let theme = crate::theme::Theme::default();
             theme.apply(&ctx, 1.0);
             let p = theme.palette();
-            let _icons = crate::ui::icons::Icons::load(&ctx, None);
+            let _icons = crate::ui::icons::Icons::load(&ctx);
             let mut emoji = crate::ui::emoji::Emoji::load();
             let url = format!("secondlife:///app/agent/{id}/{verb}");
             let text = if labelled { format!("[{url} Resident]") } else { url };
@@ -338,7 +338,7 @@ fn native_action_markers_wrap_and_are_clickable_in_console_lines_and_bubbles() {
 #[test]
 fn every_native_action_uses_an_available_icon_and_distinct_core_icons() {
     let ctx = egui::Context::default();
-    let icons = crate::ui::icons::Icons::load(&ctx, None);
+    let icons = crate::ui::icons::Icons::load(&ctx);
     for action in [
         Action::Profile,
         Action::Im,

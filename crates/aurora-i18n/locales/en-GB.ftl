@@ -168,7 +168,6 @@ ui-options-colors = Colours
 
 ui-options-default-colors = Default colours
 
-ui-options-customize-colors-icons-and-the-toolbar-in = Customise colours, icons and the toolbar in:
 
 common-create-favorite = Create favourite
 
@@ -183,7 +182,7 @@ ui-login-favorites = Favourites
 
 app-destination-not-recognized = Destination not recognised.
 
-ui-options-backup-save-help = Save the settings, the colours, the shortcuts, the bars, the windows’ layout, the skin and each account’s settings files (contact sets, voice volumes, blocked assets…) to one file, to restore them after a reset or on another computer. Nothing of the login goes in it, nor your GIF service keys.
+ui-options-backup-save-help = Save the settings, the colours, the shortcuts, the bars, the windows’ layout and each account’s settings files (contact sets, voice volumes, blocked assets…) to one file, to restore them after a reset or on another computer. Nothing of the login goes in it, nor your GIF service keys.
 
 ui-options-backup-part-settings = Settings, with the colours, shortcuts and bars
 
@@ -204,7 +203,6 @@ ui-options-pointer-look-help = Shape used when no special action cursor is activ
 
 ui-options-high-contrast-help = For poor vision: white text on opaque black surfaces, one light accent and a visible border around buttons, fields and windows, instead of the skin’s colours. Every text reaches at least 7:1 against its background.
 
-ui-options-high-contrast-skin = While high contrast is on (Accessibility), it replaces the skin’s colours.
 
 ui-options-interface-colors = Interface colours
 

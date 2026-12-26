@@ -30,34 +30,8 @@ pub fn page(cx: &mut Cx, tab: usize) {
         0 => font(cx),
         1 => colors(cx),
         _ => {
-            use aurora_i18n::tr;
-            let p = cx.p;
             interface_colors(cx);
             opacity(cx);
-            cx.group(tr!("extra-skin"), |cx| {
-                cx.link(
-                    tr!("ui-options-high-contrast"),
-                    tr!("ui-options-high-contrast-skin"),
-                    super::super::Page::Accessibility.name(),
-                    super::super::Page::Accessibility,
-                    0,
-                );
-                cx.note(tr!("ui-options-customize-colors-icons-and-the-toolbar-in"));
-                cx.link_as("appearance.skin_folder")
-                    .below()
-                    .row(tr!("ui-options-skin-folder"), "", &Nothing, |ui, _| {
-                        let dir = crate::settings::config_dir().join("skins").join("aurora");
-                        ui.vertical(|ui| {
-                            ui.label(RichText::new(dir.display().to_string()).size(12.0).monospace().color(p.teal));
-                            ui.label(
-                                RichText::new(tr!("ui-options-theme-json-layout-json-icons-reloaded-automatically"))
-                                    .size(11.0)
-                                    .color(p.muted),
-                            );
-                        });
-                        false
-                    });
-            });
         }
     }
 }

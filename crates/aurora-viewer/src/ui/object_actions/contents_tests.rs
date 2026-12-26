@@ -23,7 +23,7 @@ impl Window {
     fn new() -> Self {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let icons = super::super::icons::Icons::load(&ctx, None);
+        let icons = super::super::icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         for event in crate::demo::events() {
             world.apply(event);

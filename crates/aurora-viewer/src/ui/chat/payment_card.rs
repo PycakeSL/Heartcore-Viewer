@@ -159,7 +159,7 @@ mod tests {
 
     fn frame(world: &World, line: &ChatLine, card: bool) -> Vec<Text> {
         let mut frames = Frames::new();
-        let mut icons = crate::ui::icons::Icons::load(&frames.ctx, None);
+        let mut icons = crate::ui::icons::Icons::load(&frames.ctx);
         let mut emoji = crate::ui::emoji::Emoji::load();
         let p = crate::theme::Theme::default().palette();
         let pics = HashMap::new();

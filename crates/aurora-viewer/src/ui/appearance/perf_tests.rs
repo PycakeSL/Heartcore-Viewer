@@ -73,7 +73,7 @@ fn appearance_large_inventory_frame_benchmark() {
         inv.generation += 1;
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut state = AppearanceUi::default();
         for tab in [0, 1, 2] {
             state.tab = tab;

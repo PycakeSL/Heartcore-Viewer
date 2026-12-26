@@ -15,7 +15,7 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! See-through windows and bars (Preferences › Appearance › Skin). Port of
+//! See-through windows and bars (Preferences › Appearance). Port of
 //! the Legacy Viewer's Floating Window Opacity: ActiveFloaterTransparency and
 //! InactiveFloaterTransparency (LLFloater::updateTransparency,
 //! indra/llui/llfloater.cpp), FSIMOpacity and FSImActiveOpacityOverride

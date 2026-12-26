@@ -85,6 +85,7 @@ drops its changes to them.
 | Performance window | its graph, the resource monitor (threads, memory, network, disk…), the target frame rate (Autotune) that lowered the draw distance and the avatars by itself, and the traffic indicator of the top bar; the frame rate stays in the top bar, with the graphics presets under the pointer and in its right click |
 | Windows outside the viewer | a window dragged or sent out of the viewer's into one of the system; a conversation still detaches into its own window inside |
 | Separate windows for landmarks and places | with their setting; a place profile opens in Places |
+| The skin folder | theme.json, layout.json and icons read from a folder; the interface colours are chosen in Appearance |
 | The second style of each window | Firestorm's version of the windows Aurora had redrawn (bars, inventory, chat lines, notifications, profiles, groups, search, places, land, region, map, build, controls…) and the Preferences › Aurora page that chose; the other settings of that page moved to the pages they belong to |
 | Detach and reset buttons of the window titles | Detach, Attach to Conversations and "Reset window" are in the title bar's right-click menu |
 | "Windows stop at the screen edges" | windows slide partly off the left, right and bottom, as in Firestorm |

@@ -12,10 +12,8 @@
 //! UI icons: Tabler SVGs (MIT, see assets/icons/tabler/LICENSE), rasterized
 //! at startup as white alpha masks so they can be tinted with the skin
 //! palette. Names follow Tabler: `eye-off` is the outline icon, `eye-filled`
-//! the filled one. Legacy Firestorm icon names are mapped onto Tabler ones;
-//! skins can override any icon with a PNG or SVG of the same name.
+//! the filled one. Legacy Firestorm icon names are mapped onto Tabler ones.
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -842,7 +840,7 @@ pub(crate) fn inventory_link_name(base: &str) -> &'static str {
     }
 }
 
-/// Whether `name` is an embedded icon or one of the skin's aliases.
+/// Whether `name` is an embedded icon or an alias of one.
 pub(crate) fn embedded(name: &str) -> bool {
     OUTLINE
         .iter()
@@ -899,11 +897,11 @@ const LARGE_RASTER_PX: u32 = 192;
 /// ribbons broke into jagged dots; resvg draws them clean at this size.
 const BRAND_RASTER_PX: u32 = 40;
 
-/// Last loaded icon set, for widgets drawn without access to the skin
+/// Last loaded icon set, for widgets drawn without access to the set
 /// (floater title buttons).
 static GLOBAL: std::sync::RwLock<Option<HashMap<String, egui::TextureHandle>>> = std::sync::RwLock::new(None);
 
-/// Icon from the current skin, by name.
+/// Embedded icon, by name.
 pub fn global(name: &str) -> Option<egui::TextureHandle> {
     GLOBAL.read().ok()?.as_ref()?.get(name).cloned()
 }
@@ -911,8 +909,7 @@ pub fn global(name: &str) -> Option<egui::TextureHandle> {
 #[derive(Default)]
 pub struct Icons {
     map: HashMap<String, egui::TextureHandle>,
-    /// SVG of each icon by name (aliases included, a skin's files over the
-    /// embedded ones), for `large`.
+    /// SVG of each icon by name (aliases included), for `large`.
     sources: HashMap<String, Source>,
     /// Large copies made so far (`None`: the icon has no SVG).
     large: Mutex<HashMap<String, Option<egui::TextureHandle>>>,
@@ -920,10 +917,8 @@ pub struct Icons {
 
 #[derive(Clone)]
 enum Source {
-    Svg(Cow<'static, [u8]>),
+    Svg(&'static [u8]),
     Shortcut(&'static [u8]),
-    /// A skin's PNG: no larger copy.
-    Png,
 }
 
 fn rasterize_svg(bytes: &[u8], px: u32) -> Option<egui::ColorImage> {
@@ -993,20 +988,14 @@ fn center_on_content(ci: egui::ColorImage) -> egui::ColorImage {
     out
 }
 
-fn decode_png(bytes: &[u8]) -> Option<egui::ColorImage> {
-    let img = image::load_from_memory(bytes).ok()?.to_rgba8();
-    let (w, h) = img.dimensions();
-    Some(egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], img.as_raw()))
-}
-
 impl Icons {
     /// Built-in icons, overridden/extended by PNG or SVG files in `override_dir`.
-    pub fn load(ctx: &egui::Context, override_dir: Option<&std::path::Path>) -> Icons {
+    pub fn load(ctx: &egui::Context) -> Icons {
         let mut map: HashMap<String, egui::TextureHandle> = HashMap::new();
         let opts = egui::TextureOptions::LINEAR;
         let mut sources: HashMap<String, Source> = HashMap::new();
         for (name, bytes) in OUTLINE.iter().chain(FILLED) {
-            sources.insert((*name).to_owned(), Source::Svg(Cow::Borrowed(*bytes)));
+            sources.insert((*name).to_owned(), Source::Svg(bytes));
             match rasterize_svg(bytes, RASTER_PX) {
                 Some(ci) => {
                     map.insert((*name).to_owned(), ctx.load_texture(*name, ci, opts));
@@ -1016,14 +1005,7 @@ impl Icons {
         }
         let folders = category::drawn_folders();
         for (name, bytes, shortcut) in INVENTORY_LINKS.iter().map(|(name, bytes)| (*name, *bytes, true)).chain(folders) {
-            sources.insert(
-                name.to_owned(),
-                if shortcut {
-                    Source::Shortcut(bytes)
-                } else {
-                    Source::Svg(Cow::Borrowed(bytes))
-                },
-            );
+            sources.insert(name.to_owned(), if shortcut { Source::Shortcut(bytes) } else { Source::Svg(bytes) });
             if let Some(ci) = rasterize_mask(bytes, RASTER_PX, shortcut) {
                 map.insert(name.to_owned(), ctx.load_texture(name, ci, opts));
             } else {
@@ -1059,49 +1041,7 @@ impl Icons {
                 && let Some(ci) = rasterize_svg(bytes, RASTER_PX)
             {
                 map.insert(clothing.item.to_owned(), ctx.load_texture(clothing.item, ci, opts));
-                sources.insert(clothing.item.to_owned(), Source::Svg(Cow::Borrowed(bytes)));
-            }
-        }
-        // the names the skin gives an image of its own
-        let mut skinned = std::collections::HashSet::new();
-        if let Some(dir) = override_dir
-            && let Ok(rd) = std::fs::read_dir(dir)
-        {
-            for e in rd.flatten() {
-                let path = e.path();
-                let ext = path.extension().and_then(|x| x.to_str()).map(|x| x.to_ascii_lowercase());
-                let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-                    continue;
-                };
-                let Ok(bytes) = std::fs::read(&path) else {
-                    continue;
-                };
-                let ci = match ext.as_deref() {
-                    Some("png") => decode_png(&bytes),
-                    Some("svg") => rasterize_svg(&bytes, RASTER_PX),
-                    _ => None,
-                };
-                if let Some(ci) = ci {
-                    skinned.insert(stem.to_owned());
-                    map.insert(stem.to_owned(), ctx.load_texture(stem, ci, opts));
-                    let source = if ext.as_deref() == Some("svg") {
-                        Source::Svg(Cow::Owned(bytes))
-                    } else {
-                        Source::Png
-                    };
-                    sources.insert(stem.to_owned(), source);
-                }
-            }
-        }
-        // a skin made for the Legacy Viewer: its images of a system folder's
-        // Legacy names (Inv_LookFolder*, Inv_Sys*, Inv_Folder*) win over
-        // Aurora's own icon for that folder (`category::skin_image`)
-        for (name, _, _) in category::drawn_folders() {
-            if let Some(image) = category::skin_image(name, |n| skinned.contains(n)).filter(|image| *image != name)
-                && let (Some(t), Some(source)) = (map.get(image).cloned(), sources.get(image).cloned())
-            {
-                map.insert(name.to_owned(), t);
-                sources.insert(name.to_owned(), source);
+                sources.insert(clothing.item.to_owned(), Source::Svg(bytes));
             }
         }
         if let Ok(mut g) = GLOBAL.write() {
@@ -1140,7 +1080,7 @@ impl Icons {
                 let image = match self.sources.get(name) {
                     Some(Source::Svg(bytes)) => rasterize_svg(bytes, LARGE_RASTER_PX),
                     Some(Source::Shortcut(bytes)) => rasterize_mask(bytes, LARGE_RASTER_PX, true),
-                    Some(Source::Png) | None => None,
+                    None => None,
                 };
                 let texture = image.map(|ci| ctx.load_texture(format!("{name}@large"), ci, egui::TextureOptions::LINEAR));
                 if let Ok(mut large) = self.large.lock() {
@@ -1168,7 +1108,7 @@ mod tests {
     #[test]
     fn inventory_shortcuts_rasterize_and_keep_the_outline_as_a_gap() {
         let ctx = egui::Context::default();
-        let icons = Icons::load(&ctx, None);
+        let icons = Icons::load(&ctx);
         for (name, bytes) in INVENTORY_LINKS {
             assert!(icons.get(name).is_some(), "missing {name}");
             let image = rasterize_mask(bytes, 240, true).expect("shortcut SVG");
@@ -1228,7 +1168,7 @@ mod tests {
     #[test]
     fn hand_drawn_clothing_icons_replace_their_stand_ins() {
         let ctx = egui::Context::default();
-        let icons = Icons::load(&ctx, None);
+        let icons = Icons::load(&ctx);
         for clothing in category::CLOTHING_DRAWINGS {
             let drawing = clothing.drawing.expect("drawn");
             let image = rasterize_svg(drawing, RASTER_PX).expect("clothing SVG");
@@ -1251,27 +1191,10 @@ mod tests {
     }
 
     #[test]
-    fn a_skins_legacy_folder_images_reach_auroras_system_folders() {
-        let dir = std::env::temp_dir().join(format!("aurora-skin-legacy-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("skin dir");
-        let square = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24"/></svg>"#;
-        for name in ["Inv_LookFolderClosed", "Inv_StockFolderOpen", "Inv_SysClosed"] {
-            std::fs::write(dir.join(format!("{name}.svg")), square).expect("skin icon");
-        }
+    fn the_stock_and_version_folders_have_an_icon() {
         let ctx = egui::Context::default();
-        let skinned = Icons::load(&ctx, Some(&dir));
-        let plain = Icons::load(&ctx, None);
-        let _ = std::fs::remove_dir_all(&dir);
-        let id = |icons: &Icons, name: &str| icons.get(name).map(|t| t.id());
-        // Current outfit takes the skin's look folder, Marketplace listings its
-        // system folder, the stock folder its own image
-        assert_eq!(id(&skinned, "Inv_CurrentOutfitClosed"), id(&skinned, "Inv_LookFolderClosed"));
-        assert_eq!(id(&skinned, "Inv_MarketplaceClosed"), id(&skinned, "Inv_SysClosed"));
-        assert!(id(&skinned, "Inv_StockFolderOpen").is_some());
-        // what the skin does not draw keeps Aurora's own icon
-        assert_ne!(id(&skinned, "Inv_CurrentOutfitOpen"), id(&skinned, "Inv_LookFolderClosed"));
-        assert_ne!(id(&skinned, "Inv_VersionFolderClosed"), id(&skinned, "Inv_SysClosed"));
-        // with no skin, the stock and version folders are the Marketplace's
+        let plain = Icons::load(&ctx);
+        // the stock and version folders are the Marketplace's
         for name in [
             "Inv_StockFolderClosed",
             "Inv_StockFolderOpen",
@@ -1286,7 +1209,7 @@ mod tests {
     #[test]
     fn generated_folder_icons_load_with_a_hole_and_a_large_copy() {
         let ctx = egui::Context::default();
-        let icons = Icons::load(&ctx, None);
+        let icons = Icons::load(&ctx);
         for row in category::ROWS {
             for name in [row.closed, row.open, row.link] {
                 assert!(icons.get(name).is_some(), "missing {name}");

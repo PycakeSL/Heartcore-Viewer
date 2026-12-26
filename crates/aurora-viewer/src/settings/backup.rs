@@ -19,9 +19,8 @@
 //! doRestoreSettings, llfloaterpreference.cpp; panel_preferences_backup.xml).
 //!
 //! A backup holds the preferences (`settings.json`, with the colours, the
-//! shortcuts and the bars), the windows' layout (`ui_layout.ron`), the
-//! skin's `theme.json` and `layout.json`, and the preference files of each
-//! account (the Legacy Viewer's per-account list, the ones Aurora has).
+//! shortcuts and the bars), the windows' layout (`ui_layout.ron`) and the
+//! preference files of each account (the Legacy Viewer's per-account list, the ones Aurora has).
 //! Deliberate differences: one file instead of a folder, to carry to another
 //! PC as it is; a restore applies at once instead of quitting the viewer;
 //! nothing of the login goes in it (the Legacy Viewer copies bin_conf.dat,
@@ -98,11 +97,6 @@ const ACCOUNT_FILES: &[&str] = &[
     super::autoresponse_account::FILE,
 ];
 
-/// The skin whose files are kept (`ui/skin.rs`), and those files; its icons
-/// are pictures and stay out.
-const SKIN: &str = "aurora";
-const SKIN_FILES: &[&str] = &["theme.json", "layout.json"];
-
 /// A backup file.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -115,7 +109,6 @@ pub struct Backup {
     settings: Option<Value>,
     /// egui's memory as `ui_layout.ron` holds it.
     layout: Option<String>,
-    skin: BTreeMap<String, String>,
     accounts: BTreeMap<Uuid, BTreeMap<String, String>>,
 }
 
@@ -124,7 +117,6 @@ pub struct Backup {
 pub struct Parts {
     pub settings: bool,
     pub layout: bool,
-    pub skin: bool,
     pub accounts: bool,
 }
 
@@ -156,15 +148,9 @@ impl Backup {
         }
     }
 
-    /// Adds the skin's and the accounts' files of the profile folder
+    /// Adds the accounts' files of the profile folder
     /// `config` (`settings::config_dir`).
     pub fn read_files(&mut self, config: &Path) {
-        let skin = config.join("skins").join(SKIN);
-        for name in SKIN_FILES {
-            if let Some(text) = read_text(&skin.join(name)) {
-                self.skin.insert((*name).to_owned(), text);
-            }
-        }
         let Ok(accounts) = std::fs::read_dir(config.join("accounts")) else {
             return;
         };
@@ -214,7 +200,6 @@ impl Backup {
         Parts {
             settings: self.settings.is_some(),
             layout: self.layout.is_some(),
-            skin: !self.skin.is_empty(),
             accounts: !self.accounts.is_empty(),
         }
     }
@@ -263,17 +248,6 @@ impl Backup {
 
     pub fn layout(&self) -> Option<&str> {
         self.layout.as_deref()
-    }
-
-    /// Writes the skin's files into the profile folder `config`; the skin
-    /// reloads them on its own (`Skin::maybe_reload`).
-    pub fn write_skin(&self, config: &Path) -> std::io::Result<()> {
-        let dir = config.join("skins").join(SKIN);
-        std::fs::create_dir_all(&dir)?;
-        for (name, text) in known(&self.skin, SKIN_FILES) {
-            crate::atomic_file::write(&dir.join(name), text.as_bytes())?;
-        }
-        Ok(())
     }
 
     /// Writes the accounts' files into the profile folder `config`, but for
@@ -606,8 +580,6 @@ mod tests {
     fn files_go_back_where_they_came_from_and_nowhere_else() {
         let (from, to) = (scratch(), scratch());
         let (first, second) = (Uuid::from_u128(1), Uuid::from_u128(2));
-        std::fs::create_dir_all(from.join("skins/aurora")).unwrap();
-        std::fs::write(from.join("skins/aurora/theme.json"), "{\"violet\":\"#123456\"}").unwrap();
         for id in [first, second] {
             let dir = from.join("accounts").join(id.to_string());
             std::fs::create_dir_all(&dir).unwrap();
@@ -623,17 +595,11 @@ mod tests {
         assert_eq!(backup.accounts().count(), 2);
         let mut backup = Backup::parse(&backup.to_bytes().unwrap()).unwrap();
         // names in the file are never paths
-        backup.skin.insert("../escape.json".into(), "x".into());
         if let Some(files) = backup.accounts.get_mut(&first) {
             files.insert("..\\..\\escape.txt".into(), "x".into());
         }
-        backup.write_skin(&to).unwrap();
         // the account logged in keeps its own files
         assert_eq!(backup.write_accounts(&to, Some(second)).unwrap(), 1);
-        assert_eq!(
-            std::fs::read_to_string(to.join("skins/aurora/theme.json")).unwrap(),
-            "{\"violet\":\"#123456\"}"
-        );
         let first_dir = to.join("accounts").join(first.to_string());
         assert_eq!(
             std::fs::read_to_string(first_dir.join(crate::world::contact_sets::CONTACT_SETS_FILE)).unwrap(),
@@ -641,7 +607,7 @@ mod tests {
         );
         assert!(!first_dir.join("notification_history.json").exists());
         assert!(!to.join("accounts").join(second.to_string()).exists());
-        assert!(!to.join("skins/escape.json").exists() && !to.join("escape.txt").exists());
+        assert!(!to.join("escape.txt").exists());
         let _ = std::fs::remove_dir_all(from);
         let _ = std::fs::remove_dir_all(to);
     }

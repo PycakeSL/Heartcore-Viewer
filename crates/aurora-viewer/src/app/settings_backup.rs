@@ -26,7 +26,7 @@ pub(super) struct Job(Option<Receiver<Outcome>>);
 
 impl App {
     /// Takes the settings and the windows' layout as they are, then asks
-    /// where to write them, with the skin's and the accounts' files.
+    /// where to write them, with the accounts' files.
     pub(super) fn back_up_settings(&mut self, ctx: &egui::Context) {
         if self.settings_backup.0.is_some() {
             return;
@@ -112,8 +112,8 @@ impl App {
     }
 
     /// Puts back what the preferences did not (they swapped the settings):
-    /// the windows' layout, the skin, the accounts' files. True when the
-    /// layout was replaced. The skin's and the accounts' files are written
+    /// the windows' layout, the accounts' files. True when the
+    /// layout was replaced. The accounts' files are written
     /// by a save thread (saves.rs); the status says how it went once they
     /// are on the disk (`poll_settings_backup`).
     pub(super) fn restore_settings(&mut self, ctx: &egui::Context, restored: Restored) -> bool {
@@ -138,12 +138,6 @@ impl App {
         let (tx, rx) = std::sync::mpsc::channel();
         self.settings_backup.0 = Some(rx);
         crate::saves::change(config.join("settings-backup-restore"), move || {
-            if parts.skin
-                && let Err(e) = backup.write_skin(&config)
-            {
-                log::warn!("settings backup: skin not restored ({e})");
-                failed = true;
-            }
             if parts.accounts {
                 match backup.write_accounts(&config, skip) {
                     Ok(count) => log::info!("settings backup: files of {count} accounts restored"),
@@ -154,10 +148,9 @@ impl App {
                 }
             }
             log::info!(
-                "settings restored from the backup of {} (settings {}, layout {layout}, skin {}, accounts {})",
+                "settings restored from the backup of {} (settings {}, layout {layout}, accounts {})",
                 backup.created(),
                 parts.settings,
-                parts.skin,
                 parts.accounts
             );
             let _ = tx.send(Outcome::Restored { failed });

@@ -2028,7 +2028,7 @@ impl App {
         ui::object_stage::set_camera_buttons(settings.preview_camera_buttons);
         ui::surface_opacity::set(wanted_opacity(&settings));
         ui::widgets::title_buttons::publish(&wanted_title_buttons(&settings));
-        let skin = Skin::load(&egui_ctx, "aurora", text_scale(&settings));
+        let skin = Skin::new(&egui_ctx, text_scale(&settings));
         apply_chat_text_scale(&egui_ctx, &settings);
         crate::crash::update(&skin.theme, &settings);
         let palette = skin.theme.palette();
@@ -10762,15 +10762,6 @@ impl App {
             }
             self.logo_rx = None;
         }
-        if self.skin.maybe_reload(&self.egui_ctx, text_scale(&self.settings)) {
-            crate::crash::update(&self.skin.theme, &self.settings);
-            self.palette = self.skin.theme.palette();
-            self.cursors.set_palette(&self.palette);
-            apply_ui_scale(&self.egui_ctx, &self.settings);
-            // the reload brought egui's motion back: Reduce motion holds
-            // from this pass on (a track press must not glide)
-            crate::theme::apply_motion(&self.egui_ctx, self.settings.reduce_motion);
-        }
 
         self.frame_profile.lap(Lap::Start);
         // ---- network events (time-boxed)
@@ -19017,9 +19008,7 @@ impl App {
                         ui::crosshair::draw(&painter, c, crosshair, picture.as_ref());
                     }
                 }
-                if self.skin.layout.chat_toasts
-                    && (crate::demo::chat_volume_comparison() || !ui::chat::nearby_chat_shown(&ctx, &self.chat_ui, self.panels.chat))
-                {
+                if crate::demo::chat_volume_comparison() || !ui::chat::nearby_chat_shown(&ctx, &self.chat_ui, self.panels.chat) {
                     // above the chat bar; at the bottom left when the bars
                     // do not draw it
                     let lines_place = match ui::bars::dock::chat_place(&ctx) {

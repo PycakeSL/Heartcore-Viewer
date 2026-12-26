@@ -34,7 +34,7 @@ impl Fixture {
     fn new() -> Self {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = super::super::icons::Icons::load(&ctx, None);
+        let _icons = super::super::icons::Icons::load(&ctx);
         let mut inv = Inventory::default();
         let id = crate::ao::demo::seed(&mut inv, Uuid::from_u128(1));
         let mut catalog = inventory::Catalog::default();

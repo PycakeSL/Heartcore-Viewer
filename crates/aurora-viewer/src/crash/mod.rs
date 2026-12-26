@@ -244,7 +244,7 @@ fn start_inner() -> anyhow::Result<()> {
         language: aurora_i18n::language().into(),
         font: settings.font,
         font_scale: settings.font_scale,
-        theme: crate::ui::skin::recovery_theme(),
+        theme: Default::default(),
         log_path: crate::logging::log_path(),
         demo: std::env::var_os("AURORA_DEMO").is_some(),
         os: format!(

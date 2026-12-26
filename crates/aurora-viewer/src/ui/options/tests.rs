@@ -11,7 +11,7 @@ fn a_search_reaching_the_system_fonts_row_does_not_wait_for_the_list() {
     let theme = crate::theme::Theme::default();
     theme.apply(&frames.ctx, 1.0);
     let p = theme.palette();
-    let icons = Icons::load(&frames.ctx, None);
+    let icons = Icons::load(&frames.ctx);
     let mut settings = Settings::default();
     let mut st = OptionsUi {
         query: aurora_i18n::tr!("ui-options-system-fonts").to_owned(),
@@ -159,7 +159,7 @@ fn opening_preferences_focuses_search_without_taking_it_back() {
     let theme = crate::theme::Theme::default();
     theme.apply(&ctx, 1.0);
     let p = theme.palette();
-    let icons = Icons::load(&ctx, None);
+    let icons = Icons::load(&ctx);
     let mut settings = Settings::default();
     let mut st = OptionsUi::default();
     let other_id = egui::Id::unique("other_preferences_field");
@@ -841,7 +841,7 @@ fn the_first_opening_runs_the_interface_once_per_frame() {
     let theme = crate::theme::Theme::default();
     theme.apply(&ctx, 1.0);
     let p = theme.palette();
-    let icons = Icons::load(&ctx, None);
+    let icons = Icons::load(&ctx);
     let mut s = Settings::default();
     let mut st = OptionsUi::default();
     let frame = |s: &mut Settings, st: &mut OptionsUi| {
@@ -3193,7 +3193,7 @@ fn clicking_switch_to_offer_updates_account_folder_row() {
     let theme = crate::theme::Theme::default();
     theme.apply(&ctx, 1.0);
     let p = theme.palette();
-    let icons = Icons::load(&ctx, None);
+    let icons = Icons::load(&ctx);
     let mut settings = Settings::default();
     let mut st = OptionsUi::default();
     let initial_dir = std::path::PathBuf::from("/data/aurora/accounts/0001/chat_logs/agni");

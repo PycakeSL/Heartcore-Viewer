@@ -33,7 +33,7 @@ fn place_drags_start_from_every_favorites_and_places_view_and_leave_reordering_t
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
         let p = theme.palette();
-        let icons = crate::ui::icons::Icons::load(&ctx, None);
+        let icons = crate::ui::icons::Icons::load(&ctx);
         let mut world = World::new(library.clone());
         world.inventory.root = Uuid::from_u128(1);
         let favorite = Uuid::from_u128(4);

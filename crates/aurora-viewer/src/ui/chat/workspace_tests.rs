@@ -76,7 +76,7 @@ struct Harness {
 impl Harness {
     fn new(style: ChatStyle) -> Harness {
         let frames = Frames::new();
-        let icons = crate::ui::icons::Icons::load(&frames.ctx, None);
+        let icons = crate::ui::icons::Icons::load(&frames.ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "hello from Jane"));
         world.conversation_line(BOB, line("Bob", BOB, ChatKind::Im, "hello from Bob"));

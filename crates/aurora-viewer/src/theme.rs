@@ -12,8 +12,7 @@
 // See NOTICE.md.
 
 //! Customisable egui theme. Defaults follow the Aurora brand palette
-//! (subtle glass, violet/indigo accents on navy). Users can override any color in
-//! `theme.json` in the config directory.
+//! (subtle glass, violet/indigo accents on navy).
 
 use egui::{Color32, CornerRadius, Stroke, Visuals};
 use serde::{Deserialize, Serialize};

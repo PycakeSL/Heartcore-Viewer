@@ -646,7 +646,7 @@ mod tests {
     fn gallery_menu_lists_missing_options_and_favorites_the_clicked_outfit() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = crate::ui::icons::Icons::load(&ctx, None);
+        let _icons = crate::ui::icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let mut st = AppearanceUi::default();
@@ -873,7 +873,7 @@ mod tests {
             for id in [704, 705, 702] {
                 let ctx = egui::Context::default();
                 crate::theme::Theme::default().apply(&ctx, 1.0);
-                let _icons = crate::ui::icons::Icons::load(&ctx, None);
+                let _icons = crate::ui::icons::Icons::load(&ctx);
                 let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
                 model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
                 world.social.avatar_names.on_legacy(Uuid::from_u128(1), "Demo", "Creator");
@@ -1032,7 +1032,7 @@ mod tests {
         for (id, current) in [(704, false), (705, true)] {
             let ctx = egui::Context::default();
             crate::theme::Theme::default().apply(&ctx, 1.0);
-            let _icons = crate::ui::icons::Icons::load(&ctx, None);
+            let _icons = crate::ui::icons::Icons::load(&ctx);
             let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
             model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
             let mut st = AppearanceUi::default();

@@ -1016,7 +1016,7 @@ mod tests {
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
         // the real icons: each menu's icon takes room from its text too
-        let icons = Icons::load(&ctx, None);
+        let icons = Icons::load(&ctx);
         let mut account = Account::from_settings(&Settings::default(), false, None);
         for frame in 0..4 {
             let mut width = 0.0;
@@ -1054,7 +1054,7 @@ mod tests {
         let ctx = Context::default();
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
-        let icons = Icons::load(&ctx, None);
+        let icons = Icons::load(&ctx);
         let mut account = Account::from_settings(&Settings::default(), false, None);
         let mut output = None;
         for frame in 0..3 {

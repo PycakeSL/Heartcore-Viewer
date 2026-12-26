@@ -86,9 +86,6 @@ pub(super) fn restore_modal(ctx: &egui::Context, p: &Palette, s: &mut Settings, 
         if held.layout {
             checkbox(ui, p, &mut parts.layout, tr!("ui-options-backup-part-layout"));
         }
-        if held.skin {
-            checkbox(ui, p, &mut parts.skin, tr!("ui-options-backup-part-skin"));
-        }
         if held.accounts {
             let count = pending.backup.accounts().count();
             checkbox(ui, p, &mut parts.accounts, tr!("ui-options-backup-part-accounts", count = count));
@@ -99,7 +96,7 @@ pub(super) fn restore_modal(ctx: &egui::Context, p: &Palette, s: &mut Settings, 
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             let size = Vec2::new(0.0, 26.0);
-            let any = parts.settings || parts.layout || parts.skin || parts.accounts;
+            let any = parts.settings || parts.layout || parts.accounts;
             ui.add_enabled_ui(any, |ui| {
                 if primary_button_sized(ui, p, tr!("ui-options-backup-restore-confirm"), Vec2::new(96.0, 26.0)).clicked() {
                     confirmed = true;

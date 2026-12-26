@@ -77,7 +77,7 @@ pub fn tabs(page: Page) -> Vec<&'static str> {
         Page::Appearance => vec![
             aurora_i18n::tr!("ui-options-font"),
             aurora_i18n::tr!("ui-options-colors"),
-            aurora_i18n::tr!("extra-skin"),
+            aurora_i18n::tr!("ui-options-interface-colors"),
         ],
         Page::Shortcuts => shortcuts::tabs(),
         _ => vec![page.name()],

@@ -6190,7 +6190,7 @@ mod tests {
             let theme = crate::theme::Theme::default();
             theme.apply(&ctx, 1.0);
             let p = theme.palette();
-            let icons = crate::ui::icons::Icons::load(&ctx, None);
+            let icons = crate::ui::icons::Icons::load(&ctx);
             let mut emoji = crate::ui::emoji::Emoji::load();
             let pics = HashMap::new();
             let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
@@ -6295,7 +6295,7 @@ mod tests {
             let theme = crate::theme::Theme::default();
             theme.apply(&ctx, 1.0);
             let p = theme.palette();
-            let icons = crate::ui::icons::Icons::load(&ctx, None);
+            let icons = crate::ui::icons::Icons::load(&ctx);
             let mut emoji = crate::ui::emoji::Emoji::load();
             let pics = HashMap::new();
             let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
@@ -6425,7 +6425,7 @@ mod tests {
     fn each_tab_keeps_its_draft_and_takes_the_keyboard_in(style: crate::settings::ChatStyle) {
         let mut frames = Frames::new();
         let p = crate::theme::Theme::default().palette();
-        let icons = crate::ui::icons::Icons::load(&frames.ctx, None);
+        let icons = crate::ui::icons::Icons::load(&frames.ctx);
         let mut emoji = crate::ui::emoji::Emoji::load();
         let pics = HashMap::new();
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
@@ -6497,7 +6497,7 @@ mod tests {
     fn a_conversation_opened_to_type_takes_the_keyboard_in(style: crate::settings::ChatStyle) {
         let mut frames = Frames::new();
         let p = crate::theme::Theme::default().palette();
-        let icons = crate::ui::icons::Icons::load(&frames.ctx, None);
+        let icons = crate::ui::icons::Icons::load(&frames.ctx);
         let mut emoji = crate::ui::emoji::Emoji::load();
         let pics = HashMap::new();
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
@@ -6579,7 +6579,7 @@ mod tests {
     fn a_drag_of_the_scroll_bar_leaves_the_selection_its_copy() {
         let mut frames = Frames::new();
         let p = crate::theme::Theme::default().palette();
-        let icons = crate::ui::icons::Icons::load(&frames.ctx, None);
+        let icons = crate::ui::icons::Icons::load(&frames.ctx);
         let mut emoji = crate::ui::emoji::Emoji::load();
         let pics = HashMap::new();
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
@@ -6684,7 +6684,7 @@ mod tests {
     fn select_and_copy_like_a_transcript(style: crate::settings::ChatStyle) {
         let mut frames = Frames::new();
         let p = crate::theme::Theme::default().palette();
-        let icons = crate::ui::icons::Icons::load(&frames.ctx, None);
+        let icons = crate::ui::icons::Icons::load(&frames.ctx);
         let mut emoji = crate::ui::emoji::Emoji::load();
         let pics = HashMap::new();
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));

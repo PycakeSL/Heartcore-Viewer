@@ -2653,7 +2653,7 @@ mod tests {
     fn appearance_xml_menu_disables_export_until_own_appearance_is_available() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         world.agent_id = Uuid::from_u128(1);
         model::seed_demo(&mut world.inventory, world.agent_id);
@@ -2702,7 +2702,7 @@ mod tests {
         use crate::world::outfit_folders::SortBy;
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let mut st = AppearanceUi::default();
@@ -2745,7 +2745,7 @@ mod tests {
     fn outfit_preview_option_toggles_both_ways_in_the_gallery_menu() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let mut st = AppearanceUi::default();
@@ -3046,7 +3046,7 @@ mod tests {
         for tab in [0, 1] {
             let ctx = egui::Context::default();
             crate::theme::Theme::default().apply(&ctx, 1.0);
-            let _icons = icons::Icons::load(&ctx, None);
+            let _icons = icons::Icons::load(&ctx);
             let mut world = wardrobe(0);
             for (id, name) in [(702, "00 Empty"), (703, "01 Base"), (704, "02 Accessories"), (705, "03 Current")] {
                 world
@@ -3235,7 +3235,7 @@ mod tests {
             ctx.set_pixels_per_point(ppp);
             crate::theme::Theme::default().apply(&ctx, ppp);
             assert!(!crate::ui::fonts::has_semibold(&ctx), "fresh context uses faux bold at {ppp}");
-            let _icons = icons::Icons::load(&ctx, None);
+            let _icons = icons::Icons::load(&ctx);
             let mut world = wardrobe(0);
             let current = model::base(&world.inventory).expect("current outfit");
             let name = "Faux bold alignment outfit";
@@ -3312,7 +3312,7 @@ mod tests {
     fn floater_stays_compact_and_save_as_rejects_empty_names() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let mut st = AppearanceUi::default();
@@ -3340,7 +3340,7 @@ mod tests {
         for (edge, delta) in [((1.0, 0.5), Vec2::new(-250.0, 0.0)), ((1.0, 1.0), Vec2::new(-250.0, -300.0))] {
             let ctx = egui::Context::default();
             crate::theme::Theme::default().apply(&ctx, 1.0);
-            let _icons = icons::Icons::load(&ctx, None);
+            let _icons = icons::Icons::load(&ctx);
             let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
             model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
             let mut st = AppearanceUi {
@@ -3410,7 +3410,7 @@ mod tests {
     fn worn_tab_with_temporary_attachments_open(scale: f32) -> (egui::Rect, Vec<Vec2>, bool) {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, scale);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let mut st = AppearanceUi {
@@ -3459,7 +3459,7 @@ mod tests {
     fn right_click_outfit_item_opens_a_persistent_menu() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let target = Uuid::from_u128(723);
@@ -3512,7 +3512,7 @@ mod tests {
             (aurora_i18n::tr!("ui-context-edit-outfit").to_string(), "edit-outfit"),
         ] {
             let (ctx, mut world, mut st) = worn_objects(&[item]);
-            let _icons = icons::Icons::load(&ctx, None);
+            let _icons = icons::Icons::load(&ctx);
             for _ in 0..4 {
                 draw(&ctx, &mut world, &mut st, None);
             }
@@ -3619,7 +3619,7 @@ mod tests {
         let object = Uuid::from_u128(80_717);
         for behaviour in ["edit".to_string(), "editattach".into(), format!("editobj:{object}")] {
             let (ctx, mut world, mut st) = worn_objects(&[item]);
-            let _icons = icons::Icons::load(&ctx, None);
+            let _icons = icons::Icons::load(&ctx);
             for _ in 0..4 {
                 draw(&ctx, &mut world, &mut st, None);
             }
@@ -3652,7 +3652,7 @@ mod tests {
         let item = Uuid::from_u128(714);
         for editor in [false, true] {
             let (ctx, mut world, mut st) = worn_objects(&[]);
-            let _icons = icons::Icons::load(&ctx, None);
+            let _icons = icons::Icons::load(&ctx);
             assert_eq!(world.inventory.items[&item].asset_type, 5, "a clothing item");
             st.open(2, editor);
             for _ in 0..4 {
@@ -3681,7 +3681,7 @@ mod tests {
         let clothing = [Uuid::from_u128(714), Uuid::from_u128(715)];
         for (selected, touch) in [(objects, true), (clothing, false)] {
             let (ctx, mut world, mut st) = worn_objects(&objects);
-            let _icons = icons::Icons::load(&ctx, None);
+            let _icons = icons::Icons::load(&ctx);
             let kind = if touch { 6 } else { 5 };
             assert!(selected.iter().all(|id| world.inventory.items[id].asset_type == kind));
             for _ in 0..4 {
@@ -3741,7 +3741,7 @@ mod tests {
         for item in [Uuid::from_u128(722), Uuid::from_u128(723)] {
             let ctx = egui::Context::default();
             crate::theme::Theme::default().apply(&ctx, 1.0);
-            let _icons = icons::Icons::load(&ctx, None);
+            let _icons = icons::Icons::load(&ctx);
             let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
             model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
             let folder = Uuid::from_u128(704);
@@ -3898,7 +3898,7 @@ mod tests {
     fn outfits_double_click_adds_then_detaches_only_the_clicked_attachment_in_each_view() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         world.agent_id = crate::demo::DEMO_AGENT;
         model::seed_demo(&mut world.inventory, world.agent_id);
@@ -3959,7 +3959,7 @@ mod tests {
     fn outfits_double_click_removes_clothing_but_only_replaces_body_parts() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let mut st = AppearanceUi::default();
@@ -3994,7 +3994,7 @@ mod tests {
     fn outfits_double_click_respects_rlva_and_modifier_selection() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let folder = Uuid::from_u128(704);
@@ -4054,7 +4054,7 @@ mod tests {
     fn outfits_double_click_detaches_temporary_objects_without_inventory_changes() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         world.agent_id = crate::demo::DEMO_AGENT;
         model::seed_demo(&mut world.inventory, world.agent_id);
@@ -4093,7 +4093,7 @@ mod tests {
     fn outfit_items_selected_together_are_added_and_deleted_in_one_action() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let folder = Uuid::from_u128(704);
@@ -4196,7 +4196,7 @@ mod tests {
     fn worn_items_selected_together_are_taken_off_in_one_action() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let inv = &world.inventory;
@@ -4276,7 +4276,7 @@ mod tests {
     fn clipboard_keys_take_the_selected_rows_of_outfits_and_worn() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let folder = Uuid::from_u128(703);
@@ -4383,7 +4383,7 @@ mod tests {
     fn gallery_double_click_reopens_the_folder_without_wearing_it() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let mut st = AppearanceUi::default();
@@ -4782,7 +4782,7 @@ mod tests {
     fn outfit_list_round_trip(filter: &str, visit_editor: bool) {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = wardrobe(120);
         let mut st = AppearanceUi::default();
         st.open(1, false);
@@ -4902,7 +4902,7 @@ mod tests {
     fn locating_the_current_outfit_scrolls_to_it_and_selects_it() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = wardrobe(400);
         let current = model::base(&world.inventory).expect("current outfit");
         // in the middle of 404 outfits, far out of sight: an outfit at the
@@ -4915,7 +4915,7 @@ mod tests {
         for (tab, filter, shown_tab, opening) in [(0, "", 0, false), (1, "beach", 1, false), (2, "", 0, false), (0, "", 0, true)] {
             let ctx = if opening { egui::Context::default() } else { ctx.clone() };
             crate::theme::Theme::default().apply(&ctx, 1.0);
-            let _icons = icons::Icons::load(&ctx, None);
+            let _icons = icons::Icons::load(&ctx);
             let mut st = AppearanceUi::default();
             st.open(tab, false);
             st.search = filter.into();
@@ -4982,7 +4982,7 @@ mod tests {
     fn a_long_outfit_list_lays_out_what_is_in_sight_where_the_whole_list_does() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = wardrobe(400);
         let mut st = AppearanceUi::default();
         let outfit = Uuid::from_u128(2_000_200);
@@ -5057,7 +5057,7 @@ mod tests {
     fn the_gallery_lays_out_its_rows_in_sight_where_the_whole_gallery_does() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let palette = crate::theme::Theme::default().palette();
         let world = wardrobe(200);
         let mut st = AppearanceUi::default();
@@ -5107,7 +5107,7 @@ mod tests {
     fn the_outfit_list_keeps_its_height_while_it_lays_out_what_is_in_sight() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let palette = crate::theme::Theme::default().palette();
         let world = wardrobe(300);
         let mut st = AppearanceUi {
@@ -5236,7 +5236,7 @@ mod tests {
         for target in [710, 714, 717] {
             let ctx = egui::Context::default();
             crate::theme::Theme::default().apply(&ctx, 1.0);
-            let _icons = icons::Icons::load(&ctx, None);
+            let _icons = icons::Icons::load(&ctx);
             let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
             model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
             let id = Uuid::from_u128(target);
@@ -5273,7 +5273,7 @@ mod tests {
     fn review_2376_show_original_is_absent_for_multiple_worn_items() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         // two worn clothing items (not the jacket: Japanese names it like the
@@ -5331,7 +5331,7 @@ mod tests {
     fn review_2376_show_original_stays_out_of_the_outfit_editor() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let name = world.inventory.items[&Uuid::from_u128(714)].name.clone();
@@ -5372,7 +5372,7 @@ mod tests {
     fn outfit_editor_rows_keep_the_cof_menu_without_favorites_or_edit_outfit() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         let name = world.inventory.items[&Uuid::from_u128(714)].name.clone();
@@ -5419,7 +5419,7 @@ mod tests {
     fn review_2376_show_original_obeys_showinv_and_recovers_when_released() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         world.rlva.configure(true);
@@ -5477,7 +5477,7 @@ mod tests {
     fn rlva_showinv_gallery_tab_is_clickable_and_outfits_tab_is_not() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
-        let _icons = icons::Icons::load(&ctx, None);
+        let _icons = icons::Icons::load(&ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
         world.rlva.configure(true);
@@ -5526,7 +5526,7 @@ mod tests {
         for profile in [false, true] {
             let ctx = egui::Context::default();
             crate::theme::Theme::default().apply(&ctx, 1.0);
-            let _icons = icons::Icons::load(&ctx, None);
+            let _icons = icons::Icons::load(&ctx);
             let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
             model::seed_demo(&mut world.inventory, Uuid::from_u128(1));
             world.rlva.configure(true);

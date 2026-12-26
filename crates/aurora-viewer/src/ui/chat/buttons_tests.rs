@@ -258,7 +258,7 @@ impl H {
     /// in a 960 × 580 window.
     fn new(style: ChatStyle) -> H {
         let frames = Frames::new();
-        let icons = crate::ui::icons::Icons::load(&frames.ctx, None);
+        let icons = crate::ui::icons::Icons::load(&frames.ctx);
         let mut world = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         world.social.names.insert(JANE, "Jane Doe".into());
         world.social.names.insert(BOB, "Bob Doe".into());

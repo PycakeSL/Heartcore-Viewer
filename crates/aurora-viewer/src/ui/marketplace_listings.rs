@@ -1285,7 +1285,7 @@ mod tests {
         let mut listed_tab = merchant(&inv);
         listed_tab.tab = TABS.iter().position(|t| *t == Tab::Listed).expect("Listed tab");
         let p = crate::theme::Theme::default().palette();
-        let icons = Icons::load(&ctx, None);
+        let icons = Icons::load(&ctx);
         let mut prefs = super::super::inventory::InventoryPreferences::default();
         let facts = super::super::inventory::Facts::default();
         let mut state = super::super::inventory::InventoryUi::default();
@@ -1764,7 +1764,7 @@ mod tests {
         listed.tab = TABS.iter().position(|t| *t == Tab::Listed).expect("Listed tab");
         let ctx = egui::Context::default();
         let p = crate::theme::Theme::default().palette();
-        let icons = Icons::load(&ctx, None);
+        let icons = Icons::load(&ctx);
         let mut prefs = super::super::inventory::InventoryPreferences::default();
         let facts = super::super::inventory::Facts::default();
         let mut state = super::super::inventory::InventoryUi::default();

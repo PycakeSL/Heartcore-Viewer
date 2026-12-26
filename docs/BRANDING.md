@@ -11,8 +11,7 @@ consistent icons. Every screen must look polished and finished.
 
 The colours come from `crates/aurora-viewer/src/theme.rs` (`Theme::default`).
 In the code, always use the resolved `Palette` (`p.violet`, `p.ink`…),
-**never a hard-coded colour**: a skin can change them, and so can the user,
-from Preferences › Appearance › Skin › Interface colours
+**never a hard-coded colour**: the user can change them, from Preferences › Appearance › Interface colours
 (`interface_colors.rs`): they pick the accent (`violet`), the windows'
 background (`panel`) and the text (`ink`), and the other accent, surface
 and text roles follow from those three; they pick `teal` too, one colour

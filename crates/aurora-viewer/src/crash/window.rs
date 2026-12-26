@@ -28,7 +28,7 @@ pub fn show(dir: &Path, record: super::Record) -> anyhow::Result<()> {
     // font scan are waited for here instead of polled each frame.
     fonts::fallback::wait();
     fonts::apply(&context, &record.font);
-    let icons = Icons::load(&context, None);
+    let icons = Icons::load(&context);
     let trace = super::trace(dir);
     let mut app = Recovery {
         dir: dir.to_owned(),

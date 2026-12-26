@@ -1,8 +1,6 @@
-//! Interface colours (Preferences › Appearance › Skin): the user picks the
+//! Interface colours (Preferences › Appearance): the user picks the
 //! accent, the windows' background and the text, and the other colours of
-//! the skin's palette follow from them, so that a theme of one's own (a
-//! pink interface, say) needs no hand-edited `theme.json`. The teal is
-//! picked apart, and nothing follows from it. Aurora's own; the Legacy
+//! the skin's palette follow from them. The teal is picked apart, and nothing follows from it. Aurora's own; the Legacy
 //! Viewer has no such option.
 //!
 //! The other colours keep the relations the skin gives them with their

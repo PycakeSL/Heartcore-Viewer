@@ -1287,7 +1287,7 @@ pub struct Settings {
     /// Preferences › Accessibility › Scrolling: the width, look and
     /// behaviour of every scroll bar (`crate::scroll_bars`).
     pub scroll_bars: crate::scroll_bars::ScrollBars,
-    /// Preferences › Appearance › Skin: the accent, background, text and
+    /// Preferences › Appearance: the accent, background, text and
     /// teal of the interface (`crate::interface_colors`), each the skin's
     /// by default.
     pub interface_colors: crate::interface_colors::InterfaceColors,

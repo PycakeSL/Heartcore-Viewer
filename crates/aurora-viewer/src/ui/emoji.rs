@@ -1371,7 +1371,7 @@ mod tests {
     fn the_search_takes_the_keyboard_and_escape_is_the_pickers() {
         let mut frames = Frames::new();
         let p = crate::theme::Theme::default().palette();
-        let icons = crate::ui::icons::Icons::load(&frames.ctx, None);
+        let icons = crate::ui::icons::Icons::load(&frames.ctx);
         let mut emoji = Emoji::load();
         let field = egui::Id::unique("field");
         let mut text = String::new();
