@@ -32,6 +32,8 @@ pub struct Model {
     /// How much of the safety unlock is done, from 0 to 1.
     pub part: f64,
     pub unsaved: bool,
+    /// The saved progress is there and cannot be used.
+    pub lost: bool,
     pub on_battery: bool,
     pub answer: String,
     pub text: Option<Zeroizing<String>>,
@@ -47,6 +49,8 @@ pub enum Action {
     OpenByDate,
     OpenByKeyholder,
     Start,
+    /// Leave the saved progress that cannot be used, and start from nothing.
+    StartOver,
     Pause,
     OnBattery(bool),
     Copy,
@@ -212,13 +216,18 @@ fn safety(ui: &mut egui::Ui, model: &Model, hours: u32, action: &mut Option<Acti
         }
         ui.horizontal(|ui| {
             if model.safety == Safety::Stopped {
-                let label = if model.part > 0.0 {
+                let label = if model.lost {
+                    tr!("unlock-try-again")
+                } else if model.part > 0.0 {
                     tr!("unlock-resume")
                 } else {
                     tr!("unlock-start")
                 };
                 if ui.add(theme::plain(label)).clicked() {
                     *action = Some(Action::Start);
+                }
+                if model.lost && ui.add(theme::plain(tr!("unlock-start-over"))).clicked() {
+                    *action = Some(Action::StartOver);
                 }
             } else if ui.add(theme::plain(tr!("unlock-pause"))).clicked() {
                 *action = Some(Action::Pause);
@@ -228,7 +237,9 @@ fn safety(ui: &mut egui::Ui, model: &Model, hours: u32, action: &mut Option<Acti
                 *action = Some(Action::OnBattery(on));
             }
         });
-        if model.unsaved {
+        if model.lost {
+            look::notice(ui, tr!("unlock-lost"), DANGER);
+        } else if model.unsaved {
             look::notice(ui, tr!("unlock-not-saved"), DANGER);
         } else if model.part > 0.0 {
             let file = crate::work::progress_file(&model.path);
@@ -320,6 +331,13 @@ mod tests {
                         unsaved: true,
                         asking: true,
                         ..model(Some(&lock))
+                    },
+                ),
+                (
+                    "lost",
+                    Model {
+                        lost: true,
+                        ..model(Some(&random))
                     },
                 ),
                 (

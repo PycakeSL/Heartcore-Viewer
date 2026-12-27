@@ -92,6 +92,9 @@ For an emergency, or if the time network ever disappears.
 - It shows the progress and an estimate for this computer.
 - **Pause and resume** at any time. The progress is saved every minute and
   survives a restart. It can be moved to another computer.
+- The save before the last one is kept too, and a shorter one never takes the
+  place of a longer one. When neither can be read, the Unlocker says so and asks:
+  it never starts from zero by itself, and never deletes what it could not read.
 - It uses one processor core at low priority, keeps the computer awake while it
   works, and pauses on battery unless told otherwise.
 - If the date passes while it works, it offers to open the file by the date.

@@ -80,7 +80,10 @@ impl App {
         };
         match lock {
             Ok(lock) => {
-                self.model.part = work::saved_part(&lock, &path);
+                match work::saved_part(&lock, &path) {
+                    Ok(part) => self.model.part = part,
+                    Err(work::Lost) => self.model.lost = true,
+                }
                 self.model.problem = (!lock.intact()).then(|| tr!("timelock-not-intact"));
                 self.model.lock = Some(lock);
                 self.model.path = path;
@@ -134,9 +137,14 @@ impl App {
                     self.opened(result);
                 }
             }
+            Action::StartOver => match work::start_over(&self.model.path) {
+                Ok(()) => self.act(Action::Start),
+                Err(_) => self.model.problem = Some(tr!("unlock-not-saved")),
+            },
             Action::Start => {
                 if let Some(lock) = self.model.lock.clone() {
                     self.model.problem = None;
+                    self.model.lost = false;
                     match Work::start(lock, &self.model.path, self.model.on_battery) {
                         Ok(work) => self.work = Some(work),
                         Err(_) => self.model.problem = Some(tr!("timelock-error-system")),
@@ -220,6 +228,7 @@ impl App {
                     End::Open(opened) => self.opened(Ok(opened)),
                     End::Refused(error) => self.opened(Err(error)),
                     End::Faulty => self.model.problem = Some(tr!("unlock-faulty")),
+                    End::Lost => self.model.lost = true,
                 }
             }
         }
