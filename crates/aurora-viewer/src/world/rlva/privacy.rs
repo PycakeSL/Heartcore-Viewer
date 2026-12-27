@@ -63,14 +63,6 @@ fn anonym_hash(name: &str) -> u32 {
     name.bytes().fold(0u32, |hash, byte| hash.wrapping_add(byte as i8 as u32))
 }
 
-/// The stand-in RlvStrings::getAnonym gives the legacy name `name` in the
-/// interface language `language`: the hash modulo the whole list, the
-/// English stand-ins and the language's own (`anonyms::list`).
-pub fn anonym_in(language: &str, name: &str) -> &'static str {
-    let list = anonyms::list(language);
-    list[anonym_hash(name) as usize % list.len()]
-}
-
 /// The stand-in of the resident whose legacy name ("First Last", as
 /// LLAvatarName::getLegacyName) is `name`: the same one as in the Legacy
 /// Viewer in the same interface language, so that two viewers side by side
@@ -872,6 +864,14 @@ mod tests {
             position: glam::Vec3::ZERO,
             message: format!("@{commands}"),
         }));
+    }
+
+    /// The stand-in RlvStrings::getAnonym gives the legacy name `name` in the
+    /// interface language `language`: the hash modulo the whole list, the
+    /// English stand-ins and the language's own (`anonyms::list`).
+    fn anonym_in(language: &str, name: &str) -> &'static str {
+        let list = anonyms::list(language);
+        list[anonym_hash(name) as usize % list.len()]
     }
 
     /// The stand-in of the legacy name `name` in any language: another test

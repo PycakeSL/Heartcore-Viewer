@@ -232,7 +232,6 @@ pub mod region_alerts;
 pub mod region_messages;
 pub mod region_restart;
 pub mod rlva;
-pub mod rlva_selftest;
 pub mod script_debug;
 pub mod script_dialog_limit;
 pub mod search;

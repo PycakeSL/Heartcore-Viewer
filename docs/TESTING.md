@@ -1245,7 +1245,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_DEMO_PEOPLE_FILTER=<text>` | Initial name filter for a People demo scenario |
 | `AURORA_DEMO_ANTI_SPAM=1\|off\|global\|text\|burst` | Synthetic offer, script prompt and sound floods with Protections controls; `burst` many sources at once, one grouped notice |
 | `AURORA_DEMO_RLVA=enabled` | Scripted restrictions, listed in Preferences > RLVa |
-| `AURORA_DEMO_RLVA=selftest` | Runs the RLVa self-test, both phases, against the demo's simulated region |
 | `AURORA_DEMO_OPTIONS=<page>[/<tab>][:<what>]` | Opens preferences on a page, search, modified settings, open cogs, the system font list, reset, or a graphics preset dialog/list |
 | `AURORA_DEMO_CACHE_MOVE=<folder>` | At frame 600, that folder chosen as the cache's: the "cache will be moved" notice and the pending folder in Preferences; that scripted choice is never saved |
 | `AURORA_DEMO_SHADER_NOTICE=compiling` or `loading` | The demo shows the shader notice all the time: beside the Graphics title of Preferences, else as a spinner in the navigation bar |

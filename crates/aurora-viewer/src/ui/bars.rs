@@ -76,8 +76,6 @@ pub enum BarAction {
     RlvaTab(super::rlva::Tab),
     /// The RLVa menu: Preferences › RLVa.
     RlvaPreferences,
-    /// The RLVa self-test (development builds).
-    RlvaSelfTest,
     /// Same import chooser toggle as the configurable Import shortcut.
     Import,
     ImportType(crate::imports::Choice),
@@ -518,12 +516,6 @@ fn rlva_rows(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction) {
         if menu::command(ui, p, key).item(icon, label) {
             *action = BarAction::RlvaTab(tab);
         }
-    }
-    // development builds only (world/rlva_selftest.rs)
-    if crate::world::rlva_selftest::available()
-        && menu::command(ui, p, "rlva-selftest").item("test-pipe-2-filled", aurora_i18n::tr!("rlva-selftest-title"))
-    {
-        *action = BarAction::RlvaSelfTest;
     }
     menu::separator(ui, p);
     if menu::command(ui, p, "rlva-menu-preferences").item("settings-filled", aurora_i18n::tr!("rlva-menu-preferences")) {

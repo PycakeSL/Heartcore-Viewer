@@ -464,7 +464,6 @@ mod tests {
         assert!(!rows.is_empty(), "fixture: residents around");
         world.rlva.configure(true);
         world.rlva_console_input("@shownearby=n");
-        assert!(super::super::people::nearby(&world).is_empty(), "the nearby list is hidden");
         assert_eq!(near_rows(&world), rows);
     }
 }

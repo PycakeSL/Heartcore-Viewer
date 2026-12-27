@@ -86,7 +86,6 @@ mod wear_locks;
 
 pub use boundary::{Boundary, command_name, refused_reply};
 pub(crate) use inventory::shared_folder_exists;
-pub use inventory::{LAYERS, POINTS};
 use numeric::option_bool;
 pub use wear_locks::WearLocks;
 

@@ -410,12 +410,6 @@ separate tester kit provides 221 cases, eight LSL probes, read-only query
 and catalogue sweeps, textures and blank results. Keep unavailable cases and
 documented differences explicit until functional parity is certified.
 
-Development builds also carry the RLVa self-test ([below](#the-rlva-self-test)):
-logged in, the human starts it and gets a pass / fail report of the rules it can check with
-its own worn test objects and, when chosen, its own prims. It complements the
-tester kit and does not replace it: it covers neither chat, messages,
-teleports nor anything that involves another resident.
-
 Before live scripts, inspect the offline viewer in both languages:
 
 1. Open the console: main menu > RLVa > Console. RLVa is always on.
@@ -450,62 +444,6 @@ one of two issuers, then a detached issuer while a response is pending.
 
 Keep these checks open in the AV plan and #687 after integration. No grid
 connection or credentials are needed for offline tests.
-
-## The RLVa self-test
-
-It checks the RLVa rules on a real grid, with the human's avatar. It
-exists in development builds only (a published build has no way to start it), and it is the human who runs it: an agent never
-logs in.
-
-1. Log in and stand on a quiet parcel. A test avatar is recommended.
-2. Main menu › RLVa › **RLVa self-test**. A dialog lists what the run will do; nothing starts before
-   **Start**. The box "Also run the in-world cases" is off by default.
-3. Wait for the report in its window (a few minutes), press **Copy**
-   and paste it. The same lines are in the log, prefixed `rlva-selftest:`.
-
-What a run does:
-
-- **Inventory**: it creates the folder `#RLV/~HeartcoreSelfTest` (and `#RLV`
-  when the avatar has none) with six copies of a Library object and one
-  link. It never renames, moves, trashes or deletes anything, its own items
-  included: a later run finds them again by name, place and owner.
-- **Worn objects**: its controller on Right Hind Foot, a second object on
-  Left Hind Foot, the forced-wear cases on Tail Tip. What the avatar wears
-  on these three points may be taken off; a case that would replace
-  someone else's object on Tail Tip is skipped instead. Two of the objects
-  get a small relay script (`world/bridge/selftest_relay.lsl`): it listens
-  to its owner on a private negative channel and repeats each line with
-  `llOwnerSay`, which is how the RLVa commands are issued. Nothing is said
-  on channel 0.
-- **Phase 1** (always): the rules are set through the controller and
-  checked on the viewer's own send boundary and replies. A restricted
-  action is sent only when the boundary refuses it, so nothing restricted
-  reaches the simulator. The avatar does not move, sit or teleport, nothing
-  is rezzed or edited, no chat, message or payment is sent. The cases that
-  set `@fly=n` are skipped while the avatar flies (the rule would land it).
-  The rules act on the interface as they always do: the inventory, the
-  mini-map, the world map and the build window close while their rule is
-  set. A refused attempt says nothing in the chat; the log names it.
-- **Phase 2** (the box): it rezzes up to two 0.5 m prims named
-  `~HeartcoreSelfTest seat` within 3 m in front of the avatar, sits the avatar
-  on one, takes off and lands once, then deletes its own prims (to the
-  Trash). The avatar ends where the simulator stands it up, beside the
-  seat: `@standtp` is held over the sit and released before the avatar
-  stands, so that no return teleport is sent. It acts on these prims only. Its cases are skipped where the
-  parcel does not let the avatar build, or when the avatar sits or flies at
-  the start.
-- **The end**, also after a failure, a timeout, **Stop**, a teleport
-  or a logout: `@clear` through each relay, standing up,
-  landing, removing its prims, taking its objects off. What could not be
-  undone is said in the report (a prim left, with its position).
-
-The report has one line per case: `PASS`, `FAIL`, `SKIPPED (why)` or
-`KNOWN (issue)` for a failure an open issue already covers, then the
-commands, what was expected and what was observed. It names no asset and
-no resident.
-
-Offline, `AURORA_DEMO_RLVA=selftest` runs the same cases against the demo's
-simulated region ([TESTING.md](TESTING.md)).
 
 ## Offline validation
 

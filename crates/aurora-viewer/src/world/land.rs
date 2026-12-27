@@ -181,11 +181,6 @@ impl super::World {
         self.agent_rights()
     }
 
-    /// allowAgentBuild on the parcel we stand on (mAgentParcel).
-    pub fn build_right_here(&self) -> BuildRight {
-        BuildRight::of(self.parcel.as_deref(), &self.build_rights())
-    }
-
     /// allowAgentBuild on the parcel holding `local` of region `handle`.
     pub fn build_right_at(&self, handle: RegionHandle, local: Vec3, known: Option<&ParcelInfo>) -> BuildRight {
         BuildRight::of(self.known_parcel_at(handle, local, known), &self.build_rights())

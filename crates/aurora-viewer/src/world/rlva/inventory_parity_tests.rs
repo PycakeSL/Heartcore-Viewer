@@ -88,7 +88,7 @@ fn delete(id: Uuid) -> Mutation {
 
 /// The `#RLV` folder of the fixture.
 fn shared(l: &Linked) -> Uuid {
-    l.world.rlva_shared_root().expect("#RLV")
+    super::inventory::shared_root(&l.world.inventory).expect("#RLV")
 }
 
 /// RlvAttachPtLookup::initLookupTable (rlvlocks.cpp) names the points from

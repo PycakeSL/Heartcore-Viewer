@@ -1148,8 +1148,6 @@ impl Bridge {
                 if self.phase == Phase::Copy {
                     return;
                 }
-                // (the search of the Library is shared with the RLVa
-                // self-test's controller: bridge/factory.rs)
                 match factory::library_object(inv, ROCK) {
                     factory::LibraryObject::Found(rock) => {
                         let owner = inv.lib_owner;

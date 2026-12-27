@@ -16,9 +16,8 @@
 // See NOTICE.md.
 
 //! The RLVa send boundary: what every outgoing command goes through before
-//! it leaves, whoever asks (the interface, a script's force command, the
-//! RLVa self-test). `App::send_from` and the self-test's offline host call
-//! the same two functions, so that what is tested is what is shipped.
+//! it leaves, whoever asks (the interface or a script's force command).
+//! `App::send_from` calls it.
 use super::super::World;
 use aurora_net::{NetCommand, NetEvent};
 use uuid::Uuid;

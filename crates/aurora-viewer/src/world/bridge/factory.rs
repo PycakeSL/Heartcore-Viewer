@@ -13,9 +13,8 @@
 // See NOTICE.md.
 
 //! What the viewer's own scripted objects are made of: a copy of a Library
-//! object, worn, with a script written into it. Shared by the bridge and by
-//! the RLVa self-test's controller, so that both follow FSLSLBridge
-//! (indra/newview/fslslbridge.cpp) the same way.
+//! object, worn, with a script written into it, as FSLSLBridge does
+//! (indra/newview/fslslbridge.cpp).
 use super::super::inventory::{FetchState, Inventory};
 use aurora_net::build::{BuildCmd, TaskItem, perm};
 use aurora_net::inventory::InvItem;
@@ -23,7 +22,7 @@ use aurora_net::scripts::{ScriptOptions, ScriptTarget};
 use aurora_net::{AttachRequest, NetCommand, RegionHandle};
 use uuid::Uuid;
 
-/// The Library object both are copied from: small, full permissions, and in
+/// The Library object the bridge is copied from: small, full permissions, and in
 /// every Library (FSLSLBridge's rock).
 pub(crate) const ROCK: &str = "Rock - medium, round";
 

@@ -73,7 +73,7 @@ mod conv_menu;
 pub mod conversation_options;
 mod find;
 mod flash;
-pub use flash::{ButtonFlash, ButtonMenu, button_menu, nearby_flashes};
+pub use flash::{ButtonMenu, button_menu, nearby_flashes};
 mod head;
 mod header;
 pub mod history;

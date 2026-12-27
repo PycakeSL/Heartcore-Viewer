@@ -329,7 +329,6 @@ mod revoke_on_sit;
 mod rlva;
 #[cfg(test)]
 mod rlva_location_tests;
-mod rlva_selftest;
 mod safe_graphics;
 mod script_clicks;
 mod script_recovery;
@@ -574,8 +573,6 @@ pub struct App {
     window_icon: Option<winit::window::Icon>,
     world: World,
     bridge_runtime: crate::world::bridge::Bridge,
-    /// The RLVa self-test (development builds only).
-    rlva_selftest: rlva_selftest::SelfTest,
     native_anchor: crate::movement::movelock::Controller,
     anchor_stands: crate::ao::anchor::StandCheck,
     /// Keep the verified standing set through an asynchronous stand-up reply.
@@ -2031,7 +2028,6 @@ impl App {
                 w
             },
             bridge_runtime: Default::default(),
-            rlva_selftest: Default::default(),
             native_anchor: Default::default(),
             anchor_stands: Default::default(),
             anchor_pose: None,
@@ -2518,8 +2514,6 @@ impl App {
         }
         self.rlva_sync_settings();
         let outcome = self.world.rlva_send_boundary(&mut cmd, actor);
-        // (the self-test reads the answer to the command it just sent)
-        self.rlva_selftest.runner.boundary(outcome, &cmd);
         match outcome {
             crate::world::rlva::Boundary::Send => {}
             crate::world::rlva::Boundary::Dropped => return,
@@ -2600,7 +2594,7 @@ impl App {
                 }
             }
         }
-        if self.demo && (self.rlva_selftest_demo_command(&cmd) || self.bridge_demo_command(&cmd)) {
+        if self.demo && self.bridge_demo_command(&cmd) {
             return;
         }
         // AURORA_DEMO_TELEPORT_FAILED: the region refuses every teleport, an
@@ -3941,11 +3935,6 @@ impl App {
             if let Some(message) = self.bridge_services.reply(request, result, Instant::now()) {
                 self.world.system_message(message);
             }
-            return;
-        }
-        // (demo mode hands the answers to the app directly: the self-test's
-        // own are seen here too)
-        if self.rlva_selftest.runner.event(&mut self.world, &ev) {
             return;
         }
         if self.bridge_runtime.event(&mut self.world, &ev, Instant::now()) {
@@ -10886,7 +10875,6 @@ impl App {
         self.update_voice();
         self.update_radar();
         self.update_bridge();
-        self.update_rlva_selftest();
         self.shader_reload_notice();
         self.update_region_restart();
         if self.demo
@@ -15538,7 +15526,6 @@ impl App {
                 self.options_ui.rlva_tools.tab = tab;
                 ui::widgets::open_floater(&self.egui_ctx, ui::rlva::WINDOW, &mut self.options_ui.rlva_tools.open);
             }
-            BarAction::RlvaSelfTest => self.request_rlva_selftest(),
             BarAction::RlvaPreferences => {
                 ui::widgets::open_floater(&self.egui_ctx, ui::options::WINDOW, &mut self.panels.settings);
                 self.options_ui.open(ui::options::Page::Rlva, 0);
@@ -19633,7 +19620,6 @@ impl App {
                     }
                 }
                 t = self.ui_parts.lap(Part::UiMaps, t);
-                self.rlva_selftest_window(&ctx, &p);
                 self.about_window(&ctx, &p, renderer);
                 self.sysinfo_window(&ctx, &p, renderer);
                 let rlva_actions = self.options_ui.rlva_tools.show(&ctx, &p, &self.world);

@@ -95,7 +95,7 @@ drops its changes to them.
 | GIF picker | link previews stay |
 | 3D sound for headphones and reverb | world sounds are panned between the ears, as in Firestorm; the Doppler shift, and sounds muffled behind walls (on by default), stay |
 | Other grids (OpenSim, Hypergrid, the grid manager) | Second Life and its beta grid, Aditi, stay; with the avatar baking, region settings, currencies and suitcase only the other grids have. An account saved for one of them is kept in the file, not shown |
-| Developer toolbox | with its debug drawings and copied diagnostics; "Show transparency" and, in development builds, the RLVa self-test (main menu › RLVa) stay |
+| Developer toolbox | with its debug drawings and copied diagnostics; "Show transparency" stays |
 | Admin tools | Request Admin Status (Ctrl+Alt+G) and the Admin menus: they are for Linden Lab's staff; an estate's owner and managers keep Region / Estate, and a teleport sent by the staff still arrives |
 | Debug traces of the scene and of worn objects | `AURORA_STILL_CHECK`, `AURORA_SYNC_CHECK`, `AURORA_SYNC_SLOW`, `AURORA_WORN_TRACE`, `AURORA_OBJECT_MOTION_TRACE` and the reports of the light probes' walk; `AURORA_PROFILE` stays |
 | Mini AO window | the AO's toolbar panel and its full window stay |
@@ -156,6 +156,7 @@ drops its changes to them.
 | Grid status (Help menu and toolbar) | the window that listed the outages of Second Life, and its flashing button; the status page is on the web |
 | Server release notes (Help menu) | the web page about the version of the region's server |
 | Report abuse and the lines of key hints in the Help menu | a right click on the resident or the object reports it, and so does the optional toolbar button; the keys are in Preferences › Controls, the version in About |
+| RLVa self-test | the test of development builds that wore its own objects on the grid and wrote a report, with its menu entry; the automatic tests of the RLVa rules stay |
 | Region console of estate managers | the estate and region tools of Region / Estate |
 | Rendering types (switches that stop drawing the water, the sky, the avatars…) | "Hide particles" in World › Show more, and derender |
 | Rendering features (the whole interface not drawn, Ctrl+Alt+F1) | "Show user interface" (Alt+Shift+U) and immersive mode, in Me |

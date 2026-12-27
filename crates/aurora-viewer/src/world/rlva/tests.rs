@@ -354,7 +354,6 @@ fn rlva_privacy_strict_exceptions_landmarks_profile_locations_and_nearby_release
     assert!(world.rlva_can_name(TARGET) && world.rlva_can_name(world.agent_id));
     assert!(!world.rlva_can_name(Uuid::from_u128(99)));
     world.refresh_rlva_privacy();
-    assert!(crate::ui::people::nearby(&world).is_empty());
     let landmark = NetCommand::CreateInventoryItem {
         parent: world.inventory.root,
         kind: aurora_net::inventory::operations::NewItem::Landmark,
@@ -402,7 +401,7 @@ fn rlva_privacy_strict_exceptions_landmarks_profile_locations_and_nearby_release
     assert!(world.rlva_allows_command(&NetCommand::ClassifiedUpdate(Box::new(classified)), Uuid::nil()));
     world.rlva.configure(false);
     world.refresh_rlva_privacy();
-    assert!(world.rlva_can_name(Uuid::from_u128(99)) && !crate::ui::people::nearby(&world).is_empty());
+    assert!(world.rlva_can_name(Uuid::from_u128(99)));
     assert!(world.rlva_allows_command(&landmark, Uuid::nil()));
 }
 

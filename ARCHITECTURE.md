@@ -1591,41 +1591,6 @@ whether it leaves, is dropped or is refused, and `rlva_note_sent` records what
 RLVa remembers of a command that left. `App::send_from` calls both for every
 command, whoever asks.
 
-`world/rlva_selftest.rs` is the RLVa self-test of development builds
-(`available`: any build profile but `release`). The human
-starts it, logged in, from the RLVa menu then its confirmation dialog
-(`Runner::request`, `Runner::confirm`); the only other start is
-`AURORA_DEMO_RLVA=selftest` in demo mode. The runner is owned by `App` beside
-the bridge and stepped each frame (`app/rlva_selftest.rs`). It sends nothing
-itself: it queues `Out`s that the application passes to the same `send` path
-as the interface, so that the real boundary is what is tested, and it reads
-the boundary's answer (`Runner::boundary`), RLVa's replies (`Runner::reply`)
-and the world. `rlva_selftest/factory.rs` prepares the test's inventory
-(`#RLV/~AuroraSelfTest`, copies of the Library object, one link) and its
-worn relays, found again by exact name, place and owner before anything is
-created, never renamed, moved or deleted; the Library search, the attach
-request and the script calls are shared with the bridge
-(`world/bridge/factory.rs`). The relay script `world/bridge/selftest_relay.lsl`
-repeats with `llOwnerSay` what its owner says on a private negative channel
-(`bridge::private_channel`); without a script engine (demo mode, unit tests)
-the same text is delivered as the owner-say of the worn test object.
-`rlva_selftest/guard.rs` is the one gate of what a case or the cleanup may
-send: commands that name the test's own items or, in phase 2, the prims the
-run rezzed itself and still owns; what changes an object passes only as a
-probe that the boundary refuses. `rlva_selftest/cases.rs` holds the phase 1 cases
-(rules checked at the boundary, replies, wear round trips),
-`rlva_selftest/cases_chat.rs` the phase 1 chat and IM cases (volumes,
-redirection, emote cuts, typing, hidden teleport requests, strict @*from),
-`rlva_selftest/cases_world.rs` the in-world ones of phase 2 (rez, edit,
-touch, sit, fly on its own prims), chosen apart in the dialog. Whatever ends
-a run (failure, timeout, Stop, RLVa switched off, a teleport, a logout), the
-cleanup releases the restrictions, stands up, lands, removes the run's prims
-and takes its objects off, from the world's state alone.
-`rlva_selftest/report.rs` is the report (one `PASS` / `FAIL` / `SKIPPED` /
-`KNOWN` line per case, no id in it), shown by `ui/rlva_selftest.rs` and logged
-with the prefix `rlva-selftest:`. `rlva_selftest/sim.rs` answers the test's
-commands offline with the demo's own building blocks.
-
 Explicit profile openings restore their destination through the shared floater
 expansion, following `LLFloater::openFloater`: avatar profiles (both layouts),
 groups, Places, experiences, payments, abuse reports
@@ -2662,7 +2627,6 @@ Scripts use a shared editor (`ui/scripts.rs`, actions in `app/scripts.rs`) for i
 | `logging.rs`, `cache.rs`, `cache_key.rs`, `credentials.rs` | Logs (written by the `aurora-log-write` thread from a bounded queue, so a stalled disk never holds a thread that logs, and flushed to the disk once per second, so a frozen and reset PC keeps them), disk cache (`cache/store`; `cache_key.rs` keeps its key in the OS vault), remembered password (OS vault) |
 | `open_files.rs` | The open-file limit on Linux and macOS (#2970): at startup the soft limit is raised to the hard one (macOS: at most `OPEN_MAX`, 10240), and both are logged (`open files:`). A desktop session's 1024 ran out in a busy region, and the drivers' refused descriptors came back as a GPU device loss |
 | `open_path.rs` | Files and folders handed to the system's file manager or viewer (`xdg-open`, `open`, `explorer`), the launcher waited for on a short thread so that none stays a zombie process |
-| `world/rlva_selftest.rs`, `world/rlva_selftest/`, `app/rlva_selftest.rs`, `ui/rlva_selftest.rs` | The RLVa self-test (RLVa menu, development builds only): the runner and its step types, the inventory and relay factory, the guard of what a case may send, the phase 1 and phase 2 cases, the cleanup, the report, the residents' names hidden in it (`anonymize.rs`) and the offline simulator (`world/`); the menu entry, the frame step and the hand-over to the send and receive paths (`app/rlva_selftest.rs`); the confirmation dialog and the report window (`ui/rlva_selftest.rs`). `AURORA_DEMO_RLVA=selftest` |
 | `legacy_profile.rs` | Where a Legacy Viewer keeps an account's files on this computer, for the imports that read them: its application folders on each system, the account's folder in them |
 | `ui/conversation_log.rs`, `app/conversation_log.rs`, `demo_conversation_log.rs` | The Conversation log window (toolbar `conversation_log`, Communicate › Conversation log…, People › Friends' view menu; LLFloaterConversationLog): the filter, the rows with their offline mark and picture, the actions of the selection and the view menu (`ui/conversation_log.rs`); what it asks of the app, a transcript in the History window or outside and an entry removed (`app/conversation_log.rs`); the demo (`AURORA_DEMO_CONVERSATION_LOG`). The log follows the conversations in `world/transcripts.rs` |
 | `timelock.rs`, `ui/timelock.rs`, `app/timelock.rs` | Time lock (Me › Time lock, `aurora-timelock`, [docs/TIMELOCK.md](docs/TIMELOCK.md)): the second copies of the locks and their list, in the `locks` folder of the settings, and the keyholder's secret in the credential store (`timelock.rs`); the window, New lock, My locks and Keyholder (`ui/timelock.rs`; `ui/timelock/looks.rs` draws the picture on top of a page, its chips and the bar of time, on the cards of `ui/environment/cards.rs`); the network, the encryption and the files on threads of their own, the notification of a lock that is ready, the look for the key of a lock once its date, or a moment of its random date, has passed, the Unlocker's start and the demo `AURORA_DEMO_TIMELOCK` (`app/timelock.rs`). No RLVa restriction concerns it, on purpose |
