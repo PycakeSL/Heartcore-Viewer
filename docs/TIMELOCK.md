@@ -53,7 +53,9 @@ Menu: **Me › Time lock**, tab **New lock**.
    emergency, or I have another way."
 7. The file is saved where you choose. The viewer keeps a second copy of the
    locked file in its own folder.
-8. Only after both copies are written and read back is the text cleared.
+8. The lock is calculated twice and opened once with its own keys, to find a
+   mistake of the computer. Only after that, and after both copies are written and
+   read back, is the text cleared.
 
 There is no undo. A **Try it with 1 minute** button makes a test lock first.
 
@@ -343,6 +345,8 @@ By program:
   method, open correctly;
 - a file does not open with the key of the round before its date;
 - a wrong, damaged or fake key is refused; so is each changed field;
+- a wrong bit in a puzzle, its answer or its steps is found before the text is
+  cleared;
 - small puzzles (a few seconds) solve to the maker's result; stopping, resuming
   and a deliberately damaged progress file all end right;
 - the keyholder's request, answer, wrong answer and an answer for another lock;

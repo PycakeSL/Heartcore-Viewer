@@ -48,7 +48,7 @@ pub enum Error {
     Version,
     #[error("this does not open the lock")]
     WrongKey,
-    #[error("the system gave no random numbers")]
+    #[error("the system gave no random numbers, or this computer calculated wrong")]
     System,
 }
 
@@ -344,7 +344,12 @@ impl Lock {
         };
         raw.text = seal::seal(&file_key, &id, &inside(raw.created, opens, &raw.outside(), text))?;
         raw.sum = raw.total();
-        Some(Self(raw))
+        // the lock as its file gives it back must open by its date's seed and
+        // by its safety unlock, before anyone forgets the text
+        let lock = Self::read(Self(raw).write().as_bytes()).ok()?;
+        let whole = |opened: Result<Opened, Error>| opened.is_ok_and(|opened| *opened.text == *text && !opened.changed);
+        let opens = lock.intact() && whole(lock.unwrap(seed.as_slice(), DATE_KEY, &lock.0.date.key)) && whole(lock.open_by_puzzle(&answer));
+        opens.then_some(lock)
     }
 
     pub fn read(bytes: &[u8]) -> Result<Self, Error> {

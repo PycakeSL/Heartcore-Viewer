@@ -147,12 +147,26 @@ fn second_group(bytes: &[u8; POINT]) -> Option<blst_p2_affine> {
     sound.then_some(point)
 }
 
-/// Encrypt 16 bytes to a round.
+/// Encrypt 16 bytes to a round. Calculated twice, each time another way: a
+/// mistake of this computer would only show at the date, when it is too late.
 pub fn encrypt(round: u64, plain: &[u8; BLOCK]) -> Option<[u8; SEALED]> {
     let sigma = Zeroizing::new(random::<BLOCK>()?);
-    let multiplier = multiplier(&sigma, plain)?;
-    let network = second_group(&PUBLIC_KEY)?;
-    let (message, mut point, mut scaled, mut affine) = (message(round), blst_p1::default(), blst_p1::default(), blst_p1_affine::default());
+    let sealed = encrypt_with(round, plain, &sigma, Scale::Message)?;
+    (encrypt_with(round, plain, &sigma, Scale::Network)? == sealed).then_some(sealed)
+}
+
+/// Which of the pairing's two points takes the secret multiplier: the result
+/// is the same.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scale {
+    Message,
+    Network,
+}
+
+fn encrypt_with(round: u64, plain: &[u8; BLOCK], sigma: &[u8; BLOCK], scale: Scale) -> Option<[u8; SEALED]> {
+    let multiplier = multiplier(sigma, plain)?;
+    let mut network = second_group(&PUBLIC_KEY)?;
+    let (message, mut point, mut affine) = (message(round), blst_p1::default(), blst_p1_affine::default());
     // SAFETY: every pointer comes with the length of its own slice (no extra
     // data: null and 0), and the scalar has the 32 bytes (255 bits) read.
     unsafe {
@@ -165,13 +179,21 @@ pub fn encrypt(round: u64, plain: &[u8; BLOCK]) -> Option<[u8; SEALED]> {
             std::ptr::null(),
             0,
         );
-        blst_p1_mult(&mut scaled, &point, multiplier.b.as_ptr(), 255);
-        blst_p1_to_affine(&mut affine, &scaled);
+        if scale == Scale::Message {
+            let one = point;
+            blst_p1_mult(&mut point, &one, multiplier.b.as_ptr(), 255);
+        } else {
+            let (mut one, mut scaled) = (blst_p2::default(), blst_p2::default());
+            blst_p2_from_affine(&mut one, &network);
+            blst_p2_mult(&mut scaled, &one, multiplier.b.as_ptr(), 255);
+            blst_p2_to_affine(&mut network, &scaled);
+        }
+        blst_p1_to_affine(&mut affine, &point);
     }
     let mut out = [0; SEALED];
     out[..POINT].copy_from_slice(&commitment(&multiplier));
-    out[POINT..][..BLOCK].copy_from_slice(xor(sigma.as_slice(), &mask(&affine, &network)).as_slice());
-    out[POINT + BLOCK..].copy_from_slice(xor(plain, &sha256(&[b"IBE-H4", sigma.as_slice()])).as_slice());
+    out[POINT..][..BLOCK].copy_from_slice(xor(sigma, &mask(&affine, &network)).as_slice());
+    out[POINT + BLOCK..].copy_from_slice(xor(plain, &sha256(&[b"IBE-H4", sigma])).as_slice());
     Some(out)
 }
 

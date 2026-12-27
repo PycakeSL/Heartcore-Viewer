@@ -129,13 +129,18 @@ fn private(bytes: &[u8; 32]) -> Option<PrivateKey> {
 impl Slot {
     pub(crate) fn make(card: &Card, id: &[u8; 16], opens: u64, file_key: &Key) -> Option<Self> {
         let pair = private(&Zeroizing::new(seal::random::<32>()?))?;
-        let once = public(&pair)?;
-        let key = shared(&pair, &card.0, &once, &card.0)?;
-        Some(Self {
-            mark: card.mark(),
-            once,
-            key: seal::seal(&key, &bound(id, opens), file_key.as_slice())?.try_into().ok()?,
-        })
+        let make = || -> Option<Self> {
+            let once = public(&pair)?;
+            let key = shared(&pair, &card.0, &once, &card.0)?;
+            Some(Self {
+                mark: card.mark(),
+                once,
+                key: seal::seal(&key, &bound(id, opens), file_key.as_slice())?.try_into().ok()?,
+            })
+        };
+        // twice: only the keyholder could find a mistake of this computer
+        let slot = make()?;
+        (make()? == slot).then_some(slot)
     }
 
     pub(crate) fn request(&self, id: &[u8; 16], opens: u64) -> String {

@@ -22,6 +22,10 @@ pub const HOURS: [u32; 6] = [24, 48, 72, 7 * 24, 14 * 24, 30 * 24];
 /// weak locks.
 pub const SPEED: u64 = 1_700_000;
 
+/// The steps done for real when a puzzle is made: more than the bits of `n`,
+/// so that the short cut is one.
+const TRIAL: u64 = 5_000;
+
 const PRIME_BITS: i32 = 992;
 const N: usize = 248;
 /// `n` and the check together: 2048 bits, the size the squaring is fastest at.
@@ -84,8 +88,32 @@ impl Puzzle {
             start: start.to_bytes(N)?.to_vec(),
             check: u64::from_be_bytes(check.to_bytes(8)?.as_slice().try_into().ok()?),
         };
-        puzzle.sound().then_some(())?;
-        Some((puzzle, Answer(answer.to_bytes(N)?)))
+        let answer = Answer(answer.to_bytes(N)?);
+        (puzzle.sound() && puzzle.agrees(&answer, [&p, &q])?).then_some((puzzle, answer))
+    }
+
+    /// Calculate the answer again on other ways: a mistake of this computer
+    /// here would make a lock whose safety unlock ends on nothing.
+    fn agrees(&self, answer: &Answer, primes: [&Num; 2]) -> Option<bool> {
+        let (n, start) = (Num::from_bytes(&self.n)?, Num::from_bytes(&self.start)?);
+        let answer = Num::from_bytes(&answer.0)?;
+        // the answer, apart for each prime
+        let mut same = true;
+        let mut others = Vec::new();
+        for prime in primes {
+            let other = prime.minus_one()?;
+            let part = start.modulo(prime)?.power(&Num::two_to(self.steps, &other)?, prime)?;
+            same &= part.to_bytes(N)? == answer.modulo(prime)?.to_bytes(N)?;
+            others.push(other);
+        }
+        // the first steps, as the safety unlock does them, against the short cut
+        let mut solver = Solver::new(&Self {
+            steps: TRIAL,
+            ..self.clone()
+        })?;
+        solver.run(TRIAL);
+        let short_cut = Num::two_to(TRIAL, &others[0].times(&others[1])?)?;
+        Some(same && solver.answer()?.0 == start.power(&short_cut, &n)?.to_bytes(N)?)
     }
 
     /// Whether a file's puzzle has the sizes and the kind of numbers of ours.
@@ -189,6 +217,44 @@ mod tests {
         assert_eq!(solver.done(), 20_011);
         assert_eq!(*solver.answer().unwrap().0, *answer.0);
         assert_ne!(puzzle.n, Puzzle::make(20_011).unwrap().0.n, "each puzzle has its own primes");
+    }
+
+    #[test]
+    fn a_mistake_while_a_puzzle_is_made_is_found() {
+        let (p, q) = (Num::prime(PRIME_BITS).unwrap(), Num::prime(PRIME_BITS).unwrap());
+        let n = p.times(&q).unwrap();
+        let start = Num::from_bytes(&[90; N]).unwrap().modulo(&n).unwrap();
+        let order = p.minus_one().unwrap().times(&q.minus_one().unwrap()).unwrap();
+        let answer = |steps| {
+            let answer = start.power(&Num::two_to(steps, &order).unwrap(), &n).unwrap();
+            Answer(answer.to_bytes(N).unwrap())
+        };
+        let bytes = |number: &Num| number.to_bytes(N).unwrap().to_vec();
+        let puzzle = Puzzle {
+            steps: 7_000_000,
+            n: bytes(&n),
+            start: bytes(&start),
+            check: u64::from_be_bytes(Num::prime(64).unwrap().to_bytes(8).unwrap().as_slice().try_into().unwrap()),
+        };
+        let right = answer(7_000_000);
+        assert_eq!(puzzle.agrees(&right, [&p, &q]), Some(true));
+        assert_eq!(puzzle.agrees(&answer(7_000_001), [&p, &q]), Some(false), "one step too many");
+        let mut wrong = Answer(right.0.clone());
+        wrong.0[200] ^= 1;
+        assert_eq!(puzzle.agrees(&wrong, [&p, &q]), Some(false), "one wrong bit in the answer");
+        for byte in [30, 200] {
+            let mut wrong = puzzle.clone();
+            wrong.n[byte] ^= 2;
+            assert_eq!(wrong.agrees(&right, [&p, &q]), Some(false), "one wrong bit in n");
+            let mut wrong = puzzle.clone();
+            wrong.start[byte] ^= 2;
+            assert_eq!(wrong.agrees(&right, [&p, &q]), Some(false), "one wrong bit in the number to square");
+        }
+        let wrong = Puzzle {
+            steps: 7_000_002,
+            ..puzzle
+        };
+        assert_eq!(wrong.agrees(&right, [&p, &q]), Some(false), "other steps");
     }
 
     #[test]
