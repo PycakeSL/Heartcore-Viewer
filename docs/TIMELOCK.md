@@ -310,6 +310,8 @@ UTF-8 text holding one JSON object, at most 1 MB; binary values are base64.
   answer; it cannot lie about a key or give a time in the future.
 - Ordinary time servers (NTP) are not used: this does their work, and cannot be
   faked.
+- A computer whose date is far off cannot make a secure connection at all. It opens
+  nothing earlier; the message about a network that does not answer names the clock.
 - HTTPS, through the viewer's proxy settings, a 10-second limit, and no name of
   the viewer in the request.
 - Risk: the network could be replaced within a year, as its earlier *fastnet*
