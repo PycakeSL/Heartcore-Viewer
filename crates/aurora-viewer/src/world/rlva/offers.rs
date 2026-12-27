@@ -40,7 +40,6 @@ struct Offered {
     im: InstantMessage,
     name: String,
     task: bool,
-    bypassed_filing: bool,
 }
 
 struct Delivery {
@@ -143,7 +142,7 @@ fn same_operation(a: &Operation, b: &Operation) -> bool {
 
 impl Offers {
     /// Returns whether the generic Received-items filing must yield to RLVa.
-    pub fn observe(&mut self, im: &InstantMessage, notification: u64, allow: bool) -> bool {
+    pub fn observe(&mut self, im: &InstantMessage, notification: u64) -> bool {
         let task = im.dialog == im::TASK_INVENTORY_OFFERED;
         if !matches!(im.dialog, im::TASK_INVENTORY_OFFERED | im::INVENTORY_OFFERED) || im.binary_bucket.first().copied() != Some(8) {
             return false;
@@ -160,27 +159,16 @@ impl Offers {
                 im: im.clone(),
                 name,
                 task,
-                bypassed_filing: allow,
             },
         );
-        allow
+        true
     }
 
     pub fn retain_notifications(&mut self, mut exists: impl FnMut(u64) -> bool) {
         self.offered.retain(|id, _| exists(*id));
     }
 
-    /// Giving to #RLV forbidden restores ordinary filing for still-unanswered
-    /// gifts; already accepted gifts keep their native server delivery
-    /// semantics.
-    pub fn ordinary_offers(&mut self) -> Vec<(u64, InstantMessage)> {
-        self.offered
-            .iter_mut()
-            .filter_map(|(id, offer)| std::mem::take(&mut offer.bypassed_filing).then(|| (*id, offer.im.clone())))
-            .collect()
-    }
-
-    pub fn answer(&mut self, notification: u64, commands: &mut [NetCommand], allow: bool, root: Option<Uuid>, now: Instant) {
+    pub fn answer(&mut self, notification: u64, commands: &mut [NetCommand], root: Option<Uuid>, now: Instant) {
         let Some(offer) = self.offered.get(&notification) else {
             return;
         };
@@ -198,22 +186,16 @@ impl Offers {
         let Some(offer) = self.offered.remove(&notification) else {
             return;
         };
-        // LLOfferInfo::inventory_task_offer_callback (llviewermessage.cpp)
-        // notifies only when the description holds its literal
-        // "'  ( http://", and names the text before it.
-        let named = offer
-            .task
-            .then(|| offer.im.message.find("'  ( http://").and_then(|end| offer.im.message.get(1..end)))
-            .flatten();
         if !accepted {
+            // LLOfferInfo::inventory_task_offer_callback (llviewermessage.cpp)
+            // notifies only when the description holds its literal
+            // "'  ( http://", and names the text before it.
+            let named = offer
+                .task
+                .then(|| offer.im.message.find("'  ( http://").and_then(|end| offer.im.message.get(1..end)))
+                .flatten();
             if let Some(name) = named {
                 self.notices.push(format!("declined inv_offer {name}"));
-            }
-            return;
-        }
-        if !allow {
-            if let Some(name) = named {
-                self.notices.push(format!("accepted_in_inv inv_offer {name}"));
             }
             return;
         }
@@ -491,41 +473,29 @@ impl crate::world::World {
     }
     #[cfg(test)]
     pub(crate) fn rlva_configure(&mut self, enabled: bool) {
-        if !enabled {
-            for (id, im) in self.rlva.offers.ordinary_offers() {
-                self.received_items.offer(&im, id);
-            }
-        }
         self.rlva.configure(enabled);
     }
 
     pub(crate) fn rlva_inventory_offer(&mut self, im: &InstantMessage, notification: u64) -> bool {
-        self.rlva.enabled()
-            && self
-                .rlva
-                .offers
-                .observe(im, notification, self.rlva.preferences.allow_shared_offers)
+        self.rlva.enabled() && self.rlva.offers.observe(im, notification)
     }
 
     /// RlvInventory::isGiveToRLVOffer (rlvinventory.cpp), which keeps an
     /// offer out of the automatic acceptance (inventory_offer_handler,
-    /// llimprocessing.cpp): a "#RLV/~" folder, while giving to #RLV is
-    /// allowed (RestrainedLoveForbidGiveToRLV off) and #RLV exists. Otherwise
-    /// it is an ordinary offer. A full queue still asks.
+    /// llimprocessing.cpp): a "#RLV/~" folder, while #RLV exists (giving to
+    /// #RLV is always allowed: RestrainedLoveForbidGiveToRLV is off here).
+    /// Otherwise it is an ordinary offer. A full queue still asks.
     pub(crate) fn rlva_inventory_offer_needs_confirmation(&self, im: &InstantMessage) -> bool {
         self.rlva.enabled()
-            && self.rlva.preferences.allow_shared_offers
             && super::inventory::shared_root(&self.inventory).is_some()
             && im.binary_bucket.first().copied() == Some(8)
             && name(im, im.dialog == im::TASK_INVENTORY_OFFERED).is_some()
     }
 
     pub(crate) fn rlva_shared_offer_answer(&mut self, notification: u64, commands: &mut [NetCommand]) {
-        let allow = self.rlva.enabled() && self.rlva.preferences.allow_shared_offers;
         self.rlva.offers.answer(
             notification,
             commands,
-            allow,
             super::inventory::shared_root(&self.inventory),
             Instant::now(),
         );
@@ -538,11 +508,6 @@ impl crate::world::World {
         self.rlva
             .offers
             .retain_notifications(|id| self.notifications.list.iter().any(|notification| notification.id == id));
-        if !self.rlva.preferences.allow_shared_offers {
-            for (id, im) in self.rlva.offers.ordinary_offers() {
-                self.received_items.offer(&im, id);
-            }
-        }
         for notice in std::mem::take(&mut self.rlva.offers.notices) {
             self.rlva.notify(&notice);
         }
@@ -638,7 +603,7 @@ mod tests {
     }
 
     fn accepted(planner: &mut Offers, message: &InstantMessage, shared: Uuid, now: Instant) -> Vec<NetCommand> {
-        assert!(planner.observe(message, 10, true));
+        assert!(planner.observe(message, 10));
         let mut commands = vec![inventory_answer(
             message.from_agent_id,
             message.session_id,
@@ -646,7 +611,7 @@ mod tests {
             true,
             Uuid::from_u128(99),
         )];
-        planner.answer(10, &mut commands, true, Some(shared), now);
+        planner.answer(10, &mut commands, Some(shared), now);
         commands
     }
 
@@ -729,23 +694,25 @@ mod tests {
         }
         let mut planner = Offers::default();
         let message = offer(true, Uuid::from_u128(3));
-        assert!(!planner.observe(&message, 10, false));
-        planner.answer(10, &mut [], false, None, Instant::now());
+        assert!(planner.observe(&message, 10));
+        planner.answer(10, &mut [], None, Instant::now());
         assert!(planner.notices.is_empty(), "opening a name link is not an answer");
-        let mut commands = [inventory_answer(message.from_agent_id, message.session_id, true, true, Uuid::nil())];
-        planner.answer(10, &mut commands, false, None, Instant::now());
-        assert_eq!(planner.notices, ["accepted_in_inv inv_offer #RLV/~Wardrobe/Cuffs"]);
-        planner.observe(&message, 11, true);
-        commands[0] = inventory_answer(message.from_agent_id, message.session_id, true, false, Uuid::nil());
-        planner.answer(11, &mut commands, true, None, Instant::now());
-        assert_eq!(planner.notices[1], "declined inv_offer #RLV/~Wardrobe/Cuffs");
+        let mut commands = [inventory_answer(
+            message.from_agent_id,
+            message.session_id,
+            true,
+            false,
+            Uuid::nil(),
+        )];
+        planner.answer(10, &mut commands, None, Instant::now());
+        assert_eq!(planner.notices, ["declined inv_offer #RLV/~Wardrobe/Cuffs"]);
         assert!(planner.ready.is_empty());
         let mut unrelated = message.clone();
         unrelated.message = "Ordinary gift".into();
-        assert!(!planner.observe(&unrelated, 12, true));
+        assert!(!planner.observe(&unrelated, 12));
         unrelated = message.clone();
         unrelated.binary_bucket = vec![6];
-        assert!(!planner.observe(&unrelated, 13, true));
+        assert!(!planner.observe(&unrelated, 13));
     }
 
     #[test]
@@ -779,29 +746,17 @@ mod tests {
             assert!(!world.rlva.offers.owns(request));
         }
         assert!(world.rlva_offer_tick(Instant::now()).is_none());
-        world.rlva_configure(true);
-        world.received_items.enabled = true;
-        world.on_task_inventory_offer(&message, "Gift giver");
-        let notification = world.notifications.list.last().unwrap().id;
-        world.rlva_configure(false);
-        assert!(world.rlva.offers.offered.is_empty());
-        let (commands, _) = world.respond_notification(notification, Response::Accept);
-        assert!(
-            commands.is_empty(),
-            "ordinary Received-items filing resumes its deferred acceptance"
-        );
     }
 
     /// LLOfferInfo::inventory_task_offer_callback (llviewermessage.cpp):
     /// a "#RLV/~" task offer is filed in #RLV whatever follows its name, but
-    /// "declined" and "accepted_in_inv" are only sent when the description
-    /// holds the literal "'  ( http://".
+    /// "declined" is only sent when the description holds the literal "'  ( http://".
     #[test]
     fn rlva_task_offer_notices_need_the_reference_location_token() {
         let mut message = offer(true, Uuid::from_u128(3));
         message.message = "'#RLV/~Wardrobe/Cuffs' ( https://maps.secondlife.com/secondlife/Example/128/128/0 )".into();
         let mut planner = Offers::default();
-        assert!(planner.observe(&message, 10, true), "still a gift to #RLV");
+        assert!(planner.observe(&message, 10), "still a gift to #RLV");
         let mut commands = [inventory_answer(
             message.from_agent_id,
             message.session_id,
@@ -809,10 +764,7 @@ mod tests {
             false,
             Uuid::nil(),
         )];
-        planner.answer(10, &mut commands, true, None, Instant::now());
-        planner.observe(&message, 11, false);
-        commands[0] = inventory_answer(message.from_agent_id, message.session_id, true, true, Uuid::nil());
-        planner.answer(11, &mut commands, false, None, Instant::now());
+        planner.answer(10, &mut commands, None, Instant::now());
         assert!(planner.notices.is_empty(), "{:?}", planner.notices);
     }
 }

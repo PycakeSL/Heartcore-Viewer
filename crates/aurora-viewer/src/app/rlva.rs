@@ -1063,9 +1063,9 @@ impl App {
                         }
                         "getdebug_renderresolutiondivisor" => self.world.rlva.resolution_divisor.unwrap_or(1).to_string(),
                         "getdebug_windlightuseatmosshaders" => "1".to_owned(),
-                        "getdebug_restrainedloveforbidgivetorlv" => u8::from(!self.settings.rlva.allow_shared_offers).to_string(),
-                        // (environment locks are always taken here)
-                        "getdebug_restrainedlovenosetenv" => "0".to_owned(),
+                        // both off here: gifts to #RLV and environment locks are
+                        // always taken
+                        "getdebug_restrainedloveforbidgivetorlv" | "getdebug_restrainedlovenosetenv" => "0".to_owned(),
                         _ => String::new(),
                     };
                     self.world.rlva.reply(channel, &c.behaviour, text);
