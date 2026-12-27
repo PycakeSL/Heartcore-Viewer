@@ -118,6 +118,8 @@ pub struct TimeLockUi {
     pub tab: usize,
     // the new lock
     pub text: Zeroizing<String>,
+    /// That text, or a part of it, went through the clipboard.
+    pub from_clipboard: bool,
     pub name: String,
     /// Its place in `WAITS`; past the end: `own_date`.
     pub wait: usize,
@@ -165,6 +167,7 @@ impl Default for TimeLockUi {
         Self {
             tab: 0,
             text: Zeroizing::default(),
+            from_clipboard: false,
             name: String::new(),
             wait: 2,
             own_date: String::new(),
@@ -262,6 +265,7 @@ impl TimeLockUi {
             state.store(ctx, text_field_id());
         }
         self.text = Zeroizing::default();
+        self.from_clipboard = false;
         self.name.clear();
     }
 
@@ -352,7 +356,9 @@ impl TimeLockUi {
                 .hint_text(tr!("timelock-text-hint"))
                 .desired_rows(5)
                 .desired_width(f32::INFINITY);
-            widgets::text_edit(ui, edit);
+            let field = widgets::text_edit(ui, edit);
+            let used = |event: &egui::Event| matches!(event, egui::Event::Paste(_) | egui::Event::Copy | egui::Event::Cut);
+            self.from_clipboard |= field.has_focus() && ui.input(|input| input.events.iter().any(used));
             let name = line(&mut self.name).hint_text(tr!("timelock-name"));
             ui.add(name.char_limit(aurora_timelock::file::MAX_NAME));
             note(ui, p, tr!("timelock-name-note"));
@@ -601,7 +607,7 @@ impl TimeLockUi {
     fn text_buttons(&mut self, ui: &mut egui::Ui, p: &Palette, action: &mut Option<Action>) {
         let Some(shown) = &self.shown else { return };
         if action_button(ui, p, "copy-filled", tr!("common-copy"), ActionKind::Primary, BUTTON).clicked() {
-            ui.ctx().copy_text(shown.text.to_string());
+            copy_opened(ui.ctx(), &shown.text);
             self.result = Some((true, tr!("timelock-copied").to_owned()));
         }
         if action_button(ui, p, "device-floppy-filled", tr!("timelock-save-text"), ActionKind::Flat, BUTTON).clicked() {
@@ -616,7 +622,16 @@ impl TimeLockUi {
         }
         let mut text: &str = &shown.text;
         let edit = egui::TextEdit::multiline(&mut text).desired_rows(8).desired_width(f32::INFINITY);
+        let before = ui.output(|output| output.commands.len());
         widgets::text_edit(ui, edit);
+        // what is selected and copied with the keyboard, like the button's
+        let copied = ui.output_mut(|output| output.commands.split_off(before));
+        for command in copied {
+            match command {
+                egui::OutputCommand::CopyText(text) => copy_opened(ui.ctx(), &text),
+                other => ui.output_mut(|output| output.commands.push(other)),
+            }
+        }
     }
 
     fn keyholder(&mut self, ui: &mut egui::Ui, p: &Palette, action: &mut Option<Action>) {
@@ -781,6 +796,13 @@ const FIELD: egui::Margin = egui::Margin::symmetric(6, 4);
 
 fn line(text: &mut String) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(text).margin(FIELD).desired_width(f32::INFINITY)
+}
+
+/// Copy an opened text, out of the system's clipboard history where it can be.
+fn copy_opened(ctx: &egui::Context, text: &str) {
+    if !aurora_timelock::clipboard::copy(text) {
+        ctx.copy_text(text.to_owned());
+    }
 }
 
 /// When a lock opens, in large, with its bar of time for a random date.

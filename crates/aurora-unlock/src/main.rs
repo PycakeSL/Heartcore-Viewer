@@ -307,7 +307,12 @@ impl App {
         };
         let raw = input.take_egui_input(&window);
         let (context, mut action) = (self.context.clone(), None);
-        let output = context.run_ui(raw, |ui| action = action.or(ui::show(ui, &mut self.model)));
+        let mut output = context.run_ui(raw, |ui| action = action.or(ui::show(ui, &mut self.model)));
+        // the button's copy and the keyboard's, out of the clipboard history
+        output.platform_output.commands.retain(|command| match command {
+            egui::OutputCommand::CopyText(text) => !aurora_timelock::clipboard::copy(text),
+            _ => true,
+        });
         input.handle_platform_output_with_event_loop(&window, event_loop, output.platform_output);
         let shapes = context.tessellate(output.shapes, output.pixels_per_point);
         if let Some(surface) = &mut self.surface {

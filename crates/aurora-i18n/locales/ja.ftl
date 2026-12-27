@@ -11835,6 +11835,7 @@ timelock-warning-file = ファイルを失うとテキストも失われます�
 timelock-understood = 緊急時にこれは必要ありません。または別の手段があります。
 timelock-save-dialog = ロックしたファイルを保存
 timelock-locked = ロックしました。テキストはこのウィンドウから消えています。
+timelock-locked-copied = ロックしました。テキストはこのウィンドウから消えています。クリップボードを通ったため、コピー元と、Windows ではクリップボードの履歴（Windows キー + V）からも削除してください。
 timelock-clock-off = パソコンの時計が{ $time }ずれています。ロックには時刻ネットワークの時刻を使います。
 timelock-offline = 時刻ネットワークが応答しません。ロックするときと開くときは、一時的なインターネット接続と、パソコンの日付と時刻が正しいことが必要です。
 timelock-none = ロックはまだありません。

@@ -57,6 +57,11 @@ Menu: **Me › Time lock**, tab **New lock**.
    mistake of the computer. Only after that, and after both copies are written and
    read back, is the text cleared.
 
+If the text went through the clipboard, the clipboard is emptied (on Windows) and a
+line says to delete it where it was copied from and in Windows' clipboard history,
+which no program can be sure to clean. An opened text that is copied stays out of
+that history.
+
 There is no undo. A **Try it with 1 minute** button makes a test lock first.
 
 Locking needs the internet, to know the real time. The computer's own clock is

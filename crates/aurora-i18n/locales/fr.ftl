@@ -12077,6 +12077,7 @@ timelock-warning-file = Si le fichier est perdu, le texte est perdu. Heartcore e
 timelock-understood = Je n’en ai pas besoin en cas d’urgence, ou j’ai un autre moyen.
 timelock-save-dialog = Enregistrer le fichier verrouillé
 timelock-locked = Verrouillé. Le texte n’est plus dans cette fenêtre.
+timelock-locked-copied = Verrouillé. Le texte n’est plus dans cette fenêtre. Il est passé par le presse-papiers : supprimez-le aussi là où vous l’avez copié et, sous Windows, dans l’historique du presse-papiers (touche Windows + V).
 timelock-clock-off = L’horloge de votre ordinateur est décalée de { $time }. Les verrous utilisent l’heure du réseau de temps.
 timelock-offline = Le réseau de temps ne répond pas. Verrouiller et ouvrir demandent un instant d’internet, et un ordinateur dont la date et l’heure sont justes.
 timelock-none = Aucun verrou pour l’instant.

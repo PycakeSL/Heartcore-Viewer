@@ -12058,6 +12058,7 @@ timelock-warning-file = If the file is lost, the text is lost. Heartcore keeps a
 timelock-understood = I do not need this in an emergency, or I have another way.
 timelock-save-dialog = Save the locked file
 timelock-locked = Locked. The text is gone from this window.
+timelock-locked-copied = Locked. The text is gone from this window. It went through the clipboard: also delete it where you copied it from and, on Windows, in the clipboard history (Windows key + V).
 timelock-clock-off = Your computer’s clock is wrong by { $time }. Locks use the time network instead.
 timelock-offline = The time network does not answer. Locking and opening need the internet for a moment, and a computer whose date and time are right.
 timelock-none = No locks yet.

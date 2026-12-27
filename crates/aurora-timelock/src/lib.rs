@@ -12,6 +12,7 @@
 
 pub mod beacon;
 mod bn;
+pub mod clipboard;
 pub mod file;
 pub mod keyholder;
 pub mod net;

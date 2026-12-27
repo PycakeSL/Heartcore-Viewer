@@ -377,11 +377,19 @@ impl TimeLock {
                         return Box::new(|_, _| {});
                     };
                     let made = make(&draft, Some(place));
+                    if made.is_ok() {
+                        aurora_timelock::clipboard::forget(&draft.text);
+                    }
                     Box::new(move |st, ctx| match made {
                         Ok(entry) => {
+                            let copied = st.ui.from_clipboard;
                             st.ui.forget_draft(ctx);
                             st.show_entry(entry);
-                            st.tell(tr!("timelock-locked"));
+                            st.tell(if copied {
+                                tr!("timelock-locked-copied")
+                            } else {
+                                tr!("timelock-locked")
+                            });
                         }
                         Err(problem) => st.fail(problem),
                     })
