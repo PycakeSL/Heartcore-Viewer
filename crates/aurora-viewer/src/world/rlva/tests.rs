@@ -3733,12 +3733,11 @@ fn rlva_notifications_write_clear_filters_with_a_colon_and_skip_refused_commands
     assert_eq!(parity_replies(&mut r), [parity_reply(126, "/jump=add")]);
     command(&mut r, B, "@clear");
     assert_eq!(parity_replies(&mut r), [parity_reply(123, "/clear"), parity_reply(126, "/clear")]);
-    r.preferences.allow_environment_locks = false;
-    command(&mut r, B, "@setenv=n,setenv=y,fly:bad=n");
+    command(&mut r, B, "@fly:bad=n");
     assert_eq!(
         parity_replies(&mut r),
         [parity_reply(126, "/fly:bad=n")],
-        "a failed command is still told, a disabled one is not"
+        "a failed command is still told"
     );
 
     let mut world = parity_demo_world();

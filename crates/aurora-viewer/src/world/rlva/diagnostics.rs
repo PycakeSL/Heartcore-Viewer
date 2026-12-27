@@ -272,9 +272,6 @@ impl Rlva {
         if blocked(c.param) {
             return Some("blocked object");
         }
-        if c.behaviour == "setenv" && matches!(c.param, Param::Add | Param::Remove) && !self.preferences.allow_environment_locks {
-            return Some("disabled command");
-        }
         match c.param {
             Param::Add | Param::Remove => {
                 if !super::RESTRICTIONS.contains(&c.behaviour.as_str()) || (c.strict && !super::supports_strict(&c.behaviour)) {

@@ -58,11 +58,6 @@ pub fn page(cx: &mut Cx) {
             },
         );
         cx.toggle(
-            tr!("rlva-env-locks"),
-            &read_at_login(tr!("rlva-env-locks-hint")),
-            &field!(rlva.allow_environment_locks),
-        );
-        cx.toggle(
             tr!("rlva-temp-controllers"),
             tr!("rlva-temp-controllers-hint"),
             &field!(rlva.temporary_controllers),

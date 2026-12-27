@@ -1167,13 +1167,11 @@ impl Rlva {
         }
     }
 
-    /// A blocked object (anything but a release) and a command disabled by a
-    /// setting: RlvHandler::processCommand (rlvhandler.cpp) returns
-    /// RLV_RET_FAILED_BLOCKED / RLV_RET_FAILED_DISABLED before it runs the
+    /// A blocked object (anything but a release): RlvHandler::processCommand
+    /// (rlvhandler.cpp) returns RLV_RET_FAILED_BLOCKED before it runs the
     /// command or tells the @notify listeners.
     fn refused(&self, source: Uuid, c: &Command) -> bool {
         !self.controllers.accepts(source, c.param)
-            || (c.behaviour == "setenv" && matches!(c.param, Param::Add | Param::Remove) && !self.preferences.allow_environment_locks)
     }
 
     /// What the @notify listeners are told about a restriction command, as

@@ -60,7 +60,6 @@ const VERSION_PERIOD: Duration = Duration::from_secs(2);
 
 impl Rlva {
     /// The application settings, every frame. RlvSettings::initClass reads
-    /// RestrainedLoveNoSetEnv,
     /// RLVaExperienceMaturityThreshold and RLVaBlockedExperiences once, as
     /// initCompatibilityMode does RLVaCompatibilityModeList: a change applies at
     /// the next start of RLVa (the next login here, or RLVa turned on again).
@@ -72,7 +71,6 @@ impl Rlva {
             return;
         }
         let start = self.startup.settings.get_or_insert_with(|| Box::new(live.clone()));
-        self.preferences.allow_environment_locks = start.allow_environment_locks;
         self.preferences.experience_maturity = start.experience_maturity;
         self.preferences.blocked_experiences.clone_from(&start.blocked_experiences);
         self.preferences.compatibility_list.clone_from(&start.compatibility_list);

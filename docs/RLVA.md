@@ -335,10 +335,8 @@ protocol, unchanged.
   recheck setgroup; simulator-triggered group changes restore the last
   permitted membership without flooding activation messages.
 - Environment: exclusive setenv ownership, scalar/vector/texture get/set
-  commands. The optional environment-lock preference defaults to on;
-  disabling it rejects setenv add/remove commands while retaining force
-  properties and discovery, matching the native NoSetEnv setting. Existing
-  locks can still be cleared or released by global disable. Supported properties
+  commands. Environment locks are always taken (the native NoSetEnv setting is
+  off and is not a choice here). Supported properties
   include legacy colour components and intensity, sun/moon angles,
   asset UUIDs and named library sky/day presets.
   Positive query-angle domains, exact axis cases and solar-glow component

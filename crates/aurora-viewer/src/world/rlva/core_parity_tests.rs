@@ -175,31 +175,25 @@ fn core_g7_read_once_settings_keep_their_value_from_the_start_of_rlva() {
     let mut r = enabled();
     let mut live = preferences::Preferences::default();
     r.apply_preferences(&live, startup::Phase::Loading);
-    live.allow_environment_locks = false;
     live.experience_maturity = 3;
     live.blocked_experiences = "x".into();
     live.compatibility_list = "name:x".into();
     live.debug_commands = true;
     r.apply_preferences(&live, startup::Phase::Started);
     let p = &r.preferences;
-    assert!(p.allow_environment_locks);
     assert_eq!((p.experience_maturity, p.compatibility_list.as_str()), (2, ""));
     assert_eq!(p.blocked_experiences, preferences::Preferences::default().blocked_experiences);
     assert!(p.debug_commands, "the other settings follow at once");
-    say(&mut r, A, "@setenv=n");
-    assert!(r.has("setenv"));
-    say(&mut r, A, "@setenv=y");
-    assert!(!r.has("setenv"), "a lock set before the change can still be released");
     r.apply_preferences(&live, startup::Phase::Login);
-    assert!(
-        !r.preferences.allow_environment_locks,
+    assert_eq!(
+        r.preferences.experience_maturity, 3,
         "on the login screen, the settings apply as set"
     );
     r.apply_preferences(&preferences::Preferences::default(), startup::Phase::Loading);
     r.configure(false);
     r.configure(true);
     r.apply_preferences(&live, startup::Phase::Started);
-    assert!(!r.preferences.allow_environment_locks, "RLVa turned on again reads them again");
+    assert_eq!(r.preferences.experience_maturity, 3, "RLVa turned on again reads them again");
 }
 
 /// RlvHandler::processCommand retains every command before STATE_STARTED;
