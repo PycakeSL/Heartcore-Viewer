@@ -3898,7 +3898,7 @@ impl App {
         if self.login_cancel_event(&ev) {
             return;
         }
-        if self.world.rlva_offer_event(&ev) || self.world.rlva_rename_event(&ev, Instant::now()) {
+        if self.world.rlva_offer_event(&ev) {
             if let NetEvent::InventoryEdited { request, .. } = ev {
                 self.world_edits.remove(&request);
             }

@@ -222,12 +222,6 @@ impl App {
             }
             self.send_from(command, crate::world::rlva::offers::ACTOR);
         }
-        if let Some(command) = self.world.rlva_rename_tick(Instant::now()) {
-            if let NetCommand::EditInventory { request, .. } = &command {
-                self.world_edits.insert(*request);
-            }
-            self.send(command);
-        }
         self.world.rlva_wardrobe_tick();
         for command in std::mem::take(&mut self.world.rlva.recovery) {
             self.send_from(command, crate::world::rlva::watchdog::ACTOR);
@@ -439,11 +433,6 @@ impl App {
                     "both" => "@temprun=n,alwaysrun=n".to_owned(),
                     _ => "@clear".to_owned(),
                 }
-            } else if scenario == "rename" {
-                self.settings.rlva.shared_wear = false;
-                self.settings.rlva.auto_rename = true;
-                self.world.rlva_demo_naming_seed();
-                "@clear".to_owned()
             } else if scenario == "hud-lock" {
                 self.panels.settings = false;
                 self.panels.inventory = false;
@@ -706,12 +695,6 @@ impl App {
         }
         if mode == "sitting" && self.frame_count == 740 {
             self.rlva_demo_message("@sitground=force".to_owned());
-        }
-        if mode == "rename" && self.frame_count == 740 {
-            self.world.rlva_demo_naming_attach();
-        }
-        if mode == "rename" && self.frame_count == 810 {
-            self.world.rlva_demo_naming_report();
         }
         if mode == "shared-offer-accepted" && self.frame_count == 740 {
             let id = self.world.notifications.list.iter().find(|notification| matches!(notification.data, crate::world::notifications::Data::Inventory { tx, .. } if tx == Uuid::from_u128(0x726c76616f66667478))).map(|notification| notification.id);

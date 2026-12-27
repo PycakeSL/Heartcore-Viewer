@@ -259,7 +259,10 @@ pub(super) fn collect(inv: &Inventory, base: Uuid, all: bool, attach: bool, repl
                     let eligible = match item.asset_type {
                         13 if !attach => false,
                         5 | 13 => in_wearable || (attach && in_folded && strippable(inv, offered.id, prefs.legacy_naming)),
-                        6 => (in_wearable || in_folded) && (!attach || point.is_some() || prefs.shared_wear),
+                        // (RLVaEnableSharedWear, always on here: an object with no
+                        // point in its name or its folder's goes where it was
+                        // last worn)
+                        6 => in_wearable || in_folded,
                         21 => in_wearable,
                         _ => false,
                     };
@@ -422,29 +425,23 @@ mod tests {
                 .any(|entry| entry.item == folded_object && entry.point == Some(1) && entry.folder == base)
         );
         assert!(result.items.iter().any(|entry| entry.item == extra && !entry.replace));
-        let prefs = Preferences {
-            shared_wear: false,
-            ..prefs
-        };
         assert!(
-            !collect(&inv, base, false, true, true, &prefs)
-                .items
-                .iter()
-                .any(|entry| entry.item == object)
+            result.items.iter().any(|entry| entry.item == object && entry.point.is_none()),
+            "an object that names no point is worn too"
         );
+        // onCollectFolder: a point folder that holds two objects is not folded
+        // when attaching, and still is when detaching
         item(&mut inv, 107, fold, "Second attachment", 6);
-        assert!(
-            !collect(&inv, base, false, true, true, &prefs)
-                .items
-                .iter()
-                .any(|entry| entry.item == folded_object)
-        );
-        assert!(
-            collect(&inv, base, false, false, true, &prefs)
-                .items
-                .iter()
-                .any(|entry| entry.item == folded_object)
-        );
+        for attach in [true, false] {
+            assert_eq!(
+                collect(&inv, base, false, attach, true, &prefs)
+                    .items
+                    .iter()
+                    .any(|entry| entry.item == folded_object),
+                !attach,
+                "attach {attach}"
+            );
+        }
     }
 
     #[test]

@@ -73,7 +73,6 @@ pub(crate) mod policy;
 pub mod preferences;
 pub mod privacy;
 mod relative;
-mod rename;
 mod sitting;
 pub mod startup;
 pub mod switch;
@@ -623,7 +622,6 @@ fn valid_option(c: &Command) -> bool {
 pub struct Rlva {
     enabled: bool,
     pub preferences: preferences::Preferences,
-    pub rename: rename::RenameOnWear,
     pub offers: offers::Offers,
     /// The inventory's Delete being sent: its moves to the Trash are
     /// removals, judged by the remove rule (`rlva_inventory_delete_allowed`).
@@ -885,7 +883,6 @@ impl Rlva {
         self.issued_order.clear();
         self.modifier_order.clear();
         self.snapshot = None;
-        self.rename = Default::default();
         self.offers = Default::default();
         self.controllers = Default::default();
         self.relative = Default::default();

@@ -173,8 +173,8 @@ protocol, unchanged.
   subtree and second-level links are excluded. Point folders fold only one
   object while attaching; gesture and clothing handling follow native folding.
   Attachment-name blocks are balanced, follow originals before links, and
-  respect modify/no-modify precedence. Legacy folder names, unnamed shared
-  wear, hidden locked presence replies and add/replace folder prefixes are
+  respect modify/no-modify precedence. Legacy folder names, hidden locked
+  presence replies and add/replace folder prefixes are
   user preferences with the reference's defaults. The default add prefix is
   `+`; an empty replace prefix disables that override. Presence queries can
   exempt the requesting issuer without allowing a forced removal through its
@@ -195,12 +195,9 @@ protocol, unchanged.
   creation, movement and renaming wait for confirmed metadata and only the
   exact pending filing operation bypasses folder locks. Scripted accept,
   decline and completed shared-path notifications follow native behavior.
-  With unnamed shared wear off, automatic naming observes new confirmed
-  arrivals: modifiable objects receive a lowercase point suffix, while
-  no-modify objects use a created or existing folded point folder. It waits
-  for metadata confirmation, bounds retries, ignores the login baseline and
-  does not repeatedly rename an already processed attachment. Disabling
-  cancels this workflow while late inventory replies still update the model.
+  Shared objects whose name gives no attachment point are always worn
+  (RLVaEnableSharedWear on, not a choice here), so the reference's automatic
+  naming of what is worn (RLVaSharedInvAutoRename) never applies.
   The attachment watchdog preserves locked COF links during replacement,
   adds before resolving an unknown point and removes only unlocked previous
   attachments. Lost locked inventory items are restored at their exact point
@@ -481,10 +478,6 @@ English disabled captures show the inventory options and their disabled state.
 IM-query tests cover sharing without a question, exception formatting,
 friends/block/receive filters, session closure, Unicode splitting and encoded
 busy/normal IM fields.
-Rename tests cover baseline/new arrivals, preserving later manual names,
-no-modify folder creation and confirmed moves, bounded failures, reattachment
-and global-disable cancellation. The native French `rename` capture and log
-confirm `Modifiable bracelet (chest)` and the `.(skull)` destination.
 Communication and permission conformance additionally covers native busy
 session UUIDs, local/wire substitution, offline/staff/typing exemptions,
 group/conference recipients, existing sessions, startim before native session

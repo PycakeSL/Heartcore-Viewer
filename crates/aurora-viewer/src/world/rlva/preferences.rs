@@ -37,8 +37,6 @@ pub struct Preferences {
     pub debug_deprecate_explicit_point: bool,
     pub compatibility_list: String,
     pub legacy_naming: bool,
-    pub shared_wear: bool,
-    pub auto_rename: bool,
     pub hide_locked_attachments: bool,
     pub hide_locked_layers: bool,
     pub wear_add_prefix: String,
@@ -56,8 +54,6 @@ impl Default for Preferences {
             debug_deprecate_explicit_point: false,
             compatibility_list: String::new(),
             legacy_naming: true,
-            shared_wear: true,
-            auto_rename: true,
             hide_locked_attachments: false,
             hide_locked_layers: false,
             wear_add_prefix: "+".into(),
@@ -92,8 +88,8 @@ mod tests {
         assert!(!settings.rlva.debug_commands && !settings.rlva.debug_hide_unset_duplicate);
         assert_eq!(settings.rlva.blocked_experiences, "bfe25fb4-222c-11e5-85a2-fa4c4ccaa202");
         assert_eq!(settings.rlva, Preferences::default());
-        let preferences: Preferences = serde_json::from_str(r#"{"shared_wear":false}"#).unwrap();
-        assert!(!preferences.shared_wear && preferences.legacy_naming);
+        let preferences: Preferences = serde_json::from_str(r#"{"legacy_naming":false,"allow_ooc":true}"#).unwrap();
+        assert!(!preferences.legacy_naming, "the settings of older versions are skipped");
         assert_eq!(preferences.wear_add_prefix, "+");
         assert!(!preferences.hide_locked_layers && !preferences.hide_locked_attachments);
         assert_eq!(

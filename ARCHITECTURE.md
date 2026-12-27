@@ -1520,11 +1520,6 @@ status rejection while preserving lock checks and do-not-disturb replies.
 replies, @stopim and @list answers, hidden teleport text) word for word from
 the Legacy Viewer's rlva_strings.xml, per interface language with English
 for a missing key, since the other side's scripts may compare them.
-`rlva/rename.rs` observes confirmed new attachment arrivals in legacy shared-wear
-mode. It appends a point name or creates/reuses a folded point folder, waits
-for metadata confirmation, bounds retries and preserves later manual renames.
-Disabling cancels its work; already-sent inventory replies still update the
-ordinary inventory model without restarting the naming workflow.
 `rlva/interaction.rs` answers whether an object may be interacted with at a
 hovered point (@interact, @fartouch). The world's cursor and
 one-click actions ask it, with the touch, sit and buy rules of the send

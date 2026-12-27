@@ -155,7 +155,7 @@ drops its changes to them.
 | Contents menu (L$ market data, script library, browser entry) | Inventory and Gestures, in Me; the browser opens with a web link, or from its toolbar button |
 | Grid status (Help menu and toolbar) | the window that listed the outages of Second Life, and its flashing button; the status page is on the web |
 | Server release notes (Help menu) | the web page about the version of the region's server |
-| Report abuse and the lines of key hints in the Help menu | a right click on the resident or the object reports it, and so does the optional toolbar button; the keys are in Preferences › Controls, the version in About |
+| Report abuse and the lines of key hints in the Help menu | a right click on the resident or the object reports it, and so does the optional toolbar button; the keys are in Preferences › Shortcuts, the version in About |
 | Preferences in the RLVa menu, Quick preferences in the Advanced menu | Preferences › RLVa; the optional toolbar button of the Quick preferences window |
 | Three RLVa chat settings | out-of-character lines are filtered like any other, filtered chat never shows as "...", and others always see that we type while our chat is redirected |
 | "Replace only unlocked attachments" (RLVa) | always on: wearing an object on a point keeps the locked ones there |
@@ -164,6 +164,7 @@ drops its changes to them.
 | "Allow temporary RLV attachments" (RLVa) | always on: a temporary attachment controls like any other; the experience rating and the blocked experiences stay choices |
 | "Allow inventory gifts to #RLV" (RLVa) | always on: a folder given for `#RLV` goes there once accepted |
 | "Answer RLVa queries in private messages", "Share restriction lists without asking again" (RLVa) | always on: `@version`, `@list` and `@except` sent in a private message are answered, without a question |
+| "Wear shared objects without point names", "Name shared attachments when worn" (RLVa) | the first is always on: what a script puts on from `#RLV` is worn even when its name gives no attachment point; the second only served when it was off |
 | RLVa self-test | the test of development builds that wore its own objects on the grid and wrote a report, with its menu entry; the automatic tests of the RLVa rules stay |
 | Region console of estate managers | the estate and region tools of Region / Estate |
 | Rendering types (switches that stop drawing the water, the sky, the avatars…) | "Hide particles" in World › Show more, and derender |
