@@ -35,6 +35,28 @@ pub fn steps(hours: u32) -> u64 {
     u64::from(hours) * 3600 * SPEED
 }
 
+/// The squarings a second this computer does, over half a second: only to
+/// show how long a safety unlock would take on it, never to choose its steps.
+/// `None`: the library could not. Never on the frame.
+pub fn measure() -> Option<u64> {
+    const PART: u64 = 200_000;
+    // only the size of the numbers counts
+    let mut solver = Solver::new(&Puzzle {
+        steps: u64::MAX,
+        n: vec![0xff; N],
+        start: vec![0x5a; N],
+        check: u64::MAX,
+    })?;
+    // the best of a few parts: the one other programs disturbed the least
+    let mut speed = 0;
+    for _ in 0..5 {
+        let start = std::time::Instant::now();
+        solver.run(PART).then_some(())?;
+        speed = speed.max((PART as f64 / start.elapsed().as_secs_f64()) as u64);
+    }
+    Some(speed).filter(|speed| *speed > 0)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Puzzle {
     pub steps: u64,
@@ -305,6 +327,11 @@ mod tests {
         for (index, puzzle) in wrong.iter().enumerate() {
             assert!(!puzzle.sound() && Solver::new(puzzle).is_none(), "{index}");
         }
+    }
+
+    #[test]
+    fn a_computer_has_a_speed() {
+        assert!(measure().unwrap() > 10_000);
     }
 
     #[test]

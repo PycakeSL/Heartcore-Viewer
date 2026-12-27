@@ -536,6 +536,12 @@ impl TimeLock {
     fn window_opened(&mut self) {
         self.ask_clock();
         self.look_at_own_files();
+        if self.ui.speed.is_none() {
+            self.job(|| {
+                let speed = aurora_timelock::puzzle::measure();
+                Box::new(move |st, _| st.ui.speed = speed)
+            });
+        }
         if matches!(self.ui.holder, Holder::Unknown) {
             self.ui.holder = Holder::Busy;
             self.job(|| {
@@ -581,6 +587,7 @@ impl TimeLock {
         ];
         // nothing is looked for: no question to the network
         self.looking = true;
+        self.ui.speed = Some(1_200_000);
         self.ui.locks = locks
             .into_iter()
             .flatten()

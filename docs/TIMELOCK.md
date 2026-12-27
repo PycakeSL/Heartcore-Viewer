@@ -106,7 +106,9 @@ For an emergency, or if the time network ever disappears.
 - The Unlocker also opens files by the date and with a keyholder's answer.
 
 **About 24 hours** means 24 hours on a fast home computer. A slower one takes
-longer: an old laptop could take two or three times as long.
+longer: an old laptop could take two or three times as long. The window measures
+this computer for half a second and says what the choice means on it, before
+locking and in the summary.
 
 ## 5. The keyholder (optional)
 

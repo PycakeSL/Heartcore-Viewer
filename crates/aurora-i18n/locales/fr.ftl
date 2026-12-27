@@ -12056,6 +12056,7 @@ timelock-between = Date aléatoire entre le { $from } et le { $to }
 timelock-at-most = { $time } au plus
 timelock-safety = Ouverture de secours
 timelock-safety-note = Quelqu’un de déterminé peut l’ouvrir après environ { $time } de calcul, quelle que soit la date.
+timelock-safety-here = Sur cet ordinateur, cela prendrait environ { $time } de travail.
 timelock-safety-is = Ouverture de secours : environ { $time } de calcul.
 timelock-with-keyholder = Une personne de confiance peut l’ouvrir plus tôt
 timelock-with-keyholder-note = Collez la carte que cette personne vous a donnée. Elle ne peut ni lire le texte, ni repousser la date, ni bloquer l’ouverture de secours.

@@ -12037,6 +12037,7 @@ timelock-between = Random date between { $from } and { $to }
 timelock-at-most = { $time } at most
 timelock-safety = Safety unlock
 timelock-safety-note = Someone determined can open this after about { $time } of computing, whatever the date.
+timelock-safety-here = On this computer it would take about { $time } of work.
 timelock-safety-is = Safety unlock: about { $time } of computing.
 timelock-with-keyholder = Someone I trust can open it early
 timelock-with-keyholder-note = Paste the card they gave you. They cannot read the text, delay the date or stop the safety unlock.

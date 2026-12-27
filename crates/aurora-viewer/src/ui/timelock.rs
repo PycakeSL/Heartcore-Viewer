@@ -14,7 +14,7 @@ use crate::timelock::Entry;
 use aurora_i18n::tr;
 use aurora_timelock::{
     MAX_TEXT, keyholder,
-    puzzle::HOURS,
+    puzzle::{self, HOURS},
     words::{self, date, length, span},
 };
 use egui::{Align, Label, Layout, RichText, Vec2};
@@ -152,6 +152,8 @@ pub struct TimeLockUi {
     pub clock_off: Option<u64>,
     /// The time network did not answer.
     pub offline: bool,
+    /// The steps of a safety unlock this computer does in a second.
+    pub speed: Option<u64>,
 }
 
 impl Default for TimeLockUi {
@@ -181,6 +183,7 @@ impl Default for TimeLockUi {
             result: None,
             clock_off: None,
             offline: false,
+            speed: None,
         }
     }
 }
@@ -356,6 +359,9 @@ impl TimeLockUi {
         card(ui, p, "shield-filled", tr!("timelock-safety"), None, |ui, _| {
             pills(ui, p, &mut self.safety, HOURS.map(words::hours));
             note(ui, p, tr!("timelock-safety-note", time = words::hours(self.hours())));
+            if let Some(time) = self.hours_here(self.hours()) {
+                note(ui, p, tr!("timelock-safety-here", time = time));
+            }
         });
         self.keyholder_choice(ui, p);
     }
@@ -387,6 +393,11 @@ impl TimeLockUi {
 
     fn hours(&self) -> u32 {
         HOURS.get(self.safety).copied().unwrap_or(HOURS[0])
+    }
+
+    /// How long a safety unlock of so many hours would take on this computer.
+    fn hours_here(&self, hours: u32) -> Option<String> {
+        puzzle::steps(hours).checked_div(self.speed?).map(span)
     }
 
     fn date_choice(&mut self, ui: &mut egui::Ui, p: &Palette, now: u64) {
@@ -718,7 +729,7 @@ impl TimeLockUi {
     fn dialogs(&mut self, ctx: &egui::Context, p: &Palette, now: u64, action: &mut Option<Action>) {
         if let Some(mut understood) = self.confirm {
             match self.draft(now) {
-                Ok(Some(draft)) => match summary(ctx, p, &draft, now, self.own_card(), &mut understood) {
+                Ok(Some(draft)) => match summary(ctx, p, &draft, now, self, &mut understood) {
                     Some(true) => *action = Some(Action::Lock),
                     Some(false) => self.confirm = None,
                     None => self.confirm = Some(understood),
@@ -854,7 +865,7 @@ fn lock_row(ui: &mut egui::Ui, p: &Palette, entry: &Entry, now: u64, chosen: boo
 }
 
 /// The last look before locking: `Some(true)` to lock, `Some(false)` to stop.
-fn summary(ctx: &egui::Context, p: &Palette, draft: &Draft, now: u64, own: Option<keyholder::Card>, understood: &mut bool) -> Option<bool> {
+fn summary(ctx: &egui::Context, p: &Palette, draft: &Draft, now: u64, st: &TimeLockUi, understood: &mut bool) -> Option<bool> {
     let mut answer = None;
     let modal = widgets::Modal::new(egui::Id::unique("time_lock_summary")).show(ctx, |ui| {
         ui.set_width(460.0);
@@ -863,7 +874,7 @@ fn summary(ctx: &egui::Context, p: &Palette, draft: &Draft, now: u64, own: Optio
         let safety = words::hours(draft.safety_hours);
         let holder = match draft.keyholder {
             None => tr!("timelock-summary-no-keyholder").to_owned(),
-            Some(card) if own == Some(card) => tr!("timelock-own-card").to_owned(),
+            Some(card) if st.own_card() == Some(card) => tr!("timelock-own-card").to_owned(),
             Some(card) => card.check_number(),
         };
         opening_heading(ui, p, now, draft.dates(now), |_| {});
@@ -872,12 +883,17 @@ fn summary(ctx: &egui::Context, p: &Palette, draft: &Draft, now: u64, own: Optio
         named_fact(ui, p, "key-filled", tr!("timelock-tab-keyholder"), &holder);
         ui.add_space(8.0);
         widgets::notice(ui, p, NoticeKind::Warning, |ui| {
-            for warning in [
+            let here = st.hours_here(draft.safety_hours);
+            let warnings = [
                 tr!("timelock-warning-nobody").to_owned(),
                 tr!("timelock-warning-never").to_owned(),
                 tr!("timelock-warning-file").to_owned(),
                 tr!("timelock-safety-note", time = safety),
-            ] {
+            ];
+            for warning in warnings
+                .into_iter()
+                .chain(here.map(|time| tr!("timelock-safety-here", time = time)))
+            {
                 ui.add(Label::new(RichText::new(warning).size(12.0)).wrap());
             }
         });

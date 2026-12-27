@@ -11814,6 +11814,7 @@ timelock-between = { $from } から { $to } の間のランダムな日時
 timelock-at-most = 最長{ $time }
 timelock-safety = 緊急解除
 timelock-safety-note = 本気になれば、日時に関係なく約{ $time }の計算で開けます。
+timelock-safety-here = このパソコンでは約{ $time }かかります。
 timelock-safety-is = 緊急解除：約{ $time }の計算
 timelock-with-keyholder = 信頼する人が早めに開けられるようにする
 timelock-with-keyholder-note = 相手から受け取ったカードを貼り付けてください。相手はテキストを読むことも、日時を延ばすことも、緊急解除を止めることもできません。
