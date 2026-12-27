@@ -97,6 +97,8 @@ pub enum Action {
     Try,
     AddFile,
     Open(String),
+    /// Copy the request to send the keyholder.
+    Ask(String),
     /// Open with the keyholder's answer, typed in the window.
     OpenByAnswer(String),
     ShowInFolder(String),
@@ -575,26 +577,23 @@ impl TimeLockUi {
         });
         if shown {
             self.opened_text(ui, p);
-        } else if (!ready || self.offline)
-            && let Some(request) = lock.request()
-        {
-            self.ask_keyholder(ui, p, entry, request, action);
+        } else if (!ready || self.offline) && lock.keyholder().is_some() {
+            self.ask_keyholder(ui, p, entry, action);
         }
     }
 
-    fn ask_keyholder(&mut self, ui: &mut egui::Ui, p: &Palette, entry: &Entry, request: String, action: &mut Option<Action>) {
+    fn ask_keyholder(&mut self, ui: &mut egui::Ui, p: &Palette, entry: &Entry, action: &mut Option<Action>) {
         note(ui, p, tr!("timelock-ask-note"));
         ui.horizontal(|ui| {
-            if action_button(ui, p, "copy-filled", tr!("timelock-ask"), ActionKind::Flat, BUTTON).clicked() {
-                ui.ctx().copy_text(request);
-                self.result = Some((true, tr!("timelock-ask-copied").to_owned()));
+            if action_button_if(ui, p, "copy-filled", tr!("timelock-ask"), ActionKind::Flat, BUTTON, !self.busy).clicked() {
+                *action = Some(Action::Ask(entry.number.clone()));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let typed = !self.answer.trim().is_empty();
+                let typed = !self.answer.trim().is_empty() && !self.busy;
                 if action_button_if(ui, p, "lock-open", tr!("common-open"), ActionKind::Flat, BUTTON, typed).clicked() {
                     *action = Some(Action::OpenByAnswer(entry.number.clone()));
                 }
-                ui.add(line(&mut self.answer).hint_text("heartkey1-…"));
+                ui.add(line(&mut self.answer).hint_text("heartkey2-…"));
             });
         });
     }
@@ -687,7 +686,7 @@ impl TimeLockUi {
     fn answer_request(&mut self, ui: &mut egui::Ui, p: &Palette) {
         note(ui, p, tr!("timelock-answer-note"));
         let field = egui::TextEdit::multiline(&mut self.request)
-            .hint_text("heartask1-…")
+            .hint_text("heartask2-…")
             .desired_rows(2);
         if widgets::text_edit(ui, field.desired_width(f32::INFINITY)).changed() {
             self.released = false;
@@ -706,9 +705,9 @@ impl TimeLockUi {
             return refused(ui, tr!("timelock-error-other-card"));
         }
         // the date is the lock's real one only when the answer can be made
-        let Some(answer) = secret.answer(&request) else {
+        if !secret.can_answer(&request) {
             return refused(ui, tr!("timelock-error-request"));
-        };
+        }
         ui.label(tr!("timelock-request-opens", date = date(request.opens)));
         ui.horizontal(|ui| {
             if action_button_if(
@@ -721,8 +720,9 @@ impl TimeLockUi {
                 !self.released,
             )
             .clicked()
+                && let Some(answer) = secret.answer(&request)
             {
-                ui.ctx().copy_text(answer.to_string());
+                ui.ctx().copy_text(answer);
                 self.released = true;
             }
             if action_button(ui, p, "x", tr!("common-close"), ActionKind::Flat, BUTTON).clicked() {

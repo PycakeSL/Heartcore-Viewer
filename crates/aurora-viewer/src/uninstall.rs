@@ -27,7 +27,7 @@
 //! - the credential store's entries, deleted without being read: the cache
 //!   key (`cache_key.rs`), each saved login's password hash and
 //!   second-factor authorization, the proxy's credentials
-//!   (`credentials.rs`), the time lock keyholder's card (`timelock.rs`).
+//!   (`credentials.rs`), the time lock secrets (`aurora_timelock::store`).
 //!
 //! The folders stay: the running viewer uses them, and deleting a folder
 //! after the exit would need a process outliving the viewer, deleting
@@ -42,6 +42,7 @@ pub mod system;
 #[cfg(test)]
 mod tests;
 
+use aurora_timelock::store::{ASKER, KEYHOLDER};
 use std::path::{Path, PathBuf};
 
 /// What the removal acts on: the computer, or a stand-in.
@@ -77,8 +78,10 @@ pub enum Secret {
     SecondFactor(Login),
     /// The SOCKS 5 proxy's user name and password.
     Proxy,
-    /// The time lock keyholder's (`timelock.rs`).
+    /// The time lock keyholder's (`aurora_timelock::store`).
     Keyholder,
+    /// What reads the answers of this user's own keyholders (the same).
+    Asker,
 }
 
 impl Secret {
@@ -86,7 +89,8 @@ impl Secret {
     fn entry(&self) -> (&'static str, String) {
         match self {
             Secret::CacheKey => (crate::cache_key::STORE_ENTRY.0, crate::cache_key::STORE_ENTRY.1.to_owned()),
-            Secret::Keyholder => (crate::timelock::STORE_ENTRY.0, crate::timelock::STORE_ENTRY.1.to_owned()),
+            Secret::Keyholder => (KEYHOLDER.0, KEYHOLDER.1.to_owned()),
+            Secret::Asker => (ASKER.0, ASKER.1.to_owned()),
             Secret::Proxy => {
                 let (service, account) = crate::credentials::proxy_store_entry();
                 (service, account.to_owned())
@@ -167,6 +171,7 @@ pub fn plan(system: &dyn System, logins: &[Login]) -> Plan {
     }
     parts.push(Part::Secret(Secret::Proxy));
     parts.push(Part::Secret(Secret::Keyholder));
+    parts.push(Part::Secret(Secret::Asker));
     Plan { parts }
 }
 
@@ -347,6 +352,7 @@ pub fn part_label(part: &Part) -> String {
         Part::Secret(Secret::CacheKey) => tr!("uninstall-cache-key").to_owned(),
         Part::Secret(Secret::Proxy) => tr!("uninstall-proxy").to_owned(),
         Part::Secret(Secret::Keyholder) => tr!("uninstall-keyholder").to_owned(),
+        Part::Secret(Secret::Asker) => tr!("uninstall-asker").to_owned(),
         Part::Secret(Secret::Password(login)) => {
             tr!("uninstall-password", user = login.user.clone(), grid = grid_label(&login.grid)).to_owned()
         }

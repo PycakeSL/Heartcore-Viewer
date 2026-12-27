@@ -731,6 +731,7 @@ dependencies = [
  "base64 0.23.1",
  "blst",
  "chrono",
+ "keyring",
  "log",
  "reqwest",
  "serde",

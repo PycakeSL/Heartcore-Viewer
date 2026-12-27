@@ -3,7 +3,7 @@
 
 use crate::{
     LONGEST, MAX_TEXT, NARROWEST, SHORTEST, beacon,
-    keyholder::{self, Card, Slot},
+    keyholder::{self, Card, Secret, Slot},
     puzzle::{self, Answer, Puzzle},
     seal::{self, Key, TAG},
 };
@@ -48,6 +48,8 @@ pub enum Error {
     Version,
     #[error("this does not open the lock")]
     WrongKey,
+    #[error("not an answer to a request of this computer for this lock")]
+    OtherAnswer,
     #[error("the system gave no random numbers, or this computer calculated wrong")]
     System,
 }
@@ -459,15 +461,16 @@ impl Lock {
         }
     }
 
-    /// What to send the keyholder.
-    pub fn request(&self) -> Option<String> {
+    /// What to send the keyholder. `asker`: the card of this computer's own
+    /// secret, which alone reads the answer.
+    pub fn request(&self, asker: &Card) -> Option<String> {
         let part = self.0.keyholder.as_ref()?;
         let slot = Slot {
             mark: part.card,
             once: part.once,
             key: part.key,
         };
-        Some(slot.request(&self.0.id, self.0.opens))
+        Some(slot.request(&self.0.id, self.0.opens, asker))
     }
 
     /// Open it with the signature of its round.
@@ -482,9 +485,9 @@ impl Lock {
         self.unwrap(&answer.0, SAFETY_KEY, &self.0.safety.key)
     }
 
-    /// Open it with the keyholder's answer.
-    pub fn open_by_keyholder(&self, answer: &str) -> Result<Opened, Error> {
-        self.open(&keyholder::file_key(&self.0.id, answer).ok_or(Error::WrongKey)?)
+    /// Open it with the keyholder's answer to a request of `asker`.
+    pub fn open_by_keyholder(&self, answer: &str, asker: &Secret) -> Result<Opened, Error> {
+        self.open(&keyholder::file_key(&self.0.id, self.0.opens, asker, answer).ok_or(Error::OtherAnswer)?)
     }
 
     fn unwrap(&self, secret: &[u8], purpose: &str, sealed: &[u8]) -> Result<Opened, Error> {
@@ -519,7 +522,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::{
         beacon::tests::{hex, round_1000},
-        keyholder::{Request, Secret},
+        keyholder::Request,
         puzzle::Solver,
     };
 
@@ -682,19 +685,23 @@ pub(crate) mod tests {
 
     #[test]
     fn the_keyholder_opens_it_and_their_answer_opens_no_other() {
-        let holder = Secret::make().unwrap();
+        let (holder, asker) = (Secret::make().unwrap(), Secret::make().unwrap());
+        let card = asker.card().unwrap();
         let lock = quick("text", holder.card());
         let lock = Lock::read(lock.write().as_bytes()).unwrap();
-        let request = Request::read(&lock.request().unwrap()).unwrap();
+        let request = Request::read(&lock.request(&card).unwrap()).unwrap();
         assert_eq!((request.id, request.opens), (*lock.id(), lock.opens()));
         let answer = holder.answer(&request).unwrap();
-        assert_eq!(*lock.open_by_keyholder(&answer).unwrap().text, "text");
+        assert_eq!(*lock.open_by_keyholder(&answer, &asker).unwrap().text, "text");
+        let refused = |lock: &Lock, answer: &str, asker: &Secret| lock.open_by_keyholder(answer, asker).unwrap_err();
+        assert_eq!(refused(&quick("text", holder.card()), &answer, &asker), Error::OtherAnswer);
+        assert_eq!(refused(&lock, "heartkey2-abc", &asker), Error::OtherAnswer);
         assert_eq!(
-            quick("text", holder.card()).open_by_keyholder(&answer).unwrap_err(),
-            Error::WrongKey
+            refused(&lock, &answer, &Secret::make().unwrap()),
+            Error::OtherAnswer,
+            "another computer"
         );
-        assert_eq!(lock.open_by_keyholder("heartkey1-abc").unwrap_err(), Error::WrongKey);
-        assert_eq!(quick("text", None).request(), None);
+        assert_eq!(quick("text", None).request(&card), None);
     }
 
     #[test]
@@ -755,7 +762,8 @@ pub(crate) mod tests {
 
     #[test]
     fn hostile_files_are_refused_without_a_panic() {
-        let file = quick("text", Secret::make().unwrap().card()).write();
+        let card = Secret::make().unwrap().card().unwrap();
+        let file = quick("text", Some(card)).write();
         assert_eq!(Lock::read(b"").unwrap_err(), Error::Damaged);
         assert_eq!(Lock::read(&vec![b'['; MAX_FILE]).unwrap_err(), Error::Damaged);
         assert_eq!(Lock::read(&vec![b' '; MAX_FILE + 1]).unwrap_err(), Error::Damaged);
@@ -769,7 +777,7 @@ pub(crate) mod tests {
             bytes[place] ^= 1;
             if let Ok(lock) = Lock::read(&bytes) {
                 // what is left of it answers, and never with a wrong text
-                let _ = (lock.request(), Solver::new(&lock.puzzle()).is_some());
+                let _ = (lock.request(&card), Solver::new(&lock.puzzle()).is_some());
                 assert!(lock.open_by_date(&round_1000()).is_ok_and(|opened| *opened.text == "text") || !lock.intact());
             }
         }

@@ -17,6 +17,7 @@ pub mod keyholder;
 pub mod net;
 pub mod puzzle;
 mod seal;
+pub mod store;
 pub mod words;
 
 pub use file::{Error, Lock, Opened, Rules, check_dates};

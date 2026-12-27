@@ -9,7 +9,7 @@ use aurora_timelock::{
     beacon::{Signature, time_of},
     file::MAX_FILE,
     keyholder::Secret,
-    net, words,
+    net, store, words,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -22,8 +22,6 @@ use std::{
 const LIST: &str = "list.json";
 /// The check number of the keyholder's card whose backup was saved.
 const BACKUP: &str = "backup.txt";
-/// The credential store's entry of the keyholder's secret (service, account).
-pub const STORE_ENTRY: (&str, &str) = ("Heartcore Viewer keyholder", "time lock card v1");
 
 /// What the list remembers of a lock, beside its copy.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -293,55 +291,20 @@ pub fn backed_up(folder: &Path, secret: &Secret) -> bool {
     number.is_some() && number == secret.card().map(|card| card.check_number())
 }
 
-/// Neither the unit tests nor the demo touch the user's own secret.
-fn store() -> Option<keyring::Entry> {
-    if cfg!(test) || std::env::var_os("AURORA_DEMO").is_some() {
-        return None;
-    }
-    keyring::Entry::new(STORE_ENTRY.0, STORE_ENTRY.1)
-        .map_err(|error| log::warn!("time lock: credential store unavailable ({error})"))
-        .ok()
-}
-
-/// The keyholder's secret of this computer, if there is one. The store may
-/// ask the user to unlock it first. An error is not "none": a new card would
-/// take the place of the one that could not be read.
-pub fn load_secret() -> Result<Option<Secret>, ()> {
-    let Some(entry) = store() else {
-        return if std::env::var_os("AURORA_DEMO").is_some() {
-            Ok(None)
-        } else {
-            Err(())
-        };
-    };
-    match entry.get_password() {
-        Ok(line) => Secret::read(&zeroize::Zeroizing::new(line)).map(Some).ok_or(()),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(error) => {
-            log::warn!("time lock: the keyholder's secret could not be read ({error})");
-            Err(())
-        }
+/// The keyholder's secret of this computer, if there is one.
+pub fn load_secret() -> Result<Option<Secret>, store::Unread> {
+    // the unit tests never touch the user's own
+    if cfg!(test) {
+        Err(store::Unread)
+    } else {
+        store::load(store::KEYHOLDER)
     }
 }
 
 /// Keep a secret, in place of the one there was; `false` when the store did
 /// not take it.
 pub fn store_secret(secret: &Secret) -> bool {
-    let Some(entry) = store() else {
-        // the demo's, for as long as it runs
-        return std::env::var_os("AURORA_DEMO").is_some();
-    };
-    let kept = entry
-        .set_password(&secret.line())
-        .and_then(|()| entry.get_password())
-        .map(zeroize::Zeroizing::new);
-    match kept {
-        Ok(line) => *line == *secret.line(),
-        Err(error) => {
-            log::warn!("time lock: the keyholder's secret was not kept ({error})");
-            false
-        }
-    }
+    !cfg!(test) && store::keep(store::KEYHOLDER, secret)
 }
 
 #[cfg(test)]

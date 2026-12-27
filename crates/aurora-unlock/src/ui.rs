@@ -37,6 +37,8 @@ pub struct Model {
     /// Windows opens the window again after a restart, and the work goes on.
     pub again: bool,
     pub on_battery: bool,
+    /// The request was copied, and what to say of it.
+    pub asked: Option<&'static str>,
     pub answer: String,
     pub text: Option<Zeroizing<String>>,
     /// Something readable in the file was changed.
@@ -49,6 +51,8 @@ pub struct Model {
 pub enum Action {
     Choose,
     OpenByDate,
+    /// Copy the request to send the keyholder.
+    AskKeyholder,
     OpenByKeyholder,
     Start,
     /// Leave the saved progress that cannot be used, and start from nothing.
@@ -181,14 +185,17 @@ fn date(ui: &mut egui::Ui, model: &Model, lock: &Lock, action: &mut Option<Actio
 
 fn keyholder(ui: &mut egui::Ui, model: &mut Model, action: &mut Option<Action>) {
     titled(ui, Icon::Key, tr!("timelock-tab-keyholder"), |ui| {
-        note(ui, tr!("unlock-keyholder-note"));
+        note(ui, tr!("timelock-ask-note"));
         ui.horizontal(|ui| {
+            if ui.add_enabled(!model.asking, theme::plain(tr!("timelock-ask"))).clicked() {
+                *action = Some(Action::AskKeyholder);
+            }
             let button = theme::plain(tr!("common-open"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(!model.answer.trim().is_empty(), button).clicked() {
+                if ui.add_enabled(!model.asking && !model.answer.trim().is_empty(), button).clicked() {
                     *action = Some(Action::OpenByKeyholder);
                 }
-                let hint = RichText::new("heartkey1-…").color(MUTED_DIM);
+                let hint = RichText::new("heartkey2-…").color(MUTED_DIM);
                 ui.add(
                     egui::TextEdit::singleline(&mut model.answer)
                         .hint_text(hint)
@@ -196,6 +203,9 @@ fn keyholder(ui: &mut egui::Ui, model: &mut Model, action: &mut Option<Action>) 
                 );
             });
         });
+        if let Some(said) = model.asked {
+            ui.add(egui::Label::new(RichText::new(said).size(12.0).color(SUCCESS)).wrap());
+        }
     });
 }
 
@@ -336,6 +346,7 @@ mod tests {
                         part: 0.5,
                         unsaved: true,
                         asking: true,
+                        asked: Some(tr!("timelock-ask-not-kept")),
                         ..model(Some(&lock))
                     },
                 ),

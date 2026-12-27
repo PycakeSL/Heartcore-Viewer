@@ -63,6 +63,7 @@ pub fn refusal(error: Error) -> &'static str {
         Error::Damaged | Error::Safety => tr!("timelock-error-damaged"),
         Error::Version => tr!("timelock-error-version"),
         Error::WrongKey => tr!("timelock-error-wrong-key"),
+        Error::OtherAnswer => tr!("timelock-error-answer"),
         Error::System => tr!("timelock-error-system"),
     }
 }

@@ -115,8 +115,9 @@ locking and in the summary.
 
 ## 5. The keyholder (optional)
 
-A keyholder can let you open a lock early. They cannot read your text, delay
-the date, or stop the safety unlock.
+A keyholder can let you open a lock early. They cannot delay the date or stop the
+safety unlock, and can only read your text if they get the locked file: do not send
+it to them if they should not.
 
 **Once, to become one.** The keyholder opens the tab **Keyholder** and presses
 **Make my card**, then **Copy my card**. The card is one line of text, made for
@@ -137,7 +138,10 @@ It holds the lock's number and date, not the text and not its name.
 real opening date and two buttons, **Release** and **Close**. Release copies an
 answer to send back. You paste it, and the file opens.
 
-- An answer opens that one lock only.
+- An answer opens that one lock only, and only on the computer that asked: it is
+  encrypted to it. Someone who reads the conversation and has a copy of the lock can
+  do nothing with it. The viewer and the Unlocker of one computer share what reads
+  the answers, in its password store.
 - The viewer never sends any of this by itself: you send the lines, by IM or any
   other way.
 - A keyholder who loses their secret, or never answers, changes nothing: the
@@ -179,6 +183,8 @@ date.
 | run a fake time server | refused: every key is checked against the network's signature |
 | ask the makers of Heartcore | they have no key and no way to make one |
 | copy the file to other computers | the same waiting everywhere |
+| read the messages with the keyholder, with a copy of the lock | nothing: only the computer that asked can read the answer |
+| put a damaged or made-up file in the lock's place | the whole copy stays, and the window says so |
 | start the safety unlock on the first day | **works, by design**, after its hours of computing |
 | use special hardware for the safety unlock | **much faster**: for a puzzle of the same kind, a special chip took about 2 months where a home computer took 3.5 years, some 20 times less |
 | keep a copy of the text before locking | **cannot be stopped** |
@@ -271,7 +277,10 @@ key, a check inside the encrypted seed says whether it fits.
 
 **Keyholder.** X25519 with a one-time key, then HKDF-SHA256 and AES-256-GCM. The
 lock's number and date are authenticated with it, so the keyholder sees the real
-ones. The answer is the file key with a checksum, in base32.
+ones. The request also carries a public key of the computer that asks; the answer
+is the file key encrypted to it the same way, with a new one-time key and names of
+its own. Both lines are base32 with a checksum. A keyholder who has a copy of the
+lock can read it with their secret: that is what a keyholder is.
 
 ## 11. The file
 
@@ -327,7 +336,7 @@ UTF-8 text holding one JSON object, at most 1 MB; binary values are base64.
 | The Unlocker, `heartcore-unlock.exe` | `crates/aurora-unlock`, a small window that does not need Vulkan |
 | The viewer's window | `ui/timelock.rs`, `ui/timelock/looks.rs`, `app/timelock.rs` |
 | The list and the second copies | `%APPDATA%\Heartcore\HeartcoreViewer\config\locks\` |
-| The keyholder's secret | the system's password store |
+| The keyholder's secret, and what reads the answers | the system's password store |
 
 - New library: `blst` (Apache-2.0), the pairing curve of the time network. The
   `tlock` crate (0.0.10) is not used: it stops the program on a wrong key and cuts
@@ -358,7 +367,8 @@ By program:
   cleared;
 - small puzzles (a few seconds) solve to the maker's result; stopping, resuming
   and a deliberately damaged progress file all end right;
-- the keyholder's request, answer, wrong answer and an answer for another lock;
+- the keyholder's request, answer, wrong answer and an answer for another lock or
+  another computer;
 - 365 days is accepted and one second more is refused;
 - a random date opens with the key of its moment and no other, two locks with
   different moments read the same, every moment can be picked, and a range that

@@ -7,7 +7,7 @@ use crate::timelock::{self, Entry, Note};
 use crate::ui::timelock::{Action, Draft, Holder, Shown, TimeLockUi, WINDOW, When};
 use crate::world::notifications::{Data, Kind};
 use aurora_i18n::tr;
-use aurora_timelock::{EXTENSION, Lock, Opened, Rules, keyholder::Secret, net, words};
+use aurora_timelock::{EXTENSION, Lock, Opened, Rules, keyholder::Secret, net, store::Asker, words};
 use std::{
     collections::HashMap,
     path::PathBuf,
@@ -43,6 +43,8 @@ pub(super) struct TimeLock {
     /// When each lock's key may be looked for again: one that cannot be had
     /// does not hold up the others.
     looks: HashMap<String, Instant>,
+    /// What reads the keyholders' answers, once one was asked.
+    asker: Option<Asker>,
 }
 
 fn system_now() -> u64 {
@@ -159,6 +161,22 @@ impl TimeLock {
             Box::new(|st: &mut Self, ctx: &egui::Context| {
                 st.ui.busy = false;
                 news(st, ctx);
+            })
+        });
+    }
+
+    /// Do something with the secret of this computer's requests, which the
+    /// password store gives the first time.
+    fn with_asker(&mut self, work: impl FnOnce(&mut Self, &egui::Context, &Asker) + Send + 'static) {
+        let known = self.asker.clone();
+        self.asked(move || {
+            let asker = known.or_else(Asker::of_this_computer);
+            Box::new(move |st, ctx| match asker {
+                Some(asker) => {
+                    work(st, ctx, &asker);
+                    st.asker = Some(asker);
+                }
+                None => st.fail(tr!("timelock-error-system")),
             })
         });
     }
@@ -429,11 +447,25 @@ impl TimeLock {
                     });
                 }
             }
+            Action::Ask(number) => {
+                let Some(lock) = self.lock(&number) else { return };
+                self.with_asker(move |st, ctx, asker| {
+                    if let Some(request) = asker.secret.card().and_then(|card| lock.request(&card)) {
+                        ctx.copy_text(request);
+                        st.tell(if asker.kept {
+                            tr!("timelock-ask-copied")
+                        } else {
+                            tr!("timelock-ask-not-kept")
+                        });
+                    }
+                });
+            }
             Action::OpenByAnswer(number) => {
-                let answer = Zeroizing::new(self.ui.answer.clone());
-                if let Some(lock) = self.lock(&number) {
-                    self.opened(number, lock.open_by_keyholder(&answer).map_err(words::refusal));
-                }
+                let Some(lock) = self.lock(&number) else { return };
+                let answer = self.ui.answer.clone();
+                self.with_asker(move |st, _, asker| {
+                    st.opened(number, lock.open_by_keyholder(&answer, &asker.secret).map_err(words::refusal));
+                });
             }
             Action::ShowInFolder(number) => {
                 if let Some(path) = self.file(&number)
@@ -580,7 +612,7 @@ impl TimeLock {
                     st.ui.holder = match secret {
                         Ok(Some(secret)) => Holder::Has(secret),
                         Ok(None) => Holder::None,
-                        Err(()) => Holder::Unknown,
+                        Err(_) => Holder::Unknown,
                     }
                 })
             });
@@ -645,8 +677,8 @@ impl TimeLock {
                 });
             }
             "keyholder" => {
-                let request = self.ui.locks.iter().filter_map(|entry| entry.lock.as_ref()?.request()).next();
-                self.ui.request = request.unwrap_or_default();
+                let request = |asker| self.ui.locks.iter().find_map(|entry| entry.lock.as_ref()?.request(&asker));
+                self.ui.request = theirs.and_then(request).unwrap_or_default();
             }
             _ => {
                 self.ui.text = Zeroizing::new("Do not open before the holidays.".to_owned());

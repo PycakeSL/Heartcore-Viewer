@@ -19,7 +19,7 @@ mod ui;
 mod work;
 
 use aurora_i18n::tr;
-use aurora_timelock::{EXTENSION, Lock, Opened, net, words};
+use aurora_timelock::{EXTENSION, Lock, Opened, net, store::Asker, words};
 use std::{
     num::NonZeroU32,
     path::{Path, PathBuf},
@@ -34,14 +34,22 @@ use winit::{
     window::{Window, WindowId},
 };
 use work::{End, Work};
-use zeroize::Zeroizing;
 
 /// What a thread of its own brings back.
 enum News {
     File(PathBuf),
     Key(Result<net::Found, &'static str>),
+    /// What reads the keyholder's answers, for one of the two buttons.
+    Asker(Option<Asker>, Keyholder),
     /// A dialog that was closed.
     Nothing,
+}
+
+/// What is asked of the keyholder.
+#[derive(Clone, Copy)]
+enum Keyholder {
+    Ask,
+    Open,
 }
 
 struct App {
@@ -50,6 +58,7 @@ struct App {
     work: Option<Work>,
     /// Goes on after a restart of the computer, for as long as the work runs.
     again: Option<system::OpenAgain>,
+    asker: Option<Asker>,
     context: egui::Context,
     painter: painter::Painter,
     window: Option<Arc<Window>>,
@@ -138,6 +147,35 @@ impl App {
         }
     }
 
+    /// The password store gives the secret the first time: it may ask the user
+    /// something, so another thread waits for it.
+    fn with_asker(&mut self, what: Keyholder) {
+        self.model.problem = None;
+        let known = self.asker.clone();
+        self.model.asking = true;
+        self.ask(move || News::Asker(known.or_else(Asker::of_this_computer), what));
+    }
+
+    fn keyholder(&mut self, asker: &Asker, what: Keyholder) {
+        let Some(lock) = &self.model.lock else { return };
+        match what {
+            Keyholder::Ask => {
+                if let Some(request) = asker.secret.card().and_then(|card| lock.request(&card)) {
+                    self.context.copy_text(request);
+                    self.model.asked = Some(if asker.kept {
+                        tr!("timelock-ask-copied")
+                    } else {
+                        tr!("timelock-ask-not-kept")
+                    });
+                }
+            }
+            Keyholder::Open => {
+                let result = lock.open_by_keyholder(&self.model.answer, &asker.secret);
+                self.opened(result);
+            }
+        }
+    }
+
     fn act(&mut self, action: Action) {
         match action {
             Action::Choose => self.ask(|| {
@@ -151,13 +189,8 @@ impl App {
                     self.model.asking = true;
                 }
             }
-            Action::OpenByKeyholder => {
-                let answer = Zeroizing::new(std::mem::take(&mut self.model.answer));
-                if let Some(lock) = &self.model.lock {
-                    let result = lock.open_by_keyholder(&answer);
-                    self.opened(result);
-                }
-            }
+            Action::AskKeyholder => self.with_asker(Keyholder::Ask),
+            Action::OpenByKeyholder => self.with_asker(Keyholder::Open),
             Action::StartOver => match work::start_over(&self.model.path) {
                 Ok(()) => self.act(Action::Start),
                 Err(_) => self.model.problem = Some(tr!("unlock-not-saved")),
@@ -234,6 +267,11 @@ impl App {
                     }
                 }
                 News::Key(Err(problem)) => self.model.problem = Some(problem),
+                News::Asker(Some(asker), what) => {
+                    self.keyholder(&asker, what);
+                    self.asker = Some(asker);
+                }
+                News::Asker(None, _) => self.model.problem = Some(tr!("timelock-error-system")),
                 News::Nothing => {}
             }
         }
@@ -408,6 +446,7 @@ fn run() -> anyhow::Result<()> {
         news: None,
         work: None,
         again: None,
+        asker: None,
         context,
         painter: Default::default(),
         window: None,

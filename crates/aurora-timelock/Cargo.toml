@@ -22,6 +22,8 @@ base64 = "0.23.1"
 blst = { version = "0.3.17", features = ["portable"] }
 # the dates in the computer's own time (words.rs); already in the tree
 chrono = "0.4.45"
+# the computer's password store (store.rs); already in the viewer
+keyring = "4"
 log = "0.4.34"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
 serde = { version = "1.0.229", features = ["derive"] }
