@@ -368,6 +368,8 @@ By program:
   method, open correctly;
 - a file does not open with the key of the round before its date;
 - a wrong, damaged or fake key is refused; so is each changed field;
+- a file changed on purpose (an earlier date, the parts of a lock that is open, a
+  shorter safety unlock, another keyholder) opens nothing earlier;
 - a wrong bit in a puzzle, its answer or its steps is found before the text is
   cleared;
 - small puzzles (a few seconds) solve to the maker's result; stopping, resuming

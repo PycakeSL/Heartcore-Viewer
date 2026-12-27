@@ -753,6 +753,52 @@ pub(crate) mod tests {
         assert_eq!(Lock(raw).opens(), beacon::time_of(1000));
     }
 
+    /// Someone who has the file, this source and every tool, before the date.
+    #[test]
+    fn a_file_changed_on_purpose_opens_nothing_earlier() {
+        let (holder, thief) = (Secret::make().unwrap(), Secret::make().unwrap());
+        let rules = Rules {
+            keyholder: holder.card(),
+            ..rules(0)
+        };
+        let lock = Lock::with_steps("text", &rules, (1001, None, 1001), 500).unwrap();
+        // with a sum of its own, so that nothing shows
+        let changed = |change: &dyn Fn(&mut Raw)| {
+            let mut raw = lock.0.clone();
+            change(&mut raw);
+            raw.sum = raw.total();
+            let lock = Lock::read(Lock(raw).write().as_bytes()).unwrap();
+            assert!(lock.intact());
+            lock
+        };
+        let by_date = |lock: &Lock| lock.open_by_date(&round_1000()).unwrap_err();
+        // its date moved to a moment that has passed
+        let earlier = changed(&|raw| (raw.date.round, raw.opens) = (1000, beacon::time_of(1000)));
+        assert_eq!(by_date(&earlier), Error::WrongKey);
+        // the date of a lock that is open, or the safety unlock's key, in its place
+        let open = quick("other", None);
+        let mixed = changed(&|raw| (raw.date, raw.opens) = (open.0.date.clone(), open.0.opens));
+        assert!(mixed.fits(&round_1000()));
+        assert_eq!(by_date(&mixed), Error::WrongKey);
+        let crossed = changed(&|raw| {
+            (raw.date, raw.opens) = (open.0.date.clone(), open.0.opens);
+            raw.date.key = raw.safety.key;
+        });
+        assert_eq!(by_date(&crossed), Error::WrongKey);
+        // a shorter safety unlock
+        for steps in [1, 499] {
+            let short = changed(&|raw| raw.safety.steps = steps);
+            let mut solver = Solver::new(&short.puzzle()).unwrap();
+            solver.run(u64::MAX);
+            assert_eq!(short.open_by_puzzle(&solver.answer().unwrap()).unwrap_err(), Error::WrongKey);
+        }
+        // the thief as its keyholder
+        let mark = thief.card().unwrap().mark();
+        let theirs = changed(&|raw| raw.keyholder.iter_mut().for_each(|part| part.card = mark));
+        let request = Request::read(&theirs.request(&thief.card().unwrap()).unwrap()).unwrap();
+        assert!(thief.is_for(&request) && !thief.can_answer(&request) && thief.answer(&request).is_none());
+    }
+
     #[test]
     fn a_password_does_not_show_its_length() {
         let size = |text: &str| quick(text, None).0.text.len();
