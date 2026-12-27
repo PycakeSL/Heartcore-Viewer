@@ -1467,12 +1467,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         rlva_rows(ui, p, action);
     });
     menu::command(ui, p, "common-help").submenu("help-circle-filled", aurora_i18n::tr!("common-help"), true, |ui| {
-        // menu_viewer.xml: Check Grid status before the reports
-        let grid_status = aurora_i18n::tr!("toolbar-command-grid-status");
-        let tower = "building-broadcast-tower-filled";
-        menu::identified(ui, "grid_status", |ui| {
-            flip_window(ui, p, tower, grid_status, super::grid_status::WINDOW, &mut panels.grid_status)
-        });
         if menu::command(ui, p, "report-abuse-title").item("flag-filled", aurora_i18n::tr!("report-abuse-title")) {
             *action = BarAction::ReportAbuse;
         }
@@ -1892,7 +1886,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "group_titles" => toggle(super::group_titles::WINDOW, &mut panels.group_titles),
         // Floater.Toggle fs_wearable_favorites
         "wearable_favorites" => toggle(super::appearance::wearable_favorites::WINDOW, &mut panels.wearable_favorites),
-        "gridstatus" => toggle(super::grid_status::WINDOW, &mut panels.grid_status),
         // ToggleWebBrowser: the browser window on the home page, or closed
         "webbrowser" => toggle(super::web_browser::WINDOW, &mut panels.web_browser),
         // Floater.Toggle destinations: the grid's Destination Guide
@@ -2012,7 +2005,6 @@ fn command_active(cmd: &str, panels: &Panels, flying: bool, seated: bool, mousel
         "assetblacklist" => panels.asset_blacklist,
         "group_titles" => panels.group_titles,
         "wearable_favorites" => panels.wearable_favorites,
-        "gridstatus" => panels.grid_status,
         "webbrowser" => panels.web_browser,
         "destinations" => panels.destinations,
         "voice" => panels.voice_controls,
@@ -2724,13 +2716,7 @@ pub(crate) fn toolbar_row(
             usable,
             look,
             count,
-            // the Grid status button flashes on a new entry of the feed
-            // (LLFloaterGridStatus::getGridStatusRSSCoro, flashCommand)
-            match b.command.as_str() {
-                "conversations" => row.flash,
-                "gridstatus" => toolbar.grid_status_flash,
-                _ => 0.0,
-            },
+            if b.command == "conversations" { row.flash } else { 0.0 },
             rlva_locked,
         );
         rects.push(response.rect);
@@ -3132,7 +3118,6 @@ mod tests {
             ("wearable_favorites", super::super::appearance::wearable_favorites::WINDOW, |p| {
                 p.wearable_favorites
             }),
-            ("gridstatus", super::super::grid_status::WINDOW, |p| p.grid_status),
             ("webbrowser", super::super::web_browser::WINDOW, |p| p.web_browser),
             ("destinations", super::super::destinations::WINDOW, |p| p.destinations),
             ("beacons", super::super::beacons::WINDOW, |p| p.beacons),

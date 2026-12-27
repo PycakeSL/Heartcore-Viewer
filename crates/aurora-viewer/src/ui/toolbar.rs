@@ -194,9 +194,6 @@ pub struct ToolbarUi {
     /// through a screen edge, lights and shows it again.
     pub interface_hidden: bool,
     pub movelock_status: String,
-    /// The violet of the Grid status button's flash (0: none), given by
-    /// the app on a new entry of the grid's status feed.
-    pub grid_status_flash: f32,
     /// Whether nearby chat flashes the Conversations button (given by the
     /// app), for that button's menu, and the choice made there (taken by
     /// the app).

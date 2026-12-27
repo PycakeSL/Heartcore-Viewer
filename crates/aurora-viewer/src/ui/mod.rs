@@ -70,7 +70,6 @@ mod frame_output_guard;
 pub mod friend_prompt;
 pub mod gestures;
 pub(crate) mod give_drop;
-pub mod grid_status;
 pub mod group_profile;
 pub mod group_titles;
 pub mod hover_height;
@@ -209,8 +208,6 @@ pub struct Panels {
     pub asset_blacklist: bool,
     /// "Experiences" (Me menu): the agent's experiences by tab.
     pub experiences: bool,
-    /// "Grid status" (Help menu, toolbar): the grid's incidents.
-    pub grid_status: bool,
     /// The built-in web browser (toolbar `webbrowser`).
     pub web_browser: bool,
     /// The Destination Guide (toolbar `destinations`, World › Destinations).
@@ -283,7 +280,6 @@ impl Panels {
             avatar_render_settings: false,
             asset_blacklist: false,
             experiences: false,
-            grid_status: false,
             web_browser: false,
             destinations: false,
             phototools: false,

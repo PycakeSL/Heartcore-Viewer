@@ -101,7 +101,6 @@ pub const COMMANDS: &[Command] = commands![
     "destinations", "map-2", "toolbar-command-destinations";
     "picks", "heart-filled", "toolbar-command-picks";
     "RFO", "user-check", "toolbar-command-friends-only";
-    "gridstatus", "building-broadcast-tower-filled", "toolbar-command-grid-status";
     "voice", "Command_Voice_Icon", "toolbar-command-voice";
     "quickprefs", "adjustments-filled", "toolbar-command-quickprefs";
     "graphics_preferences", "settings-filled", "ui-bars-graphics-preferences";
@@ -158,6 +157,7 @@ const RETIRED: &[&str] = &[
     "face_nearest_avatar",
     "favorites",
     "flickr",
+    "gridstatus",
     "ik_edit",
     "inventory_dual",
     "location_bar",
@@ -190,6 +190,7 @@ const RETIRED: &[&str] = &[
     "menu:common-build/ik-edit-title",
     "menu:common-build/poser-title",
     "menu:common-help/bug-title",
+    "menu:common-help/grid_status",
     "menu:common-help/ui-bars-wiki",
     "menu:common-help/update-check",
     "menu:common-me/tracker",

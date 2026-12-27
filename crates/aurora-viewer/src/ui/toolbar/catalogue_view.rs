@@ -97,7 +97,7 @@ pub(super) fn category(command: &str) -> Category {
         | "huds"
         | "gaming_mode" => Interface,
         "beacons" | "settings_debug" | "soundexplorer" | "assetblacklist" | "omnifilter" | "RFO" => Advanced,
-        "reporter" | "gridstatus" | "howto" => Help,
+        "reporter" | "howto" => Help,
         _ => Custom,
     }
 }
@@ -145,7 +145,6 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:common-advanced/quickprefs" => "quickprefs",
         "menu:common-advanced/gaming_mode" => "gaming_mode",
         "menu:common-help/report-abuse-title" => "reporter",
-        "menu:common-help/grid_status" => "gridstatus",
         "menu:common-advanced/debug-settings" => "settings_debug",
         _ => return None,
     })

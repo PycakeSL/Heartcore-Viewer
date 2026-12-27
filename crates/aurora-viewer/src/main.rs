@@ -50,7 +50,6 @@ mod gestures;
 mod gpu_driver;
 mod gpu_load;
 mod graphics_presets;
-mod grid_status;
 mod high_contrast;
 mod hover_parcels;
 mod imports;

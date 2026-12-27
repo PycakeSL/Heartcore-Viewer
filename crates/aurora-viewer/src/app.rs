@@ -285,7 +285,6 @@ pub(crate) use gpu_stall::withdraw_all as withdraw_gpu_notices;
 mod debug_settings;
 mod draw_stepping;
 mod graphics_start;
-mod grid_status;
 mod group_chat_moderation;
 mod group_titles;
 mod hover_height;
@@ -988,12 +987,6 @@ pub struct App {
     voice_controls_ui: ui::voice_controls::VoiceControlsUi,
     /// The Omnifilter Rules Editor (`ui/omnifilter.rs`).
     omnifilter_ui: ui::omnifilter::OmnifilterUi,
-    /// Help › Grid status: the grid's feed (`app/grid_status.rs`), whether
-    /// its button stands on a toolbar, and whether the window was open
-    /// last frame.
-    grid_status: crate::grid_status::GridStatus,
-    grid_status_listed: bool,
-    grid_status_was_open: bool,
     /// The toolbar's pose stand (`app/pose_stand.rs`).
     pose_stand: crate::pose_stand::Stand,
     /// The conversation log's window (`app/conversation_log.rs`).
@@ -2274,9 +2267,6 @@ impl App {
             group_titles_ui: Default::default(),
             voice_controls_ui: Default::default(),
             omnifilter_ui: Default::default(),
-            grid_status: Default::default(),
-            grid_status_listed: false,
-            grid_status_was_open: false,
             pose_stand: Default::default(),
             conversation_log_ui: Default::default(),
             about: Default::default(),
@@ -17909,23 +17899,15 @@ impl App {
                         demo_toolbar = Some(t);
                     }
                 }
-                // AURORA_DEMO_GRID_STATUS / AURORA_DEMO_POSE_STAND: the Grid
-                // status or the Pose stand button at the end of the bottom
-                // bar, for this run only
-                let demo_command = if crate::demo::grid_status::mode().is_some() {
-                    Some("gridstatus")
-                } else {
-                    crate::demo::pose_stand::mode().map(|_| "pose_stand")
-                };
-                if self.demo
-                    && let Some(command) = demo_command
-                {
+                // AURORA_DEMO_POSE_STAND: the Pose stand button at the end of
+                // the bottom bar, for this run only
+                if self.demo && crate::demo::pose_stand::mode().is_some() {
                     let layout = self.dock_layout.of(layout).clone();
                     let mut t = demo_toolbar
                         .take()
                         .unwrap_or_else(|| self.settings.toolbar.clone().unwrap_or_default());
                     let mut buttons = t.buttons(&layout).to_vec();
-                    if let Some(c) = ui::toolbar::COMMANDS.iter().find(|c| c.id == command)
+                    if let Some(c) = ui::toolbar::COMMANDS.iter().find(|c| c.id == "pose_stand")
                         && !buttons.iter().any(|b| b.command == c.id)
                     {
                         buttons.push(ui::skin::ToolButton {
@@ -17950,9 +17932,6 @@ impl App {
                 // the inventory items that are buttons, and the one on its way
                 toolbar_items::frame(&ctx, &mut self.toolbar_ui, toolbar_settings, &self.world);
                 tb = crate::frame_profile::step("bars_items", tb);
-                // the feed is polled while its button stands on the toolbar
-                // (LLFloaterGridStatus::checkGridStatusRSS, hasCommand)
-                self.grid_status_listed = toolbar_settings.placed("gridstatus", bar_layout);
                 self.chat_ui.keep_focus = self.settings.chat_keep_focus;
                 // the chat fields' suggestions (#980); the residents around
                 // only while a nearby field lists or predicts them
@@ -19306,7 +19285,6 @@ impl App {
                 self.sound_explorer_window(&ctx, &p);
                 self.animation_explorer_window(&ctx, &p);
                 self.avatar_render_settings_window(&ctx, &p);
-                self.grid_status_window(&ctx, &p);
                 self.pose_stand_window(&ctx, &p);
                 self.omnifilter_ui.show(
                     &ctx,
