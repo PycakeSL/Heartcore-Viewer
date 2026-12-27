@@ -74,8 +74,6 @@ pub enum BarAction {
     DefaultPermissions,
     /// The RLVa menu: the window on one of its tabs.
     RlvaTab(super::rlva::Tab),
-    /// The RLVa menu: Preferences › RLVa.
-    RlvaPreferences,
     /// Same import chooser toggle as the configurable Import shortcut.
     Import,
     ImportType(crate::imports::Choice),
@@ -482,8 +480,7 @@ pub(super) fn balance_menu(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, acti
     }
 }
 
-/// The RLVa menu's rows, in the main menu: the tabs of the RLVa window,
-/// then its preferences.
+/// The RLVa menu's rows, in the main menu: the tabs of the RLVa window.
 fn rlva_rows(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction) {
     use super::rlva::Tab;
     for (key, icon, label, tab) in [
@@ -516,10 +513,6 @@ fn rlva_rows(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction) {
         if menu::command(ui, p, key).item(icon, label) {
             *action = BarAction::RlvaTab(tab);
         }
-    }
-    menu::separator(ui, p);
-    if menu::command(ui, p, "rlva-menu-preferences").item("settings-filled", aurora_i18n::tr!("rlva-menu-preferences")) {
-        *action = BarAction::RlvaPreferences;
     }
 }
 
@@ -1392,7 +1385,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
     });
     if advanced {
         menu::command(ui, p, "common-advanced").submenu("adjustments-filled", aurora_i18n::tr!("common-advanced"), true, |ui| {
-            window_entry(ui, p, panels, action, "quickprefs");
             command_entry(ui, p, panels, action, "gaming_mode", Some(st.toggles.gaming_mode));
             // Advanced.ShowDebugSettings
             let debug_settings = aurora_i18n::tr!("toolbar-command-debug-settings");

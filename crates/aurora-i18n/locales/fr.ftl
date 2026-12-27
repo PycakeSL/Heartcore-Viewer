@@ -10169,7 +10169,6 @@ rlva-debug-commands = Journaliser les commandes RLVa reçues
 rlva-debug-commands-hint = Conserver un journal de session limité dans la console RLVa, avec les commandes traitées, en attente et refusées. Désactivé par défaut.
 rlva-debug-hide = Masquer les entrées répétées ou déjà retirées
 rlva-debug-hide-hint = Omettre du journal reçu les restrictions répétées et les retraits de restrictions absentes. Les commandes de la console gardent leur retour.
-rlva-menu-preferences = Préférences RLVa
 rlva-tools-title = Outils RLVa
 rlva-tools-hint = Examiner les restrictions, les exceptions, les modificateurs, les verrouillages d’inventaire et la console locale. Fermer ces outils libère seulement les restrictions de la console.
 rlva-tools-open = Ouvrir les outils RLVa

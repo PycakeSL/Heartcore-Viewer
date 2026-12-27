@@ -204,6 +204,7 @@ const RETIRED: &[&str] = &[
     "menu:common-world/ui-bars-immersive-hide-tags",
     "menu:common-world/ui-bars-reset-camera-esc",
     "menu:ui-bars-communicate/gesture-title",
+    "menu:ui-options-rlva/rlva-menu-preferences",
     "menu:ui-options-rlva/rlva-selftest",
 ];
 

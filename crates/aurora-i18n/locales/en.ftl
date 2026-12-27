@@ -10154,7 +10154,6 @@ rlva-debug-commands = Log received RLVa commands
 rlva-debug-commands-hint = Keep a bounded session log in the RLVa console, with processed, queued and rejected command feedback. Off by default.
 rlva-debug-hide = Hide duplicate and unset debug entries
 rlva-debug-hide-hint = Omit repeated restrictions and removals of absent restrictions from the received-command log. Console commands retain their feedback.
-rlva-menu-preferences = RLVa preferences
 rlva-tools-title = RLVa tools
 rlva-tools-hint = Inspect restrictions, exceptions, modifiers, inventory locks and a local command console. Closing these tools releases only the console's restrictions.
 rlva-tools-open = Open RLVa tools
