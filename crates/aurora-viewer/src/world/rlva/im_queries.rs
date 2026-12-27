@@ -21,10 +21,7 @@
 //! RlvHandler::processIMQuery/onIMQueryListResponse and RlvFloaterBehaviours
 //! formatting (rlvhandler.cpp / rlvfloaters.cpp, originally LGPL 2.1).
 use super::{
-    super::{
-        World,
-        notifications::{Data, Kind, NameTarget, Response},
-    },
+    super::World,
     VERSION,
     legacy_strings::{Remote, remote},
 };
@@ -34,7 +31,6 @@ use uuid::Uuid;
 #[derive(Default)]
 pub struct Queries {
     pub close: Vec<Uuid>,
-    pub remember: bool,
     /// IMs whose text was settled when written (`rlva_send_as_decided`):
     /// recipient, dialog, text.
     pub(crate) decided: Vec<(Uuid, u8, String)>,
@@ -95,14 +91,8 @@ impl World {
                 }
                 return true;
             }
-            if !self.rlva.preferences.im_queries {
-                return false;
-            }
             self.rlva_im_reply(from, remote(Remote::StopImNoSession), true);
             return true;
-        }
-        if !self.rlva.preferences.im_queries {
-            return false;
         }
         if im.message == "@version" {
             self.rlva_im_reply(from, VERSION, true);
@@ -113,24 +103,9 @@ impl World {
             "@except" => true,
             _ => return false,
         };
-        // RlvHandler::processIMQuery: one RLVaListRequested notification per
-        // query, however many are already waiting
-        if self.rlva.preferences.im_queries_auto_share {
-            self.rlva_im_list(from, exceptions);
-        } else {
-            let name = if self.rlva_can_name(from) {
-                im.from_name.as_str()
-            } else {
-                self.rlva_anonymous(from).display_name.as_str()
-            };
-            let id = self.notifications.push(
-                Kind::Permissions,
-                aurora_i18n::tr!("rlva-im-query-title"),
-                aurora_i18n::tr!("rlva-im-query-body", name = name),
-                Data::RlvaQuery { from, exceptions },
-            );
-            self.notifications.link_name(id, name, NameTarget::Avatar(from));
-        }
+        // (RlvHandler::processIMQuery asks with RLVaListRequested; the lists
+        // are always shared here, as "Always" answers there)
+        self.rlva_im_list(from, exceptions);
         true
     }
 
@@ -215,25 +190,6 @@ impl World {
             .group(&id)
             .map(|group| group.name.clone())
             .or_else(|| self.search.groups.get(&id).map(|group| group.name.clone()))
-    }
-
-    /// RlvHandler::onIMQueryListResponse answers whatever the IM query
-    /// setting became since the question; RLVa turned off in the session
-    /// (Aurora only) leaves nothing to list.
-    pub(crate) fn rlva_answer_im_query(&mut self, from: Uuid, exceptions: bool, response: &Response) {
-        if !self.rlva.enabled() {
-            return;
-        }
-        match response {
-            Response::Accept | Response::Button(0 | 1) => {
-                if matches!(response, Response::Button(1)) {
-                    self.rlva.preferences.im_queries_auto_share = true;
-                    self.rlva.im.remember = true;
-                }
-                self.rlva_im_list(from, exceptions);
-            }
-            _ => self.rlva_im_reply(from, remote(Remote::ListDeny), true),
-        }
     }
 }
 
@@ -325,80 +281,27 @@ mod tests {
     }
 
     #[test]
-    fn rlva_im_list_requires_consent_and_separates_exceptions() {
+    fn rlva_im_list_is_shared_without_a_question_and_separates_exceptions() {
         let mut world = world();
         let target = Uuid::from_u128(3);
         world.social.avatar_names.on_legacy(target, "Test", "Resident");
         command(&mut world, &format!("@fly=n,recvchat=n,recvchat:{target}=n,sendim=n"));
+        let notices = world.notifications.list.len();
         query(&mut world, "@list", false);
-        query(&mut world, "@list", false);
-        assert!(world.rlva.out.is_empty());
-        // RlvHandler::processIMQuery: one question per query
-        let ids: Vec<_> = world
-            .notifications
-            .list
-            .iter()
-            .filter(|n| matches!(n.data, Data::RlvaQuery { .. }))
-            .map(|n| n.id)
-            .collect();
-        assert_eq!(ids.len(), 2);
-        for id in ids {
-            world.respond_notification(id, Response::Decline);
-            assert!(
-                matches!(world.rlva.out.pop(), Some(NetCommand::ImReply { busy: true, message, .. }) if message == remote(Remote::ListDeny))
-            );
-        }
-        query(&mut world, "@list", false);
-        let id = world
-            .notifications
-            .list
-            .iter()
-            .find(|n| matches!(n.data, Data::RlvaQuery { .. }))
-            .unwrap()
-            .id;
-        world.respond_notification(id, Response::Accept);
-        let text = world
-            .rlva
-            .out
-            .iter()
-            .filter_map(|command| match command {
-                NetCommand::ImReply { message, busy: false, .. } => Some(message.as_str()),
-                _ => None,
-            })
-            .collect::<String>();
+        let text = replies(&world);
         assert!(text.contains("  -> fly\n") && text.starts_with(VERSION));
         assert!(!text.contains(&format!("recvchat:{target}")));
         world.rlva.out.clear();
         query(&mut world, "@except", false);
-        let id = world
-            .notifications
-            .list
-            .iter()
-            .find(|n| matches!(n.data, Data::RlvaQuery { .. }))
-            .unwrap()
-            .id;
-        world.respond_notification(id, Response::Button(1));
-        assert!(world.rlva.preferences.im_queries_auto_share && world.rlva.im.remember);
-        let text = world
-            .rlva
-            .out
-            .iter()
-            .filter_map(|command| match command {
-                NetCommand::ImReply { message, busy: false, .. } => Some(message.as_str()),
-                _ => None,
-            })
-            .collect::<String>();
+        let text = replies(&world);
         assert!(text.contains(&format!("recvchat:{target}")) && text.contains("  [Test"));
         assert!(!text.contains("  -> fly\n"));
-        world.rlva.out.clear();
-        query(&mut world, "@list", false);
-        assert!(!world.rlva.out.is_empty() && !world.notifications.list.iter().any(|n| matches!(n.data, Data::RlvaQuery { .. })));
+        assert_eq!(world.notifications.list.len(), notices, "no question is asked");
     }
 
     #[test]
-    fn rlva_stopim_closes_only_a_restricted_session_even_with_queries_disabled() {
+    fn rlva_stopim_closes_only_a_restricted_session() {
         let mut world = world();
-        world.rlva.preferences.im_queries = false;
         world.social.session_mut(PERSON);
         command(&mut world, "@startim=n");
         query(&mut world, "@stopim", false);
@@ -407,14 +310,8 @@ mod tests {
         assert!(matches!(world.rlva.out.last(), Some(NetCommand::ImReply { busy: true, .. })));
         world.rlva.im.close.clear();
         world.rlva.out.clear();
+        world.social.session_mut(PERSON);
         command(&mut world, "@clear");
-        query(&mut world, "@stopim", false);
-        assert!(
-            world.social.has_session(&PERSON),
-            "with no startim restriction a disabled query remains an ordinary message"
-        );
-        assert!(world.rlva.out.is_empty());
-        world.rlva.preferences.im_queries = true;
         query(&mut world, "@stopim", false);
         assert!(world.social.has_session(&PERSON) && matches!(world.rlva.out.last(), Some(NetCommand::ImReply { busy: true, .. })));
         world.rlva.configure(false);
@@ -422,30 +319,18 @@ mod tests {
     }
 
     #[test]
-    fn rlva_im_queries_keep_friend_and_block_filters_and_disabling_cancels_a_pending_answer() {
+    fn rlva_im_queries_keep_friend_and_block_filters() {
         let mut world = world();
         world.status.cfg.friends_only = true;
-        query(&mut world, "@version", false);
-        assert!(world.rlva.out.is_empty());
-        world.status.cfg.friends_only = false;
         query(&mut world, "@list", false);
-        assert!(world.notifications.list.iter().any(|n| matches!(n.data, Data::RlvaQuery { .. })));
+        assert!(replies(&world).is_empty());
+        world.status.cfg.friends_only = false;
         world.block(PERSON, "Demo Resident", crate::world::mutes::MuteType::Agent).unwrap();
-        assert!(!world.notifications.list.iter().any(|n| matches!(n.data, Data::RlvaQuery { .. })));
-        query(&mut world, "@version", false);
-        assert!(world.rlva.out.is_empty());
+        query(&mut world, "@list", false);
+        assert!(replies(&world).is_empty(), "a blocked resident learns nothing");
         world.unblock(PERSON, "Demo Resident", 0);
         query(&mut world, "@list", false);
-        let id = world
-            .notifications
-            .list
-            .iter()
-            .find(|n| matches!(n.data, Data::RlvaQuery { .. }))
-            .unwrap()
-            .id;
-        world.rlva.configure(false);
-        world.respond_notification(id, Response::Accept);
-        assert!(world.rlva.out.is_empty());
+        assert!(replies(&world).starts_with(VERSION));
     }
 
     #[test]
@@ -481,7 +366,6 @@ mod tests {
         let mut world = world();
         let target = Uuid::from_u128(3);
         world.social.avatar_names.on_legacy(target, "Test", "Smith");
-        world.rlva.preferences.im_queries_auto_share = true;
         command(&mut world, &format!("@sendim=n,fly=n,recvchat:{target}=n"));
         query(&mut world, "@list", false);
         assert_eq!(
@@ -494,28 +378,5 @@ mod tests {
             replies(&world),
             format!("{VERSION}\n\n{ISSUER}:\n  -> recvchat:{target}  [test.smith]\n")
         );
-    }
-
-    /// RlvHandler::processIMQuery asks once per query, however many wait,
-    /// and onIMQueryListResponse answers even once the IM query setting is
-    /// off.
-    #[test]
-    fn rlva_im_list_questions_are_never_merged_capped_or_cancelled_by_the_setting() {
-        let mut world = world();
-        for _ in 0..40 {
-            query(&mut world, "@list", false);
-        }
-        let ids: Vec<_> = world
-            .notifications
-            .list
-            .iter()
-            .filter(|n| matches!(n.data, Data::RlvaQuery { .. }))
-            .map(|n| n.id)
-            .collect();
-        assert_eq!(ids.len(), 40);
-        assert!(world.rlva.out.is_empty(), "no automatic refusal");
-        world.rlva.preferences.im_queries = false;
-        world.respond_notification(ids[0], Response::Accept);
-        assert!(replies(&world).starts_with(VERSION));
     }
 }

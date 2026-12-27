@@ -6101,11 +6101,6 @@ impl World {
     /// Answer a notification: messages to send and a URL to open.
     pub fn respond_notification(&mut self, id: u64, r: notifications::Response) -> (Vec<aurora_net::NetCommand>, Option<String>) {
         let data = self.notifications.list.iter().find(|n| n.id == id).map(|n| n.data.clone());
-        if let Some(notifications::Data::RlvaQuery { from, exceptions }) = data {
-            self.rlva_answer_im_query(from, exceptions, &r);
-            self.notifications.respond(id, r, |_| Uuid::nil(), Uuid::nil());
-            return (Vec::new(), None);
-        }
         // the experience's profile opens over its question, which stays
         if let notifications::Response::OpenExperience(experience) = r {
             self.experiences.open_profile(experience);

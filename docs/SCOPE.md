@@ -163,6 +163,7 @@ drops its changes to them.
 | "Allow environment locks" (RLVa) | always on: a script may lock the sky and the light |
 | "Allow temporary RLV attachments" (RLVa) | always on: a temporary attachment controls like any other; the experience rating and the blocked experiences stay choices |
 | "Allow inventory gifts to #RLV" (RLVa) | always on: a folder given for `#RLV` goes there once accepted |
+| "Answer RLVa queries in private messages", "Share restriction lists without asking again" (RLVa) | always on: `@version`, `@list` and `@except` sent in a private message are answered, without a question |
 | RLVa self-test | the test of development builds that wore its own objects on the grid and wrote a report, with its menu entry; the automatic tests of the RLVa rules stay |
 | Region console of estate managers | the estate and region tools of Region / Estate |
 | Rendering types (switches that stop drawing the water, the sky, the avatars…) | "Hide particles" in World › Show more, and derender |

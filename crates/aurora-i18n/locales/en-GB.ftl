@@ -403,7 +403,6 @@ water-effects-absorption = Depth colour and underwater haze
 
 import-collision-analyzing = Analysing…
 
-rlva-im-queries-hint = Recognise @version, @stopim, @list and @except from online residents. Listing restrictions asks for permission.
 
 rlva-legacy-naming = Recognise legacy attachment folder names
 

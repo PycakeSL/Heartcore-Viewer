@@ -37,8 +37,6 @@ pub enum Remote {
     /// `blocked_tplurerequest_remote`: the busy reply to a teleport offer or
     /// request a restriction refuses.
     BlockedTeleport,
-    /// `imquery_list_deny`: @list or @except refused.
-    ListDeny,
     /// `imquery_list_suffix`: the last line of the @list reply.
     ListSuffix,
     /// `stopim_nosession`: @stopim when @startim does not hold.
@@ -65,7 +63,6 @@ fn english(key: Remote) -> &'static str {
             "The Resident you messaged is currently prevented from reading your instant messages at the moment, please try again later."
         }
         Remote::BlockedTeleport => "The Resident is currently prevented from accepting. Please try again later.",
-        Remote::ListDeny => "*** The other party respectfully requests you mind your own business (bunnies made me do it!)",
         Remote::ListSuffix => "(Use @except to see the list of active exceptions)",
         Remote::StopImNoSession => "*** The other party is not under a @startim restriction",
         Remote::StopImEndSession => "*** Session has been ended for the other party",
@@ -81,7 +78,6 @@ fn translated(language: &str, key: Remote) -> Option<&'static str> {
         ("az", BlockedSendIm) => "*** İM göndərənin klient tərəfindən bloklanıb",
         ("az", BlockedReceiveIm) => "Mesajı göndərdiyiniz sakin hazırda ani mesajlarınızı oxuya bilmir, sonra yenidən cəhd edin.",
         ("az", BlockedTeleport) => "Hazırda sakinə qəbul etmək qadağandır. Zəhmət olmasa bir az sonra yenə cəhd edin.",
-        ("az", ListDeny) => "*** Qarşı tərəf hörmətlə sizdən öz işinizlə məşğul olmağınızı xahiş edir (bunu mənə dovşanlar vadar etdi!)",
         ("az", ListSuffix) => "(Aktiv istisnaların siyahısını görmək üçün @except işarəsindən istifadə edin)",
         ("az", StopImNoSession) => "*** Qarşı tərəf @startim məhdudiyyəti altında deyil",
         ("az", StopImEndSession) => "*** Qarşı tərəf üçün sessiya bitdi",
@@ -93,9 +89,6 @@ fn translated(language: &str, key: Remote) -> Option<&'static str> {
             "Le résident auquel vous avez envoyé un IM est empêché de les lire pour le moment, veuillez réessayer plus tard."
         }
         ("fr", BlockedTeleport) => "Le résident est actuellement empêché d'accepter. Veuillez réessayer plus tard.",
-        ("fr", ListDeny) => {
-            "*** L'autre partie vous demande respectueusement de vous occuper de vos affaires. (les lapins m'ont fait faire ça !)"
-        }
         ("fr", ListSuffix) => "(Utilisez @except pour voir la liste des exceptions actives.)",
         ("fr", StopImNoSession) => "*** L'autre partie n'est pas soumise à une restriction @startim.",
         ("fr", StopImEndSession) => "*** La session a été terminée pour l'autre partie",
@@ -104,7 +97,6 @@ fn translated(language: &str, key: Remote) -> Option<&'static str> {
         ("ja", BlockedReceiveIm) => {
             "あなたがメッセージを送信した住民は、現在インスタントメッセージを読むことができません。お手数ですが、後でもう一度お試しください。"
         }
-        ("ja", ListDeny) => "※相手は、敬意を持って私を気にかけてくださいと要求しています。（バニーさんが私をそうさせたのです！）",
         // (sic: the Legacy Viewer's Japanese file names @excel)
         ("ja", ListSuffix) => "（有効な例外一覧を表示したい場合、@excelを使用します。）",
         ("ja", StopImNoSession) => "※他のパーティーは@startimによる制約を受けていません。",
@@ -117,7 +109,6 @@ fn translated(language: &str, key: Remote) -> Option<&'static str> {
         ("pl", BlockedTeleport) => {
             "Rezydent, któremu zaproponowałeś/aś teleport ma uniemożliwione odbieranie ich na tę chwilę, spróbuj później."
         }
-        ("pl", ListDeny) => "*** Druga strona grzecznie prosi o zajęcie się własnymi sprawami",
         ("pl", ListSuffix) => "(użyj @except aby zobaczyć listę aktywnych wyjątków)",
         ("pl", StopImNoSession) => "*** Druga strona nie jest ograniczona za pomocą @startim",
         ("pl", StopImEndSession) => "*** Sesja została zakończona dla drugiej osoby",
@@ -130,7 +121,6 @@ fn translated(language: &str, key: Remote) -> Option<&'static str> {
             "Житель, которому вы отправили сообщение, в данный момент не может читать ваши мгновенные сообщения, повторите попытку позже."
         }
         ("ru", BlockedTeleport) => "Резиденту в настоящее время запрещено принимать. Пожалуйста, попробуйте позже.",
-        ("ru", ListDeny) => "*** Другая сторона с уважением просит вас заняться своими делами (зайчики заставили меня это сделать!)",
         ("ru", ListSuffix) => "(Используйте @except, чтобы увидеть список активных исключений)",
         ("ru", StopImNoSession) => "*** Другая сторона не находится под ограничением @startim",
         ("ru", StopImEndSession) => "*** Сессия была закончена для другой стороны",
@@ -138,7 +128,6 @@ fn translated(language: &str, key: Remote) -> Option<&'static str> {
         ("zh", BlockedSendIm) => "*** 私聊已被發送者的檢視器阻止。",
         ("zh", BlockedReceiveIm) => "您聯繫的居民目前無法閱讀您的私聊，請稍後再試。",
         ("zh", BlockedTeleport) => "該居民目前無法接受，請稍後再試。",
-        ("zh", ListDeny) => "*** 對方恭敬地請求您不要過問（是兔子逼我這麼說的！）",
         ("zh", ListSuffix) => "（使用 @except 來檢視活躍的例外列表）",
         ("zh", StopImNoSession) => "*** 對方沒有受到 @startim 限制",
         ("zh", StopImEndSession) => "*** 已為對方結束會話",
@@ -155,11 +144,11 @@ mod tests {
         assert_eq!(remote_in("en", Remote::HiddenGeneric), "(Hidden)");
         assert_eq!(remote_in("fr", Remote::HiddenGeneric), "(Caché)");
         assert_eq!(
-            remote_in("ja", Remote::ListDeny),
-            "※相手は、敬意を持って私を気にかけてくださいと要求しています。（バニーさんが私をそうさせたのです！）"
+            remote_in("ja", Remote::StopImNoSession),
+            "※他のパーティーは@startimによる制約を受けていません。"
         );
         // a key the German file lacks, and a language with no file of its own
-        assert_eq!(remote_in("de", Remote::ListDeny), english(Remote::ListDeny));
+        assert_eq!(remote_in("de", Remote::ListSuffix), english(Remote::ListSuffix));
         assert_eq!(
             remote_in("de", Remote::BlockedSendIm),
             "*** IM wurde vom Viewer des Senders blockiert."

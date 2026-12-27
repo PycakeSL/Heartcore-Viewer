@@ -78,14 +78,13 @@ protocol, unchanged.
   Context menus, Contacts, People and notification reopening check before
   creating a session, so a rejected target cannot acquire that exemption.
 - Online private IM queries: exact @version, @stopim, @list and @except,
-  filtered by mute, spam and friends-only policy before recvim. Listing
-  restrictions or exceptions requires a native permission question by default;
-  sharing once, remembering consent and declining are distinct actions.
-  The remembered choice is a user preference. stopim closes an existing
-  startim-restricted conversation and its call even when optional queries are
-  disabled. Protocol replies bypass user IM locks, with bounded UTF-8 packets,
+  filtered by mute, spam and friends-only policy before recvim. They are always
+  answered, and the lists of restrictions and exceptions are sent without the
+  native question (as its remembered "Always" does): anyone who can message
+  the avatar may read them. stopim closes an existing startim-restricted
+  conversation and its call. Protocol replies bypass user IM locks, with bounded UTF-8 packets,
   busy/normal session fields and the offline-friend flag. Global disable drops
-  pending replies and questions; IMs never become object command sources.
+  pending replies; IMs never become object command sources.
 - Temporary attachments control like any other (RLVaEnableTemporaryAttachments,
   always on). Experience-origin controllers use the native minimum experience
   rating (Moderate) and the reference's default blocked-experience list.
@@ -479,10 +478,9 @@ folder search, a shared path finding a folder whose name holds `/` (old RLV
 kits named folders `/Fernis`), old/partial preference defaults, prefix modes,
 hidden locked presence replies and the exact nostrip scope. Native French enabled and
 English disabled captures show the inventory options and their disabled state.
-IM-query tests cover consent, deduplicated questions, exception formatting,
-remembered permission, friends/block/receive filters, session closure,
-disable cancellation, Unicode splitting and encoded busy/normal IM fields.
-Native EN/FR captures show the real consent card while IM locks are active.
+IM-query tests cover sharing without a question, exception formatting,
+friends/block/receive filters, session closure, Unicode splitting and encoded
+busy/normal IM fields.
 Rename tests cover baseline/new arrivals, preserving later manual names,
 no-modify folder creation and confirmed moves, bounded failures, reattachment
 and global-disable cancellation. The native French `rename` capture and log

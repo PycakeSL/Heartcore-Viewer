@@ -620,11 +620,6 @@ pub(super) fn card(
                         ));
                     }
                 }
-                Data::RlvaQuery { .. } => {
-                    buttons.push((aurora_i18n::tr!("rlva-im-share-once").into(), Response::Accept, true));
-                    buttons.push((aurora_i18n::tr!("rlva-im-share-always").into(), Response::Button(1), false));
-                    buttons.push((aurora_i18n::tr!("ui-notifications-decline").into(), Response::Decline, false));
-                }
                 // JoinGroupCanAfford: Join (the cost was named) or Cancel
                 Data::Group { confirming: true, .. } => {
                     buttons.push((aurora_i18n::tr!("ui-group-profile-join").into(), Response::Accept, true));

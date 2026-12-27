@@ -26,8 +26,6 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
-    pub im_queries: bool,
-    pub im_queries_auto_share: bool,
     /// Native selector: 0 none, 1 general, 2 moderate, 3 adult.
     pub experience_maturity: u8,
     pub blocked_experiences: String,
@@ -50,8 +48,6 @@ pub struct Preferences {
 impl Default for Preferences {
     fn default() -> Self {
         Self {
-            im_queries: true,
-            im_queries_auto_share: false,
             experience_maturity: 2,
             blocked_experiences: "bfe25fb4-222c-11e5-85a2-fa4c4ccaa202".into(),
             split_redirect_chat: false,

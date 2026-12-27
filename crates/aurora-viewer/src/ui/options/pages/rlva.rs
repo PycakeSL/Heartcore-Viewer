@@ -77,12 +77,6 @@ pub fn page(cx: &mut Cx) {
                     .changed()
             },
         );
-        cx.toggle(tr!("rlva-im-queries"), tr!("rlva-im-queries-hint"), &field!(rlva.im_queries));
-        cx.toggle(
-            tr!("rlva-im-auto-share"),
-            tr!("rlva-im-auto-share-hint"),
-            &field!(rlva.im_queries_auto_share),
-        );
         cx.toggle(tr!("rlva-shared-wear"), tr!("rlva-shared-wear-hint"), &field!(rlva.shared_wear));
         cx.greyed(cx.s.rlva.shared_wear);
         cx.toggle(tr!("rlva-auto-rename"), tr!("rlva-auto-rename-hint"), &field!(rlva.auto_rename));

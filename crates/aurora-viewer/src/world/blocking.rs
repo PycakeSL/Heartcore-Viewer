@@ -301,10 +301,7 @@ impl World {
             // and of the other prims of its linkset
             let mut list = std::mem::take(&mut self.notifications.list);
             list.retain(|n| match &n.data {
-                Data::Lure { from, .. }
-                | Data::TeleportRequest { from, .. }
-                | Data::Inventory { from, .. }
-                | Data::RlvaQuery { from, .. } => *from != id,
+                Data::Lure { from, .. } | Data::TeleportRequest { from, .. } | Data::Inventory { from, .. } => *from != id,
                 Data::Dialog { object, .. } | Data::TextBox { object, .. } => *object != id && self.object_block_root(object) != id,
                 Data::Permissions { task, .. } => *task != id && self.object_block_root(task) != id,
                 _ => true,

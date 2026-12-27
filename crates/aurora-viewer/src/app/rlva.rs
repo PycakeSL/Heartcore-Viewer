@@ -182,12 +182,6 @@ impl App {
 
     pub(super) fn update_rlva(&mut self) {
         self.demo_rlva();
-        if std::mem::take(&mut self.world.rlva.im.remember) {
-            self.settings.rlva.im_queries_auto_share = true;
-            if !self.demo {
-                self.settings.save();
-            }
-        }
         self.rlva_follow_login();
         let phase = self.rlva_phase();
         self.world.rlva_startup(phase, &self.settings.rlva, Instant::now());
