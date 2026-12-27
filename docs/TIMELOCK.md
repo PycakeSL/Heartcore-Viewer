@@ -95,6 +95,9 @@ For an emergency, or if the time network ever disappears.
 - The save before the last one is kept too, and a shorter one never takes the
   place of a longer one. When neither can be read, the Unlocker says so and asks:
   it never starts from zero by itself, and never deletes what it could not read.
+- **After a restart** (an update, a power cut), Windows opens the Unlocker again
+  when you sign in, and it goes on by itself. Pausing or closing it cancels that.
+  On Mac and Linux, open the file again and press **Go on**.
 - It uses one processor core at low priority, keeps the computer awake while it
   works, and pauses on battery unless told otherwise.
 - If the date passes while it works, it offers to open the file by the date.

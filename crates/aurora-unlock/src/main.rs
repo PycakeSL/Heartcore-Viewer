@@ -4,7 +4,10 @@
 //! the viewer, a login or a graphics card. By its date, by its keyholder's
 //! answer, or by the safety unlock's hours of work (`work.rs`).
 //!
-//! `heartcore-unlock [--language=<code>] [file]`
+//! `heartcore-unlock [--language=<code>] [--resume] [--on-battery] [file]`
+//!
+//! `--resume` goes on with the file's safety unlock at once: Windows opens it
+//! that way after a restart (`system::OpenAgain`).
 
 mod look;
 /// The viewer's painter for its own windows without a graphics card.
@@ -45,6 +48,8 @@ struct App {
     model: Model,
     news: Option<mpsc::Receiver<News>>,
     work: Option<Work>,
+    /// Goes on after a restart of the computer, for as long as the work runs.
+    again: Option<system::OpenAgain>,
     context: egui::Context,
     painter: painter::Painter,
     window: Option<Arc<Window>>,
@@ -61,8 +66,24 @@ fn now() -> u64 {
 }
 
 impl App {
-    fn load(&mut self, path: PathBuf) {
+    /// The work stops, and saves where it stands.
+    fn stop(&mut self) {
         self.work = None;
+        self.open_again();
+    }
+
+    /// Ask Windows to open this window again if it restarts during the work.
+    fn open_again(&mut self) {
+        // the old entry goes before the new one of the same name comes
+        self.again = None;
+        if let (Some(_), Some(lock)) = (&self.work, &self.model.lock) {
+            self.again = system::OpenAgain::new(&lock.number(), self.model.on_battery, &self.model.path);
+        }
+        self.model.again = self.again.is_some();
+    }
+
+    fn load(&mut self, path: PathBuf) {
+        self.stop();
         self.model = Model {
             on_battery: self.model.on_battery,
             ..Default::default()
@@ -107,7 +128,7 @@ impl App {
     fn opened(&mut self, result: Result<Opened, aurora_timelock::Error>) {
         match result {
             Ok(opened) => {
-                self.work = None;
+                self.stop();
                 self.model.safety = Safety::Stopped;
                 self.model.problem = None;
                 self.model.changed = opened.changed;
@@ -149,12 +170,14 @@ impl App {
                         Ok(work) => self.work = Some(work),
                         Err(_) => self.model.problem = Some(tr!("timelock-error-system")),
                     }
+                    self.open_again();
                 }
             }
             Action::Pause => {
                 if let Some(work) = self.work.take() {
                     self.model.part = work.part();
                 }
+                self.stop();
                 self.model.safety = Safety::Stopped;
             }
             Action::OnBattery(on) => {
@@ -162,6 +185,7 @@ impl App {
                 if let Some(work) = &self.work {
                     work.set_on_battery(on);
                 }
+                self.open_again();
             }
             Action::Copy => {
                 if let Some(text) = &self.model.text {
@@ -222,7 +246,7 @@ impl App {
                 Safety::Working(work.left())
             };
             if let Some(end) = work.end() {
-                self.work = None;
+                self.stop();
                 self.model.safety = Safety::Stopped;
                 match end {
                     End::Open(opened) => self.opened(Ok(opened)),
@@ -353,7 +377,7 @@ impl ApplicationHandler for App {
     fn exiting(&mut self, _: &ActiveEventLoop) {
         // the work saves where it stands; the window's parts go before the
         // connection to the display does
-        self.work = None;
+        self.stop();
         self.input = None;
         self.surface = None;
         self.window = None;
@@ -361,11 +385,15 @@ impl ApplicationHandler for App {
 }
 
 fn run() -> anyhow::Result<()> {
-    let (mut language, mut file) = (String::new(), None);
+    let (mut language, mut file, mut resume, mut on_battery) = (String::new(), None, false, false);
     for argument in std::env::args_os().skip(1) {
-        match argument.to_str().and_then(|text| text.strip_prefix("--language=")) {
-            Some(code) => code.clone_into(&mut language),
-            None => file = Some(PathBuf::from(argument)),
+        match argument.to_str() {
+            Some("--resume") => resume = true,
+            Some("--on-battery") => on_battery = true,
+            text => match text.and_then(|text| text.strip_prefix("--language=")) {
+                Some(code) => code.clone_into(&mut language),
+                None => file = Some(PathBuf::from(argument)),
+            },
         }
     }
     aurora_i18n::select(&language, None);
@@ -373,9 +401,13 @@ fn run() -> anyhow::Result<()> {
     let context = egui::Context::default();
     theme::apply(&context, aurora_i18n::language());
     let mut app = App {
-        model: Model::default(),
+        model: Model {
+            on_battery,
+            ..Default::default()
+        },
         news: None,
         work: None,
+        again: None,
         context,
         painter: Default::default(),
         window: None,
@@ -386,6 +418,9 @@ fn run() -> anyhow::Result<()> {
     };
     if let Some(file) = file.filter(|file: &PathBuf| file != Path::new("")) {
         app.load(file);
+        if resume {
+            app.act(Action::Start);
+        }
     }
     EventLoop::new()?.run_app(&mut app)?;
     app.error.map_or(Ok(()), Err)

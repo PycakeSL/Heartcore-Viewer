@@ -34,6 +34,8 @@ pub struct Model {
     pub unsaved: bool,
     /// The saved progress is there and cannot be used.
     pub lost: bool,
+    /// Windows opens the window again after a restart, and the work goes on.
+    pub again: bool,
     pub on_battery: bool,
     pub answer: String,
     pub text: Option<Zeroizing<String>>,
@@ -246,6 +248,9 @@ fn safety(ui: &mut egui::Ui, model: &Model, hours: u32, action: &mut Option<Acti
             let name = file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
             note(ui, tr!("unlock-saved-in", file = name));
         }
+        if model.again {
+            note(ui, tr!("unlock-again"));
+        }
     });
 }
 
@@ -318,6 +323,7 @@ mod tests {
                     Model {
                         now: 1_800_400_003,
                         safety: Safety::Working(Some(200_000)),
+                        again: true,
                         part: 0.123_456,
                         problem: Some(tr!("timelock-error-offline")),
                         ..model(Some(&lock))

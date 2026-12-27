@@ -12189,6 +12189,7 @@ unlock-measuring = Mesure de la vitesse de cet ordinateur…
 unlock-left = Encore environ { $left } sur cet ordinateur.
 unlock-waiting = En attente : l’ordinateur est sur batterie.
 unlock-saved-in = La progression est enregistrée dans { $file }, à côté du verrou. Pour continuer sur un autre ordinateur, emportez les deux fichiers.
+unlock-again = Si l’ordinateur redémarre, cette fenêtre se rouvre à votre prochaine connexion et continue d’elle-même. La mettre en pause ou la fermer annule cela.
 unlock-not-saved = La progression ne peut pas être enregistrée dans ce dossier. Faites une pause, copiez le verrou dans un autre dossier et ouvrez-le là.
 unlock-lost = La progression enregistrée ne peut pas être lue : son fichier est abîmé, appartient à un autre verrou, ou est retenu par un autre programme. Réessayez, ou recommencez à zéro. Le fichier illisible est conservé.
 unlock-faulty = Cet ordinateur fait sans cesse des erreurs de calcul : le travail s’est arrêté. La progression est enregistrée : continuez sur un autre ordinateur.

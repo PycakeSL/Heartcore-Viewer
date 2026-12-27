@@ -12170,6 +12170,7 @@ unlock-measuring = Measuring the speed of this computer…
 unlock-left = About { $left } left on this computer.
 unlock-waiting = Waiting: the computer is on battery.
 unlock-saved-in = Progress is saved in { $file }, next to the lock. To go on with another computer, take both files there.
+unlock-again = If the computer restarts, this window opens again when you sign in and goes on by itself. Pausing or closing it cancels that.
 unlock-not-saved = The progress cannot be saved in this folder. Pause, copy the lock to another folder and open it there.
 unlock-lost = The saved progress cannot be read: its file is damaged, belongs to another lock, or is held by another program. Try again, or start from zero. The unreadable file is kept.
 unlock-faulty = This computer keeps making calculation errors, so the work stopped. The progress is saved: go on with another computer.
