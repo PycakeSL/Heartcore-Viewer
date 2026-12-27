@@ -29,7 +29,6 @@ pub struct Preferences {
     pub im_queries: bool,
     pub im_queries_auto_share: bool,
     pub allow_shared_offers: bool,
-    pub temporary_controllers: bool,
     /// Native selector: 0 none, 1 general, 2 moderate, 3 adult.
     pub experience_maturity: u8,
     pub blocked_experiences: String,
@@ -55,7 +54,6 @@ impl Default for Preferences {
             im_queries: true,
             im_queries_auto_share: false,
             allow_shared_offers: true,
-            temporary_controllers: true,
             experience_maturity: 2,
             blocked_experiences: "bfe25fb4-222c-11e5-85a2-fa4c4ccaa202".into(),
             split_redirect_chat: false,

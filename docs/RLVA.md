@@ -86,17 +86,13 @@ protocol, unchanged.
   disabled. Protocol replies bypass user IM locks, with bounded UTF-8 packets,
   busy/normal session fields and the offline-friend flag. Global disable drops
   pending replies and questions; IMs never become object command sources.
-- Experience-origin controllers use the native temporary-attachment option
-  (on), minimum experience rating (Moderate) and the reference's default
-  blocked-experience list. Classification waits for cached details and AttachmentResources;
-  a refused controller loses existing rules and cannot issue new ones.
+- Temporary attachments control like any other (RLVaEnableTemporaryAttachments,
+  always on). Experience-origin controllers use the native minimum experience
+  rating (Moderate) and the reference's default blocked-experience list.
+  Classification waits for cached details and AttachmentResources; a refused controller loses existing rules and cannot issue new ones.
   The check covers child prims and deferred actions, keeps clear/removal
   available, and retires a block on confirmed detach or global disable.
   An unresolved attachment name expires after five minutes.
-  Independently of experience origin, the temporary-source gate uses the
-  source packet's attachment state and AttachItemID marker. With the option
-  off, these OwnerSay messages are ordinary chat: no command, query or clear
-  is interpreted. This does not retroactively remove accepted restrictions.
 - Movement: fly, jump, unsit, sit, alwaysrun and temprun;
   forced fly, setrot, sit, sitground and unsit.
   A forced ground sit leaves an object seat, waits for the confirmed stand,
@@ -500,7 +496,7 @@ simulator ownership flags. Secure/normal issuer combinations, channel
 exclusion activation, vendor/resident payment guards, exact touch boundaries
 and locked HUD visibility are checked too. Native FR/EN `communication`
 captures and logs show the replacement messages and a blocked new session;
-the EN `temporary` and FR `hud-lock` captures/logs confirm their source gate,
+the FR `hud-lock` capture/log confirms
 HUD visibility and filled rendering.
 The additional Vulkan test
 `cargo test --workspace rlva_gpu --locked -- --ignored` checks five sphere

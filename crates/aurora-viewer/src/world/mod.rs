@@ -5205,17 +5205,15 @@ impl World {
         if c.source_type == aurora_net::ChatSourceType::Object && self.chat_blocked(&c) {
             return;
         }
-        let controller_allowed = self.rlva_controller_chat_allowed(c.source_id);
         if c.source_type == aurora_net::ChatSourceType::Object
             && c.chat_type == aurora_net::ChatType::OwnerSay
             && c.message.starts_with('@')
-            && controller_allowed
         {
             self.rlva_prepare_version(c.source_id, &c.message);
         }
         let inventory = &self.inventory;
         let shared_folder = |path: &str| rlva::shared_folder_exists(inventory, path);
-        if controller_allowed && self.rlva.receive_with(&c, Some(&shared_folder)) {
+        if self.rlva.receive_with(&c, Some(&shared_folder)) {
             self.rlva_resolve_sources();
             self.rlva_sync_environment_lock();
             self.inventory.rlva_preview_mask = self.rlva.preview_mask();

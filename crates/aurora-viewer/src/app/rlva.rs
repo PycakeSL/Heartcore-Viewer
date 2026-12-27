@@ -464,16 +464,12 @@ impl App {
             } else if scenario == "ground-wear" {
                 self.panels.settings = false;
                 "@detach=n".to_owned()
-            } else if scenario == "communication" || scenario == "temporary" {
+            } else if scenario == "communication" {
                 self.panels.settings = false;
                 self.panels.inventory = false;
                 self.panels.chat = true;
-                self.chat_ui.selected = (scenario == "communication").then_some(crate::demo::DEMO_TESS);
-                if scenario == "communication" {
-                    "@recvim=n,sendim=n,startim=n".to_owned()
-                } else {
-                    "@clear".to_owned()
-                }
+                self.chat_ui.selected = Some(crate::demo::DEMO_TESS);
+                "@recvim=n,sendim=n,startim=n".to_owned()
             } else if scenario == "im-query" {
                 self.panels.settings = false;
                 self.panels.inventory = false;
@@ -875,42 +871,6 @@ impl App {
                 self.world.inventory.items.contains_key(&ground_item),
                 self.world.worn_attachment(&ground_item).is_some(),
                 self.world.rlva.watchdog.rejected.contains(&ground_item),
-            );
-        }
-        if mode == "temporary" && self.frame_count == 740 {
-            self.settings.rlva.temporary_controllers = false;
-            self.world.rlva.preferences.temporary_controllers = false;
-            let source = Uuid::from_u128(0x726c766174656d70);
-            let object = crate::demo::outfit_attachment(&aurora_net::AttachRequest {
-                item_id: source,
-                owner_id: self.world.agent_id,
-                point: 1,
-                add: true,
-                flags: 0,
-                group_mask: 0,
-                everyone_mask: 0,
-                next_owner_mask: 0,
-                name: String::new(),
-                desc: String::new(),
-            });
-            self.world.apply(NetEvent::ObjectUpdates {
-                handle: self.world.main_region.unwrap_or_default(),
-                objects: vec![object],
-            });
-            self.world.apply(NetEvent::Chat(aurora_net::ChatMessage {
-                from_name: "Temporary controller".into(),
-                source_id: source,
-                owner_id: self.world.agent_id,
-                source_type: aurora_net::ChatSourceType::Object,
-                chat_type: aurora_net::ChatType::OwnerSay,
-                region: None,
-                position: Vec3::ZERO,
-                message: "@jump=n,version=123".into(),
-            }));
-            log::info!(
-                "RLVa temporary demo: option_off_jump={}, source_allowed={}",
-                self.world.rlva.has("jump"),
-                self.world.rlva_controller_chat_allowed(source)
             );
         }
         if mode == "hud-lock" && self.frame_count == 810 {

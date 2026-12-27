@@ -57,12 +57,6 @@ pub fn page(cx: &mut Cx) {
                     .changed()
             },
         );
-        cx.toggle(
-            tr!("rlva-temp-controllers"),
-            tr!("rlva-temp-controllers-hint"),
-            &field!(rlva.temporary_controllers),
-        );
-        cx.greyed(!cx.s.rlva.temporary_controllers);
         cx.combo(
             tr!("rlva-experience-maturity"),
             &read_at_login(tr!("rlva-experience-maturity-hint")),
@@ -83,7 +77,6 @@ pub fn page(cx: &mut Cx) {
                     .changed()
             },
         );
-        cx.greyed(false);
         cx.toggle(
             tr!("rlva-shared-offers"),
             tr!("rlva-shared-offers-hint"),

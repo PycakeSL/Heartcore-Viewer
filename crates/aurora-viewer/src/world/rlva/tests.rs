@@ -3707,8 +3707,8 @@ fn rlva_issuer_seen_when_its_first_rule_is_stored_expires_at_the_first_collectio
 
 /// RlvCommand::asString: `@clear=<filter>` is "clear:<filter>" for the
 /// listeners and their filters, and an empty option leaves no colon.
-/// RlvHandler::processCommand: a command that is refused (disabled command,
-/// blocked object) tells no one.
+/// RlvHandler::processCommand: a command that is refused (blocked object)
+/// tells no one.
 #[test]
 fn rlva_notifications_write_clear_filters_with_a_colon_and_skip_refused_commands() {
     let mut r = enabled();

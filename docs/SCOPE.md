@@ -161,6 +161,7 @@ drops its changes to them.
 | "Replace only unlocked attachments" (RLVa) | always on: wearing an object on a point keeps the locked ones there |
 | "Enable the experimental command set" (RLVa) | always on: a script can use every command Heartcore knows |
 | "Allow environment locks" (RLVa) | always on: a script may lock the sky and the light |
+| "Allow temporary RLV attachments" (RLVa) | always on: a temporary attachment controls like any other; the experience rating and the blocked experiences stay choices |
 | RLVa self-test | the test of development builds that wore its own objects on the grid and wrote a report, with its menu entry; the automatic tests of the RLVa rules stay |
 | Region console of estate managers | the estate and region tools of Region / Estate |
 | Rendering types (switches that stop drawing the water, the sky, the avatars…) | "Hide particles" in World › Show more, and derender |
