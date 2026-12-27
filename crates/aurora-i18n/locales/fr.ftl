@@ -12118,6 +12118,7 @@ timelock-check-number-note = Le numéro de contrôle de votre carte. Quiconque u
 timelock-save-backup = Enregistrer une sauvegarde…
 timelock-save-backup-tip = La moitié secrète de votre carte. Gardez-la pour vous : quiconque l’a peut répondre à votre place.
 timelock-backup-saved = La sauvegarde est enregistrée. Gardez-la secrète.
+timelock-no-backup = Cette carte n’a pas encore de sauvegarde. Si cet ordinateur tombe en panne, vous ne pourrez plus laisser personne ouvrir son verrou plus tôt. Enregistrez-en une, et gardez-la ailleurs que sur cet ordinateur.
 timelock-restore = Restaurer une sauvegarde…
 timelock-restore-question = Restaurer une sauvegarde remplace votre carte actuelle. Vous ne pourriez plus répondre pour les verrous faits avec elle, sauf si vous en avez une sauvegarde.
 timelock-restored = Votre carte est rétablie.

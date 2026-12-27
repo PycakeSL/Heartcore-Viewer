@@ -120,8 +120,9 @@ the date, or stop the safety unlock.
 
 **Once, to become one.** The keyholder opens the tab **Keyholder** and presses
 **Make my card**, then **Copy my card**. The card is one line of text, made for
-sharing. The secret half stays in their computer's password store, with a backup
-file they can save.
+sharing. The secret half stays in their computer's password store. Until they save
+its backup file, a warning stays on the page: a computer that breaks takes the
+secret with it. The backup is read back before the warning goes.
 
 **When locking.** You paste their card. The window shows its check number, 12
 digits (for example `1234 5678 9012`), that you can compare with the keyholder by

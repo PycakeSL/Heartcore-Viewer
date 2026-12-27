@@ -11876,6 +11876,7 @@ timelock-check-number-note = カードの確認番号です。あなたのカー
 timelock-save-backup = バックアップを保存…
 timelock-save-backup-tip = カードの秘密の部分です。誰にも渡さないでください。これを持つ人はあなたの代わりに返事ができます。
 timelock-backup-saved = バックアップを保存しました。秘密にしておいてください。
+timelock-no-backup = このカードにはまだバックアップがありません。このパソコンが壊れると、もう誰のロックも早めに開けさせることができなくなります。バックアップを保存し、このパソコン以外の場所に保管してください。
 timelock-restore = バックアップから復元…
 timelock-restore-question = バックアップから復元すると、今のカードは置き換えられます。今のカードのバックアップがなければ、それで作られたロックに返事ができなくなります。
 timelock-restored = カードを復元しました。

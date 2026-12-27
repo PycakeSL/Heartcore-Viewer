@@ -138,6 +138,8 @@ pub struct TimeLockUi {
     pub removing: Option<(String, bool)>,
     // the keyholder
     pub holder: Holder,
+    /// A backup of that secret was saved.
+    pub backed_up: bool,
     pub request: String,
     /// The answer to that request was copied.
     released: bool,
@@ -176,6 +178,7 @@ impl Default for TimeLockUi {
             answer: String::new(),
             removing: None,
             holder: Holder::Unknown,
+            backed_up: false,
             request: String::new(),
             released: false,
             replacing: false,
@@ -633,6 +636,11 @@ impl TimeLockUi {
             // shown, not written in
             let mut shown = whole.as_str();
             ui.add(egui::TextEdit::singleline(&mut shown).margin(FIELD).desired_width(f32::INFINITY));
+            if !self.backed_up {
+                widgets::notice(ui, p, NoticeKind::Warning, |ui| {
+                    ui.add(Label::new(tr!("timelock-no-backup")).wrap());
+                });
+            }
             ui.horizontal_wrapped(|ui| {
                 if action_button(ui, p, "copy-filled", tr!("timelock-copy-card"), ActionKind::Primary, BUTTON).clicked() {
                     ui.ctx().copy_text(whole.clone());

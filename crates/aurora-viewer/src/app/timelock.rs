@@ -111,6 +111,8 @@ fn restore() -> Result<Option<Secret>, &'static str> {
         .map_err(|_| tr!("timelock-error-unreadable"))?;
     let secret = Secret::read(&line).ok_or_else(|| tr!("timelock-error-backup"))?;
     if timelock::store_secret(&secret) {
+        // the file it came from is its backup; at worst, the window asks again
+        let _ = timelock::note_backup(&timelock::folder(), &secret);
         Ok(Some(secret))
     } else {
         Err(tr!("timelock-error-store"))
@@ -514,7 +516,10 @@ impl TimeLock {
                 self.asked(|| {
                     let made = Secret::make().filter(timelock::store_secret);
                     Box::new(move |st, _| match made {
-                        Some(secret) => st.ui.holder = Holder::Has(secret),
+                        Some(secret) => {
+                            st.ui.holder = Holder::Has(secret);
+                            st.ui.backed_up = false;
+                        }
                         None => {
                             st.ui.holder = Holder::None;
                             st.fail(tr!("timelock-error-store"));
@@ -524,15 +529,18 @@ impl TimeLock {
             }
             Action::SaveBackup => {
                 let Holder::Has(secret) = &self.ui.holder else { return };
-                let line = secret.line();
+                let secret = secret.clone();
                 self.asked(move || {
                     let dialog = dialog(tr!("timelock-save-backup")).set_file_name("heartcore-keyholder-backup.txt");
                     let Some(place) = dialog.save_file() else {
                         return Box::new(|_, _| {});
                     };
-                    let saved = crate::atomic_file::write(&place, line.as_bytes());
+                    let saved = timelock::save_backup(&timelock::folder(), &secret, &place);
                     Box::new(move |st, _| match saved {
-                        Ok(()) => st.tell(tr!("timelock-backup-saved")),
+                        Ok(()) => {
+                            st.ui.backed_up = true;
+                            st.tell(tr!("timelock-backup-saved"));
+                        }
                         Err(_) => st.fail(tr!("timelock-error-not-saved")),
                     })
                 });
@@ -542,6 +550,7 @@ impl TimeLock {
                 Box::new(move |st, _| match restored {
                     Ok(Some(secret)) => {
                         st.ui.holder = Holder::Has(secret);
+                        st.ui.backed_up = true;
                         st.tell(tr!("timelock-restored"));
                     }
                     Ok(None) => {}
@@ -565,7 +574,9 @@ impl TimeLock {
             self.ui.holder = Holder::Busy;
             self.job(|| {
                 let secret = timelock::load_secret();
-                Box::new(|st, _| {
+                let backed_up = matches!(&secret, Ok(Some(secret)) if timelock::backed_up(&timelock::folder(), secret));
+                Box::new(move |st, _| {
+                    st.ui.backed_up = backed_up;
                     st.ui.holder = match secret {
                         Ok(Some(secret)) => Holder::Has(secret),
                         Ok(None) => Holder::None,

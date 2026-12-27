@@ -12099,6 +12099,7 @@ timelock-check-number-note = Your card’s check number. Whoever uses your card 
 timelock-save-backup = Save a backup…
 timelock-save-backup-tip = The secret half of your card. Keep it to yourself: whoever has it can answer in your place.
 timelock-backup-saved = The backup is saved. Keep it secret.
+timelock-no-backup = This card has no backup yet. If this computer breaks, you can no longer let anyone open their lock early. Save one, and keep it somewhere else than on this computer.
 timelock-restore = Restore a backup…
 timelock-restore-question = Restoring a backup replaces the card you have now. You could no longer answer for locks made with it, unless you saved its backup.
 timelock-restored = Your card is back.

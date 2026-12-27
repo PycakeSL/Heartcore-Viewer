@@ -179,6 +179,7 @@ impl Request {
 }
 
 /// The keyholder's own half. It stays with them.
+#[derive(Clone)]
 pub struct Secret(Zeroizing<[u8; 32]>);
 
 impl Secret {

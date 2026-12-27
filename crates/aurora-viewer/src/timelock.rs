@@ -20,6 +20,8 @@ use std::{
 };
 
 const LIST: &str = "list.json";
+/// The check number of the keyholder's card whose backup was saved.
+const BACKUP: &str = "backup.txt";
 /// The credential store's entry of the keyholder's secret (service, account).
 pub const STORE_ENTRY: (&str, &str) = ("Heartcore Viewer keyholder", "time lock card v1");
 
@@ -267,6 +269,30 @@ pub fn list(folder: &Path) -> Vec<Entry> {
     entries
 }
 
+/// Write the backup of a keyholder's secret, read it back, and remember that
+/// this card has one.
+pub fn save_backup(folder: &Path, secret: &Secret, place: &Path) -> io::Result<()> {
+    crate::atomic_file::write(place, secret.line().as_bytes())?;
+    let line = zeroize::Zeroizing::new(std::fs::read_to_string(place)?);
+    if Secret::read(&line).and_then(|read| read.card()) != secret.card() {
+        return Err(io::Error::other("the backup read back is not the one written"));
+    }
+    note_backup(folder, secret)
+}
+
+/// Remember that a card has a backup.
+pub fn note_backup(folder: &Path, secret: &Secret) -> io::Result<()> {
+    let card = secret.card().ok_or(io::ErrorKind::InvalidData)?;
+    std::fs::create_dir_all(folder)?;
+    crate::atomic_file::write(&folder.join(BACKUP), card.check_number().as_bytes())
+}
+
+/// Whether a backup of this card was saved from here.
+pub fn backed_up(folder: &Path, secret: &Secret) -> bool {
+    let number = std::fs::read_to_string(folder.join(BACKUP)).ok();
+    number.is_some() && number == secret.card().map(|card| card.check_number())
+}
+
 /// Neither the unit tests nor the demo touch the user's own secret.
 fn store() -> Option<keyring::Entry> {
     if cfg!(test) || std::env::var_os("AURORA_DEMO").is_some() {
@@ -494,6 +520,21 @@ mod tests {
         std::fs::write(&copy, damaged(&lock)).unwrap();
         keep(&locks, &lock, None).unwrap();
         assert_eq!(std::fs::read(&copy).unwrap(), lock.write().as_bytes());
+    }
+
+    #[test]
+    fn a_card_has_a_backup_once_it_is_saved_and_a_new_card_has_none() {
+        let folder = temporary();
+        let (locks, place) = (folder.0.join("locks"), folder.0.join("backup of mine.txt"));
+        let (secret, other) = (Secret::make().unwrap(), Secret::make().unwrap());
+        assert!(!backed_up(&locks, &secret));
+        assert!(save_backup(&locks, &secret, &folder.0.join("missing").join("a.txt")).is_err());
+        assert!(!backed_up(&locks, &secret));
+        save_backup(&locks, &secret, &place).unwrap();
+        assert!(backed_up(&locks, &secret) && !backed_up(&locks, &other));
+        let again = Secret::read(&std::fs::read_to_string(&place).unwrap()).unwrap();
+        assert_eq!(again.card(), secret.card());
+        assert!(list(&locks).is_empty(), "it is not a lock");
     }
 
     #[test]
