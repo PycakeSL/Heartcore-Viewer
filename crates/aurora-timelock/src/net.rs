@@ -37,14 +37,19 @@ struct Answer {
     signature: String,
 }
 
-/// 48 bytes in hexadecimal.
-fn signature(text: &str) -> Option<Signature> {
+/// 48 bytes in hexadecimal, as the servers write a key.
+pub fn signature(text: &str) -> Option<Signature> {
     let mut out = [0; beacon::SIGNATURE];
     (text.len() == 2 * out.len() && text.is_ascii()).then_some(())?;
     for (index, byte) in out.iter_mut().enumerate() {
         *byte = u8::from_str_radix(&text[2 * index..2 * index + 2], 16).ok()?;
     }
     Some(out)
+}
+
+/// A key as the servers write it: what [`signature`] reads.
+pub fn written(signature: &Signature) -> String {
+    signature.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub struct Network {
@@ -175,12 +180,15 @@ pub fn wait<T>(question: impl Future<Output = Result<T, Error>>) -> Result<T, Er
     runtime.block_on(question)
 }
 
+/// A key that was found: its round, then the key itself.
+pub type Found = (u64, Signature);
+
 /// What asking for the key of a lock gave.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Asked {
     /// The round that opens it and its signature. `None`: a random date whose
     /// moment has not come.
-    pub key: Option<(u64, Signature)>,
+    pub key: Option<Found>,
     /// The last round tried: the next question can start after it.
     pub last: u64,
 }
@@ -219,7 +227,7 @@ mod tests {
     }
 
     fn answer(round: u64, signature: &Signature) -> String {
-        let signature: String = signature.iter().map(|byte| format!("{byte:02x}")).collect();
+        let signature = written(signature);
         format!(r#"{{"round":{round},"randomness":"00","signature":"{signature}"}}"#)
     }
 
@@ -271,6 +279,7 @@ mod tests {
     #[test]
     fn a_signature_is_96_digits() {
         assert_eq!(signature(&"0f".repeat(48)), Some([15; 48]));
+        assert_eq!(signature(&written(&round_1000())), Some(round_1000()));
         for wrong in ["0f".repeat(47), "0g".repeat(48), "é".repeat(48), String::new()] {
             assert_eq!(signature(&wrong), None);
         }

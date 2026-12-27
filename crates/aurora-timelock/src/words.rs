@@ -1,7 +1,7 @@
 //! The sentences the viewer and the Unlocker share: dates, lengths of time
 //! and refusals.
 
-use crate::{Error, beacon::Signature, net};
+use crate::{Error, net};
 use aurora_i18n::tr;
 
 /// A Unix time in the computer's own time: the same digits in every
@@ -74,10 +74,9 @@ pub fn no_answer(error: net::Error) -> &'static str {
     }
 }
 
-/// The key of a lock's date, or why there is none.
-pub fn key(asked: Result<net::Asked, net::Error>) -> Result<Signature, &'static str> {
-    let key = asked.map_err(no_answer)?.key;
-    key.map(|(_, signature)| signature).ok_or_else(|| tr!("timelock-error-not-yet"))
+/// The round and the key of a lock's date, or why there is none.
+pub fn key(asked: Result<net::Asked, net::Error>) -> Result<net::Found, &'static str> {
+    asked.map_err(no_answer)?.key.ok_or_else(|| tr!("timelock-error-not-yet"))
 }
 
 #[cfg(test)]

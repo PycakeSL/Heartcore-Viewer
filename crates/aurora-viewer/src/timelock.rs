@@ -4,7 +4,13 @@
 //!
 //! Everything here reads or writes files: never on the frame.
 
-use aurora_timelock::{EXTENSION, Lock, beacon::time_of, file::MAX_FILE, keyholder::Secret, words};
+use aurora_timelock::{
+    EXTENSION, Lock,
+    beacon::{Signature, time_of},
+    file::MAX_FILE,
+    keyholder::Secret,
+    net, words,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -31,8 +37,18 @@ pub struct Note {
     pub told: bool,
     /// The last round whose key was tried on a random date.
     pub tried: u64,
-    /// The round that opens a random date, once its key was found.
+    /// The round that opens it, once its key was found.
     pub found: Option<u64>,
+    /// That key, which the network makes public at the date: with it the lock
+    /// opens without the internet, and even if the network is gone one day.
+    pub key: Option<String>,
+}
+
+impl Note {
+    /// Keep the key of its date.
+    pub fn keep_key(&mut self, (round, key): net::Found) {
+        (self.found, self.key) = (Some(round), Some(net::written(&key)));
+    }
 }
 
 /// A lock of the list.
@@ -79,14 +95,17 @@ impl Entry {
         self.opens_now(now) || self.lock.as_ref().and_then(Lock::earliest).is_some_and(|earliest| earliest <= now)
     }
 
-    /// Whether a random date has a moment that passed and was not tried yet.
-    pub fn untried(&self, now: u64) -> bool {
-        let lock = self.lock.as_ref().filter(|lock| lock.earliest().is_some());
-        !self.note.opened
-            && self.note.found.is_none()
-            && lock
-                .and_then(|lock| lock.round_after(self.note.tried))
-                .is_some_and(|round| time_of(round) <= now)
+    /// The key kept from its date, if it is there and opens this lock.
+    pub fn key(&self) -> Option<Signature> {
+        let key = net::signature(self.note.key.as_ref()?)?;
+        self.lock.as_ref()?.fits(&key).then_some(key)
+    }
+
+    /// Whether its key is not kept yet and its date, or a moment of its random
+    /// date that was not tried, has passed.
+    pub fn wants_key(&self, now: u64) -> bool {
+        let next = self.lock.as_ref().and_then(|lock| lock.round_after(self.note.tried));
+        self.note.key.is_none() && next.is_some_and(|round| time_of(round) <= now)
     }
 
     /// The round after which its key is looked for.
@@ -349,19 +368,47 @@ mod tests {
             note: Note::default(),
             own: false,
         };
-        assert!(!entry.may_open(now + 599) && !entry.untried(now + 599));
-        assert!(entry.may_open(now + 900) && entry.untried(now + 900) && !entry.ready(now + 900));
+        assert!(!entry.may_open(now + 599) && !entry.wants_key(now + 599));
+        assert!(entry.may_open(now + 900) && entry.wants_key(now + 900) && !entry.ready(now + 900));
         assert!(entry.ready(now + 3_603));
         assert_eq!(entry.after(now + 3_603), 0);
         // tried: not again before the next moment
         entry.note.tried = first;
-        assert!(!entry.untried(time_of(first)) && entry.untried(now + 900));
+        assert!(!entry.wants_key(time_of(first)) && entry.wants_key(now + 900));
         assert_eq!(entry.after(now + 900), first);
-        entry.note.found = Some(first + 10);
-        assert!(entry.ready(now + 900) && !entry.untried(now + 900));
+        // every moment tried, and none fits: a damaged lock is not asked for again
+        entry.note.tried = u64::MAX;
+        assert!(!entry.wants_key(u64::MAX));
+        entry.note.tried = first;
+        entry.note.keep_key((first + 10, [7; 48]));
+        assert!(entry.ready(now + 900) && !entry.wants_key(now + 900));
         assert_eq!(entry.after(now + 900), first + 9);
         entry.note.opened = true;
         assert!(!entry.ready(now + 900));
+    }
+
+    #[test]
+    fn the_key_of_a_date_is_kept_and_only_a_right_one_is_used() {
+        let folder = temporary();
+        let lock = Lock::read(include_bytes!("../../aurora-timelock/tests/files/version-1.heartlock")).unwrap();
+        let mut entry = keep(&folder.0, &lock, None).unwrap();
+        assert!(!entry.wants_key(lock.opens() - 1) && entry.wants_key(lock.opens()));
+        // the network's key of that date, as the test of the file gives it
+        let key = "967a869488cdf89ae30b1f3f19b2a72507e466171fb0f30d77b38930469a859f2ebe0e4b3c2ac1c729e6c8db6f46d0b6";
+        let found = (lock.round_after(0).unwrap(), net::signature(key).unwrap());
+        note(&folder.0, &entry.number, |note| note.keep_key(found)).unwrap();
+        entry = list(&folder.0).remove(0);
+        assert!(!entry.wants_key(lock.opens()));
+        assert!(
+            lock.open_by_date(&entry.key().unwrap())
+                .unwrap()
+                .text
+                .starts_with("The text of the test.")
+        );
+        for wrong in ["", "00", &key.replace('9', "8")] {
+            entry.note.key = Some(wrong.to_owned());
+            assert!(entry.key().is_none());
+        }
     }
 
     #[test]

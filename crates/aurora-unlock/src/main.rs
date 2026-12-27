@@ -19,7 +19,7 @@ mod ui;
 mod work;
 
 use aurora_i18n::tr;
-use aurora_timelock::{EXTENSION, Lock, Opened, beacon::Signature, net, words};
+use aurora_timelock::{EXTENSION, Lock, Opened, net, words};
 use std::{
     num::NonZeroU32,
     path::{Path, PathBuf},
@@ -39,7 +39,7 @@ use zeroize::Zeroizing;
 /// What a thread of its own brings back.
 enum News {
     File(PathBuf),
-    Key(Result<Signature, &'static str>),
+    Key(Result<net::Found, &'static str>),
     /// A dialog that was closed.
     Nothing,
 }
@@ -227,7 +227,7 @@ impl App {
             self.model.asking = false;
             match news {
                 News::File(path) => self.load(path),
-                News::Key(Ok(signature)) => {
+                News::Key(Ok((_, signature))) => {
                     if let Some(lock) = &self.model.lock {
                         let result = lock.open_by_date(&signature);
                         self.opened(result);

@@ -417,16 +417,19 @@ impl Lock {
     /// one, or a random date's next moment.
     pub fn round_after(&self, after: u64) -> Option<u64> {
         let last = self.0.date.round;
+        if after >= last {
+            return None;
+        }
         let next = match self.0.date.random {
             Some(Random { first, step }) if after >= first => first + ((after - first) / step + 1) * step,
             Some(Random { first, .. }) => first,
             None => last,
         };
-        (after < next && next <= last).then_some(next)
+        (next <= last).then_some(next)
     }
 
     /// Whether this signature is the one its date waits for.
-    pub(crate) fn fits(&self, signature: &beacon::Signature) -> bool {
+    pub fn fits(&self, signature: &beacon::Signature) -> bool {
         beacon::decrypt(&self.0.date.seed, signature).is_some()
     }
 
@@ -585,6 +588,7 @@ pub(crate) mod tests {
         assert_eq!(rounds(&quick("text", None)), [1000]);
         assert_eq!(rounds(&quick_random(1000)), [980, 1000, 1020, 1040]);
         assert_eq!(quick_random(1000).round_after(990), Some(1000));
+        assert_eq!(quick_random(1000).round_after(u64::MAX), None);
     }
 
     #[test]

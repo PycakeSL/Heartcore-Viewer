@@ -9,6 +9,7 @@ use crate::world::notifications::{Data, Kind};
 use aurora_i18n::tr;
 use aurora_timelock::{EXTENSION, Lock, Opened, Rules, keyholder::Secret, net, words};
 use std::{
+    collections::HashMap,
     path::PathBuf,
     sync::mpsc::{Receiver, TryRecvError, channel},
     time::{Duration, Instant},
@@ -20,7 +21,7 @@ const CLOCK_SLACK: u64 = 120;
 /// How often the network is asked again whether a lock is ready, when the
 /// computer's clock says so and the network did not.
 const ASK_AGAIN: Duration = Duration::from_secs(600);
-/// The least time between two looks for the key of a random date.
+/// The least time between two looks for the key of the same lock.
 const LOOK_AGAIN: Duration = Duration::from_secs(10);
 /// The largest backup of a keyholder's secret read.
 const MAX_BACKUP: u64 = 4 * 1024;
@@ -37,10 +38,11 @@ pub(super) struct TimeLock {
     /// The network's time, and when it gave it.
     clock: Option<(Instant, u64)>,
     asked: Option<Instant>,
-    /// Looking for the key of a random date.
+    /// Looking for the key of a lock.
     looking: bool,
-    /// Not before this.
-    look: Option<Instant>,
+    /// When each lock's key may be looked for again: one that cannot be had
+    /// does not hold up the others.
+    looks: HashMap<String, Instant>,
 }
 
 fn system_now() -> u64 {
@@ -231,16 +233,18 @@ impl TimeLock {
         }
     }
 
-    /// Try the moments of a random date that have passed since the last look:
-    /// only a key that fits says that it opens.
+    /// Fetch the key of a lock whose date came, and keep it. For a random date,
+    /// try the moments that have passed since the last look: only a key that
+    /// fits says that it opens.
     fn look(&mut self) {
-        let now = self.now();
-        let Some(entry) = self.ui.locks.iter().find(|entry| entry.untried(now)) else {
-            return;
-        };
-        if self.looking || self.look.is_some_and(|look| Instant::now() < look) {
+        if self.looking {
             return;
         }
+        let now = self.now();
+        let free = |entry: &&Entry| self.looks.get(&entry.number).is_none_or(|look| Instant::now() >= *look);
+        let Some(entry) = self.ui.locks.iter().filter(|entry| entry.wants_key(now)).find(free) else {
+            return;
+        };
         if self.clock.is_none() {
             return self.ask_clock_again();
         }
@@ -251,18 +255,24 @@ impl TimeLock {
             let asked = net::key_of(&lock, after);
             Box::new(move |st, _| {
                 st.looking = false;
-                st.look = Some(Instant::now() + if asked.is_ok() { LOOK_AGAIN } else { ASK_AGAIN });
+                let wait = match asked {
+                    Err(net::Error::Offline) => ASK_AGAIN,
+                    _ => LOOK_AGAIN,
+                };
+                st.looks.insert(number.clone(), Instant::now() + wait);
                 if let Ok(asked) = asked {
-                    st.tried(&number, asked.last, asked.key.map(|(round, _)| round));
+                    st.tried(&number, asked.last, asked.key);
                 }
             })
         });
     }
 
-    fn tried(&mut self, number: &str, last: u64, found: Option<u64>) {
+    fn tried(&mut self, number: &str, last: u64, found: Option<net::Found>) {
         let set = move |note: &mut Note| {
             note.tried = note.tried.max(last);
-            note.found = note.found.or(found);
+            if let Some(found) = found {
+                note.keep_key(found);
+            }
         };
         if let Some(entry) = self.ui.locks.iter_mut().find(|entry| entry.number == number) {
             set(&mut entry.note);
@@ -399,12 +409,21 @@ impl TimeLock {
                 })
             }),
             Action::Open(number) => {
-                let after = self.entry(&number).map_or(0, |entry| entry.after(self.now()));
+                let Some(entry) = self.entry(&number) else { return };
+                let (kept, after) = (entry.key(), entry.after(self.now()));
                 if let Some(lock) = self.lock(&number) {
+                    if let Some(key) = kept {
+                        return self.opened(number, lock.open_by_date(&key).map_err(words::refusal));
+                    }
                     self.asked(move || {
-                        let key = words::key(net::key_of(&lock, after));
-                        let result = key.and_then(|key| lock.open_by_date(&key).map_err(words::refusal));
-                        Box::new(move |st, _| st.opened(number, result))
+                        let found = words::key(net::key_of(&lock, after));
+                        let result = found.and_then(|(_, key)| lock.open_by_date(&key).map_err(words::refusal));
+                        Box::new(move |st, _| {
+                            if let Ok(found) = found {
+                                st.tried(&number, found.0, Some(found));
+                            }
+                            st.opened(number, result);
+                        })
                     });
                 }
             }
@@ -763,8 +782,13 @@ mod tests {
         // what a look brings: these moments were not the one
         st.tried(&number, first, None);
         assert_eq!(st.just_ready(), None, "nobody knows yet");
-        st.tried(&number, first + 10, Some(first + 10));
-        assert_eq!(st.ui.locks[0].note.tried, first + 10);
+        st.tried(&number, first + 10, Some((first + 10, [7; 48])));
+        let note = &st.ui.locks[0].note;
+        assert_eq!((note.tried, note.found), (first + 10, Some(first + 10)));
+        assert!(
+            note.key.is_some() && st.ui.locks[0].key().is_none(),
+            "a key that does not fit is not used"
+        );
         assert_eq!(st.just_ready(), Some("a".to_owned()));
         assert_eq!(st.just_ready(), None);
     }

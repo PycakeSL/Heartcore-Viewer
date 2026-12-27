@@ -80,8 +80,11 @@ Tab **My locks** lists each lock with its name, date, countdown and state:
   is used, the viewer's copy is repaired from yours, and a file added again only
   replaces a copy that is not whole. A line says when your own is gone or damaged.
 
-Opening needs the internet once, for the key. Without it, the lock says so and
-stays *Ready*.
+Opening needs the internet once, for the key. The viewer fetches it by itself
+when the date has come, checks it and keeps it in its list: from then on the lock
+opens without the internet, and would even if the time network closed one day.
+Without the internet and without a kept key, the lock says so and stays *Ready*.
+A key only exists once the date has come, so there is nothing to keep earlier.
 
 ## 4. The safety unlock
 
@@ -210,8 +213,9 @@ These are part of the feature, not options.
 - The time network's servers see an IP address and which moment's key is asked
   for. The request carries nothing about you, the lock or Second Life. A key is
   never asked for before its time.
-- For a random date, the viewer asks for the key of each possible moment, once
-  it has passed, until one fits.
+- While it runs, the viewer asks for the key of each lock once its date has come.
+  For a random date, it asks for the key of each possible moment, once it has
+  passed, until one fits.
 - The text is never written to the logs, the crash reports, the settings or the
   chat history. The field has no autosave.
 - [PRIVACY.md](../PRIVACY.md) says the same.
@@ -330,8 +334,8 @@ UTF-8 text holding one JSON object, at most 1 MB; binary values are base64.
 - Texts and keys are wiped from memory after use, as far as Windows and the
   interface library allow; the text field's undo history is cleared.
 - Nothing runs on the frame: the network and the encryption are off the main
-  thread. Without the window open, the viewer only compares dates, and looks for
-  the key of a random date when one of its moments has passed.
+  thread. Without the window open, the viewer only compares dates, and fetches a
+  lock's key when its date, or a moment of its random date, has passed.
 - Both windows show the same parts: a picture and the date in large on top, then
   one card for each choice or each way to open; a bar shows the time that has
   passed, and lights the part where a random date can open.
