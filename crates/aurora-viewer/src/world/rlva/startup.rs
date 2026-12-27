@@ -61,7 +61,7 @@ const VERSION_PERIOD: Duration = Duration::from_secs(2);
 
 impl Rlva {
     /// The application settings, every frame. RlvSettings::initClass reads
-    /// RestrainedLoveNoSetEnv, RestrainedLoveCanOOC,
+    /// RestrainedLoveNoSetEnv,
     /// RLVaExperienceMaturityThreshold and RLVaBlockedExperiences once, as
     /// RlvBehaviourDictionary's constructor does RLVaExperimentalCommands and
     /// initCompatibilityMode RLVaCompatibilityModeList: a change applies at
@@ -75,7 +75,6 @@ impl Rlva {
         }
         let start = self.startup.settings.get_or_insert_with(|| Box::new(live.clone()));
         self.preferences.allow_environment_locks = start.allow_environment_locks;
-        self.preferences.allow_ooc = start.allow_ooc;
         self.preferences.experimental_commands = start.experimental_commands;
         self.preferences.experience_maturity = start.experience_maturity;
         self.preferences.blocked_experiences.clone_from(&start.blocked_experiences);

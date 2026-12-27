@@ -50,18 +50,18 @@ protocol, unchanged.
   redirchat, rediremote, sendchannel and sendchannel_except. Redirection
   deduplicates channels, obeys channel locks and never falls back to public
   chat when every destination is restricted.
-  OOC messages and short slash commands follow native filtering. OOC is allowed
-  by default; ellipses are shown by default. Turning ellipses off suppresses
-  filtered incoming messages before history/bubbles and suppresses blocked
-  outgoing text. Directed object chat and owned worn attachments are exempt
+  Short slash commands follow native filtering. Two native options are not
+  choices here: out-of-character lines (`((text))`) are filtered like any
+  other line (RestrainedLoveCanOOC off), and no ellipsis stands for what is
+  filtered (RestrainedLoveShowEllipsis off): incoming messages are dropped
+  before history/bubbles and blocked outgoing text leaves empty. Directed object chat and owned worn attachments are exempt
   from receive restrictions. Redirection uses a single bounded shout reply by
   default; optional splitting uses word boundaries and UTF-8-safe packets.
   Channel exceptions accept positive channels. sendchannel_except entries
   require its general restriction and use the same native secure-agreement
   check as positive exceptions.
-  Redirected typing is hidden by default across chat, animation and the
-  AgentUpdate state flag. The native option can enable all three; stop
-  messages remain allowed and adding a restriction stops active typing.
+  Typing always shows while chat is redirected, in the chat, the animation and
+  the AgentUpdate state flag (RLVaShowRedirectChatTyping on, not a choice).
 - IM: sendim/to, recvim/from, startim/to; share and sendgesture.
   Distance exclusion ranges are intersected across issuers, including the
   unbounded/off-region case; specific recipient blocks still win.

@@ -5249,7 +5249,7 @@ impl World {
             && c.source_type == aurora_net::ChatSourceType::Object
             && c.owner_id == self.agent_id
             && self.rlva_own_attachment_root(c.source_id).is_some();
-        if !own_attachment && !self.rlva.receive_chat(&mut c, self.agent_id) {
+        if !own_attachment && !self.rlva.receive_chat(&c, self.agent_id) {
             return;
         }
         if c.message.is_empty() || self.lsl_bridge.hides(&c) {

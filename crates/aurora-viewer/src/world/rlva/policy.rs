@@ -991,16 +991,14 @@ mod teleport_tests {
         assert!(w.rlva_allows_im("recvim", far), "66 m away in the next region");
     }
 
-    /// LLAgent::startTyping (llagent.cpp) is the only place @redirchat
-    /// holds the typing animation back: a gesture or a manual play of it
-    /// still goes.
+    /// RLVaShowRedirectChatTyping, always on here: @redirchat leaves the
+    /// typing animation alone.
     #[test]
-    fn rlva_redirchat_leaves_a_typing_animation_played_by_other_means() {
+    fn rlva_redirchat_leaves_the_typing_animation() {
         let mut w = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         w.agent_id = Uuid::from_u128(1);
         w.rlva_configure(true);
         w.rlva_console_input("@redirchat:5=n");
-        assert!(!w.rlva.can_send_typing_start());
         let typing = NetCommand::AgentAnimation {
             anim: crate::world::radar::ANIM_AGENT_TYPE,
             start: true,

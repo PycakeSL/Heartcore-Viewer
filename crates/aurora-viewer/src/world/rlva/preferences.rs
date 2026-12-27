@@ -34,10 +34,7 @@ pub struct Preferences {
     /// Native selector: 0 none, 1 general, 2 moderate, 3 adult.
     pub experience_maturity: u8,
     pub blocked_experiences: String,
-    pub allow_ooc: bool,
-    pub show_ellipsis: bool,
     pub split_redirect_chat: bool,
-    pub show_redirect_typing: bool,
     pub replace_unlocked: bool,
     pub experimental_commands: bool,
     pub debug_commands: bool,
@@ -65,10 +62,7 @@ impl Default for Preferences {
             temporary_controllers: true,
             experience_maturity: 2,
             blocked_experiences: "bfe25fb4-222c-11e5-85a2-fa4c4ccaa202".into(),
-            allow_ooc: true,
-            show_ellipsis: true,
             split_redirect_chat: false,
-            show_redirect_typing: false,
             replace_unlocked: true,
             experimental_commands: true,
             debug_commands: false,
@@ -144,9 +138,8 @@ mod tests {
     #[test]
     fn rlva_inventory_preferences_keep_reference_defaults_for_old_and_partial_settings() {
         let settings: crate::settings::Settings = serde_json::from_str("{}").unwrap();
-        assert!(settings.rlva.allow_ooc && settings.rlva.show_ellipsis);
         assert!(!settings.rlva.split_redirect_chat && settings.rlva.compatibility_list.is_empty());
-        assert!(!settings.rlva.show_redirect_typing && settings.rlva.replace_unlocked && settings.rlva.experimental_commands);
+        assert!(settings.rlva.replace_unlocked && settings.rlva.experimental_commands);
         assert!(!settings.rlva.debug_commands && !settings.rlva.debug_hide_unset_duplicate);
         assert_eq!(settings.rlva.blocked_experiences, "bfe25fb4-222c-11e5-85a2-fa4c4ccaa202");
         assert_eq!(settings.rlva, Preferences::default());

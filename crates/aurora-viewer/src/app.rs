@@ -10842,7 +10842,7 @@ impl App {
             c.control_flags = crate::agent::AgentState::quickjump_flags(c.control_flags, self.settings.quickjump);
             // send_agent_update: Alt or Ctrl turns script clicks into releases
             c.alt_or_ctrl = self.alt || self.ctrl;
-            if self.chat_ui.local_typing() && self.world.rlva.can_send_typing_start() {
+            if self.chat_ui.local_typing() {
                 c.state |= aurora_net::AGENT_STATE_TYPING;
             }
             // diagnostic: vertical controls sent to the simulator
@@ -15320,15 +15320,6 @@ impl App {
     fn update_local_typing(&mut self) {
         self.chat_ui.type_during_emote = self.settings.type_during_emote;
         self.chat_ui.colon_emote = self.settings.colon_emote;
-        // LLAgent::startTyping (indra/newview/llagent.cpp): @redirchat and
-        // @rediremote hold back the start only; a typing begun before runs
-        // out on its own
-        if !self.world.rlva.can_send_typing_start() {
-            if let Some(typing) = self.chat_ui.local_typing_update_held(Instant::now()) {
-                self.send_local_typing(typing);
-            }
-            return;
-        }
         // AURORA_DEMO_TYPING: we type from our arrival on, no key needed
         if self.demo && crate::demo::typing_scenario() && matches!(self.screen, Screen::World) {
             if self.chat_ui.hold_local_typing(Instant::now()) {
@@ -15346,9 +15337,6 @@ impl App {
     /// notice on channel 0 for those in range. AGENT_STATE_TYPING follows
     /// in the agent updates (`ChatUi::local_typing`).
     fn send_local_typing(&mut self, typing: bool) {
-        if typing && !self.world.rlva.can_send_typing_start() {
-            return;
-        }
         log::info!("nearby chat: typing {}", if typing { "started" } else { "stopped" });
         if !typing || self.settings.play_typing_anim {
             self.send(NetCommand::AgentAnimation {

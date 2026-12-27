@@ -1110,17 +1110,18 @@ fn rlva_redirection_goes_once_per_object_rule_and_never_leaks_to_public_chat() {
     );
     command(&mut r, A, "@sendchannel=n");
     assert!(r.outgoing_chat("hello", 0, ChatType::Normal).is_empty());
-    assert_eq!(sent(r.outgoing_chat("((test))", 0, ChatType::Normal))[0].0, "((test))");
+    assert!(r.outgoing_chat("((test))", 0, ChatType::Normal).is_empty());
+    assert_eq!(sent(r.outgoing_chat("/test", 0, ChatType::Normal))[0].0, "/test");
     assert!(r.outgoing_chat("hello", 99, ChatType::Normal).is_empty());
 }
 
 #[test]
-fn rlva_chat_filter_is_utf8_safe_and_preserves_ooc_and_short_commands() {
+fn rlva_chat_filter_is_utf8_safe_and_preserves_short_commands() {
     let mut r = enabled();
     command(&mut r, A, "@sendchat=n,chatshout=n,chatnormal=n");
     assert_eq!(
         sent(r.outgoing_chat("hello", 0, ChatType::Shout)),
-        vec![("...".to_owned(), 0, ChatType::Whisper)]
+        vec![(String::new(), 0, ChatType::Whisper)]
     );
     let text = "/me éééééééééééééééééééééééé";
     let result = sent(r.outgoing_chat(text, 0, ChatType::Normal));
@@ -1128,7 +1129,7 @@ fn rlva_chat_filter_is_utf8_safe_and_preserves_ooc_and_short_commands() {
     // cuts in two: dropped instead
     assert_eq!(result[0].0.chars().count(), 19);
     assert_eq!(sent(r.outgoing_chat("/test", 0, ChatType::Normal))[0].0, "/test");
-    assert_eq!(sent(r.outgoing_chat("/me says (hello)", 0, ChatType::Normal))[0].0, "...");
+    assert_eq!(sent(r.outgoing_chat("/me says (hello)", 0, ChatType::Normal))[0].0, "");
 }
 
 #[test]
@@ -3973,8 +3974,7 @@ fn rlva_named_restrictions_without_an_option_are_listed_and_name_no_one() {
         heard.source_type = ChatSourceType::Agent;
         heard.chat_type = ChatType::Normal;
         heard.source_id = TARGET;
-        assert!(r.receive_chat(&mut heard, Uuid::nil()));
-        assert_eq!(heard.message, text);
+        assert!(r.receive_chat(&heard, Uuid::nil()), "{text}");
     }
     for id in [TARGET, Uuid::nil()] {
         assert!(r.allows_im("recvim", id) && r.allows_im("startim", id) && r.allows_im("sendim", id));
@@ -3987,8 +3987,7 @@ fn rlva_named_restrictions_without_an_option_are_listed_and_name_no_one() {
     heard.source_type = ChatSourceType::Agent;
     heard.chat_type = ChatType::Normal;
     heard.source_id = TARGET;
-    let shown = r.receive_chat(&mut heard, Uuid::nil());
-    assert!(!shown || heard.message != "hello", "the named resident is still filtered");
+    assert!(!r.receive_chat(&heard, Uuid::nil()), "the named resident is still filtered");
 }
 
 /// RlvBehaviourInfo::processModifier: a modifier needs its behaviour held by

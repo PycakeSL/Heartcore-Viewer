@@ -452,13 +452,13 @@ fn rlva_settings_live_on_their_own_page() {
         .filter(|(page, _)| *page == Page::Rlva)
         .map(|(_, p)| p.as_str())
         .collect();
-    assert!(on_rlva.iter().filter(|p| p.starts_with("rlva.")).count() >= 20, "{on_rlva:?}");
+    assert!(on_rlva.iter().filter(|p| p.starts_with("rlva.")).count() >= 12, "{on_rlva:?}");
     assert!(on_rlva.iter().all(|p| rlva(p)), "only RLVa on its page: {on_rlva:?}");
     let elsewhere: Vec<_> = paths.iter().filter(|(page, p)| *page != Page::Rlva && rlva(p)).collect();
     assert!(elsewhere.is_empty(), "RLVa rows left on another page: {elsewhere:?}");
     let mut s = Settings::default();
     assert_eq!(counts(&mut s, "RLVa").hits(Page::Protections), 0);
-    s.rlva.allow_ooc = !s.rlva.allow_ooc;
+    s.rlva.legacy_naming = !s.rlva.legacy_naming;
     s.anti_spam.enabled = !s.anti_spam.enabled;
     reset_page_settings(Page::Protections, &mut s);
     assert_ne!(s.rlva, Settings::default().rlva, "Protections reset preserves RLVa");

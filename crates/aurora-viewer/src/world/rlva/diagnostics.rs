@@ -326,10 +326,6 @@ mod tests {
         let controller = Uuid::from_u128(2);
         world.agent_id = agent;
         world.rlva.configure(true);
-        world.rlva.process(controller, Command::parse("redirchat:123=n").unwrap());
-        assert!(!world.rlva.can_send_typing_start());
-        world.rlva.preferences.show_redirect_typing = true;
-        assert!(world.rlva.can_send_typing_start());
         world.rlva.process(controller, Command::parse("jump=n").unwrap());
         world.rlva_console_input(" @fly=n,version=0 ");
         assert!(world.rlva.has("fly") && world.rlva.has("jump"));

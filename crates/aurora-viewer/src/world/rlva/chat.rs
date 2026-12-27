@@ -26,11 +26,9 @@ use super::{Rlva, is_emote};
 use aurora_net::{ChatMessage, ChatSourceType, ChatType, NetCommand};
 use uuid::Uuid;
 impl Rlva {
-    /// RlvActions::canSendTypingStart: gates animation, agent state and chat.
-    pub fn can_send_typing_start(&self) -> bool {
-        !self.enabled || !self.has_options("redirchat") || self.preferences.show_redirect_typing
-    }
-    pub fn receive_chat(&self, chat: &mut ChatMessage, own: Uuid) -> bool {
+    /// process_chat_from_simulator with RestrainedLoveShowEllipsis off, the
+    /// one way here: a line @recvchat or @recvemote filters is not shown.
+    pub fn receive_chat(&self, chat: &ChatMessage, own: Uuid) -> bool {
         if !self.enabled
             || chat.source_id == own
             || chat.source_type == ChatSourceType::System
@@ -45,27 +43,8 @@ impl Rlva {
             ("recvchat", "recvchatfrom")
         };
         let id = chat.source_id.to_string();
-        if !self.allows(all, &id) || self.targets_strictly(specific, &id) {
-            if emote {
-                if !self.preferences.show_ellipsis {
-                    return false;
-                }
-                chat.message = "/me ...".into();
-            } else {
-                let (message, filtered) = filtered_chat(
-                    &chat.message,
-                    false,
-                    false,
-                    self.preferences.allow_ooc,
-                    self.preferences.show_ellipsis,
-                );
-                if filtered && !self.preferences.show_ellipsis {
-                    return false;
-                }
-                chat.message = message;
-            }
-        }
-        true
+        let hidden = !self.allows(all, &id) || self.targets_strictly(specific, &id);
+        !hidden || (!emote && passes_filter(&chat.message))
     }
 
     /// Transform one chat line into zero or more sends. Redirection is checked
@@ -95,17 +74,13 @@ impl Rlva {
             };
         }
         if matches!(kind, ChatType::StartTyping | ChatType::StopTyping) {
-            return if kind == ChatType::StartTyping && !self.can_send_typing_start() {
-                Vec::new()
-            } else {
-                vec![make(message.to_owned(), channel, kind)]
-            };
+            // (RLVaShowRedirectChatTyping, always on here: @redirchat does
+            // not hide that we type)
+            return vec![make(message.to_owned(), channel, kind)];
         }
         let emote = is_emote(message);
         let redirect = if emote { "rediremote" } else { "redirchat" };
-        if self.has_options(redirect)
-            && (emote || filtered_chat(message, false, false, self.preferences.allow_ooc, self.preferences.show_ellipsis).1)
-        {
+        if self.has_options(redirect) && (emote || !passes_filter(message)) {
             // RlvHandler::redirectChatOrEmote (rlvhandler.cpp) walks
             // m_Exceptions: one entry per object and option, in the order
             // they were stored, so two objects redirecting to one channel
@@ -133,16 +108,9 @@ impl Rlva {
                 .collect();
         }
         let text = if self.has("sendchat") {
-            filtered_chat(
-                message,
-                true,
-                self.has("emote"),
-                self.preferences.allow_ooc,
-                self.preferences.show_ellipsis,
-            )
-            .0
+            filtered_chat(message, self.has("emote"))
         } else {
-            message.to_owned()
+            message
         };
         // send_chat_from_viewer (fsnearbychathub.cpp) applies the volume
         // rules a second time to what FSNearbyChat::sendChatFromViewer
@@ -150,7 +118,7 @@ impl Rlva {
         // with @chatwhisper, a whisper or a shout leaves as a normal line.
         // A line @sendchat empties still leaves ("Don't break null
         // messages").
-        vec![make(text, 0, self.chat_volume(self.chat_volume(kind)))]
+        vec![make(text.to_owned(), 0, self.chat_volume(self.chat_volume(kind)))]
     }
 
     /// The volume our chat animation follows for a line on channel 0, or
@@ -226,30 +194,25 @@ fn emote_cut(text: &str) -> &str {
     }
 }
 
-fn filtered_chat(text: &str, filter_emote: bool, allow_long_emote: bool, allow_ooc: bool, show_ellipsis: bool) -> (String, bool) {
-    if text.is_empty() {
-        return (String::new(), false);
+/// RlvHandler::filterChat (rlvhandler.cpp) on a line that is no emote: only
+/// a short "/" line passes. RestrainedLoveCanOOC is off here: "((text))" is
+/// filtered like any other line.
+fn passes_filter(text: &str) -> bool {
+    text.is_empty() || (text.starts_with('/') && text.chars().count() <= 7)
+}
+
+/// RlvHandler::filterChat on a line of ours under @sendchat: what is left of
+/// it (RestrainedLoveShowEllipsis is off here: nothing, never "...").
+fn filtered_chat(text: &str, allow_long_emote: bool) -> &str {
+    if !is_emote(text) {
+        return if passes_filter(text) { text } else { "" };
     }
-    let filtered = || (if show_ellipsis { "..." } else { "" }.to_owned(), true);
-    if is_emote(text) {
-        if !filter_emote {
-            return (text.to_owned(), false);
-        }
-        if text.contains(['"', '(', ')', '*', '=', '^', '_', '?', '~']) || text.contains(" -") || text.contains("- ") || text.contains("''")
-        {
-            return filtered();
-        }
-        if !allow_long_emote {
-            return (emote_cut(text).to_owned(), false);
-        }
-        return (text.to_owned(), false);
-    }
-    if (text.starts_with('/') && text.chars().count() <= 7)
-        || (allow_ooc && text.len() >= 4 && text.starts_with("((") && text.ends_with("))"))
-    {
-        (text.to_owned(), false)
+    if text.contains(['"', '(', ')', '*', '=', '^', '_', '?', '~']) || text.contains(" -") || text.contains("- ") || text.contains("''") {
+        ""
+    } else if allow_long_emote {
+        text
     } else {
-        filtered()
+        emote_cut(text)
     }
 }
 
@@ -257,7 +220,7 @@ impl crate::world::World {
     pub(crate) fn rlva_demo_chat(&mut self) {
         let source = Uuid::from_u128(0x726c766163686174);
         for (source_type, chat_type, text) in [
-            (ChatSourceType::Agent, ChatType::Normal, "((RLVa OOC demo))"),
+            (ChatSourceType::Agent, ChatType::Normal, "/rlva"),
             (ChatSourceType::Agent, ChatType::Normal, "RLVa ordinary demo"),
             (ChatSourceType::Agent, ChatType::Normal, "/me waves in the RLVa demo"),
             (ChatSourceType::Object, ChatType::Other(9), "RLVa directed demo"),
@@ -274,13 +237,10 @@ impl crate::world::World {
             }));
         }
         log::info!(
-            "RLVa chat demo: ooc={}, direct={}, filtered_rows={}",
-            self.chat.iter().any(|line| line.text == "((RLVa OOC demo))"),
+            "RLVa chat demo: short={}, direct={}, rows={}",
+            self.chat.iter().any(|line| line.text == "/rlva"),
             self.chat.iter().any(|line| line.text == "RLVa directed demo"),
-            self.chat
-                .iter()
-                .filter(|line| line.source == source && matches!(line.text.as_str(), "..." | "/me ..."))
-                .count()
+            self.chat.iter().filter(|line| line.source == source).count()
         );
     }
 }
@@ -312,56 +272,29 @@ mod tests {
     }
 
     #[test]
-    fn rlva_received_chat_keeps_native_ooc_commands_direct_messages_and_ellipsis_options() {
-        let mut r = restricted("@recvchat=n,recvemote=n");
-        for text in ["((OOC))", "/test"] {
-            let mut message = chat(text);
-            assert!(r.receive_chat(&mut message, Uuid::nil()));
-            assert_eq!(message.message, text);
+    fn rlva_received_chat_hides_filtered_lines_and_keeps_short_commands_and_direct_messages() {
+        let r = restricted("@recvchat=n,recvemote=n");
+        assert!(r.receive_chat(&chat("/test"), Uuid::nil()));
+        for text in ["ordinary chat", "((OOC))", "/me waves"] {
+            assert!(!r.receive_chat(&chat(text), Uuid::nil()), "{text}");
         }
-        let mut ordinary = chat("ordinary chat");
-        assert!(r.receive_chat(&mut ordinary, Uuid::nil()));
-        assert_eq!(ordinary.message, "...");
-        let mut emote = chat("/me waves");
-        r.receive_chat(&mut emote, Uuid::nil());
-        assert_eq!(emote.message, "/me ...");
-        r.preferences.allow_ooc = false;
-        let mut ooc = chat("((OOC))");
-        r.receive_chat(&mut ooc, Uuid::nil());
-        assert_eq!(ooc.message, "...");
-        r.preferences.show_ellipsis = false;
-        assert!(!r.receive_chat(&mut chat("ordinary chat"), Uuid::nil()));
-        assert!(!r.receive_chat(&mut chat("/me waves"), Uuid::nil()));
         let mut direct = chat("directed object message");
         direct.source_type = ChatSourceType::Object;
         direct.chat_type = ChatType::Other(9);
-        assert!(r.receive_chat(&mut direct, Uuid::nil()));
-        assert_eq!(direct.message, "directed object message");
+        assert!(r.receive_chat(&direct, Uuid::nil()));
         direct.chat_type = ChatType::OwnerSay;
-        assert!(r.receive_chat(&mut direct, Uuid::nil()));
+        assert!(r.receive_chat(&direct, Uuid::nil()));
     }
 
     #[test]
     fn rlva_chat_redirection_uses_protocol_packets_and_splits_only_when_requested() {
         let mut r = restricted("@redirchat:123=n,sendchat=n");
-        assert!(!r.can_send_typing_start());
-        assert!(r.outgoing_chat("", 0, ChatType::StartTyping).is_empty());
-        assert!(matches!(
-            &r.outgoing_chat("", 0, ChatType::StopTyping)[..],
-            [NetCommand::Chat {
-                chat_type: ChatType::StopTyping,
-                ..
-            }]
-        ));
-        r.preferences.show_redirect_typing = true;
-        assert!(r.can_send_typing_start());
-        assert!(matches!(
-            &r.outgoing_chat("", 0, ChatType::StartTyping)[..],
-            [NetCommand::Chat {
-                chat_type: ChatType::StartTyping,
-                ..
-            }]
-        ));
+        for kind in [ChatType::StartTyping, ChatType::StopTyping] {
+            assert!(
+                matches!(&r.outgoing_chat("", 0, kind)[..], [NetCommand::Chat { chat_type, .. }] if *chat_type == kind),
+                "a redirection does not hide our typing: {kind:?}"
+            );
+        }
         assert!(
             matches!(&r.outgoing_chat("...", 0, ChatType::Normal)[..], [NetCommand::ChatReply { channel: 123, message }] if message == "..."),
             "redirect eligibility is the filter result, not string inequality"
@@ -384,16 +317,10 @@ mod tests {
         assert_eq!(chunks(&format!("{} next", "x".repeat(1023))), ["x".repeat(1023), "next".into()]);
         assert!(matches!(
             &r.outgoing_chat("((OOC))", 0, ChatType::Normal)[..],
-            [NetCommand::Chat { channel: 0, .. }]
-        ));
-        r.preferences.allow_ooc = false;
-        assert!(matches!(
-            &r.outgoing_chat("((OOC))", 0, ChatType::Normal)[..],
             [NetCommand::ChatReply { channel: 123, .. }]
         ));
-        let mut r = restricted("@sendchat=n");
-        r.preferences.show_ellipsis = false;
-        for text in ["ordinary chat", ""] {
+        let r = restricted("@sendchat=n");
+        for text in ["ordinary chat", "((OOC))", "/me says (this)", ""] {
             assert!(
                 matches!(&r.outgoing_chat(text, 0, ChatType::Normal)[..], [NetCommand::Chat { message, channel: 0, .. }] if message.is_empty()),
                 "an emptied line still leaves: {text:?}"
@@ -476,13 +403,11 @@ mod tests {
             world.apply(event);
         }
         world.rlva = restricted("@recvchat=n,recvemote=n");
-        world.rlva.preferences.show_ellipsis = false;
         let before = world.chat.len();
         world.apply(aurora_net::NetEvent::Chat(chat("hidden ordinary chat")));
         world.apply(aurora_net::NetEvent::Chat(chat("/me hidden emote")));
+        world.apply(aurora_net::NetEvent::Chat(chat("((hidden OOC))")));
         assert_eq!(world.chat.len(), before);
-        world.apply(aurora_net::NetEvent::Chat(chat("((visible OOC))")));
-        assert_eq!(world.chat.back().unwrap().text, "((visible OOC))");
         let attachment = Uuid::from_u128(101);
         let update = crate::demo::outfit_attachment(&aurora_net::AttachRequest {
             item_id: attachment,
@@ -575,9 +500,7 @@ mod tests {
             matches!(&r.outgoing_chat("/me ", 0, ChatType::Normal)[..], [NetCommand::Chat { channel: 0, message, .. }] if message == "/me ")
         );
         let r = restricted("@recvemote=n");
-        let mut line = chat("/me ");
-        assert!(r.receive_chat(&mut line, Uuid::nil()));
-        assert_eq!(line.message, "/me ", "@recvemote does not hide it");
+        assert!(r.receive_chat(&chat("/me "), Uuid::nil()), "@recvemote does not hide it");
     }
 
     /// RlvHandler::filterChat cuts an emote at as many characters as the

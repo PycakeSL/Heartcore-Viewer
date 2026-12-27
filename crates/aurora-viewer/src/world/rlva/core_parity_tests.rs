@@ -181,18 +181,17 @@ fn core_g7_read_once_settings_keep_their_value_from_the_start_of_rlva() {
     let mut live = preferences::Preferences::default();
     r.apply_preferences(&live, startup::Phase::Loading);
     live.allow_environment_locks = false;
-    live.allow_ooc = false;
     live.experimental_commands = false;
     live.experience_maturity = 3;
     live.blocked_experiences = "x".into();
     live.compatibility_list = "name:x".into();
-    live.show_ellipsis = false;
+    live.debug_commands = true;
     r.apply_preferences(&live, startup::Phase::Started);
     let p = &r.preferences;
-    assert!(p.allow_environment_locks && p.allow_ooc && p.experimental_commands);
+    assert!(p.allow_environment_locks && p.experimental_commands);
     assert_eq!((p.experience_maturity, p.compatibility_list.as_str()), (2, ""));
     assert_eq!(p.blocked_experiences, preferences::Preferences::default().blocked_experiences);
-    assert!(!p.show_ellipsis, "the other settings follow at once");
+    assert!(p.debug_commands, "the other settings follow at once");
     say(&mut r, A, "@setenv=n");
     assert!(r.has("setenv"));
     say(&mut r, A, "@setenv=y");
@@ -206,7 +205,7 @@ fn core_g7_read_once_settings_keep_their_value_from_the_start_of_rlva() {
     r.configure(false);
     r.configure(true);
     r.apply_preferences(&live, startup::Phase::Started);
-    assert!(!r.preferences.allow_ooc, "RLVa turned on again reads them again");
+    assert!(!r.preferences.allow_environment_locks, "RLVa turned on again reads them again");
 }
 
 /// RlvHandler::processCommand retains every command before STATE_STARTED;

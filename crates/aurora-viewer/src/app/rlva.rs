@@ -549,12 +549,11 @@ impl App {
                 self.world.maturity.request(2, 0);
                 self.request_user_teleport(NetCommand::TeleportHome, aurora_i18n::tr!("common-home").into(), false);
                 "@tplm=n".to_owned()
-            } else if matches!(scenario, "chat" | "chat-silent") {
+            } else if scenario == "chat" {
                 self.panels.settings = false;
                 self.panels.inventory = false;
                 self.panels.chat = true;
                 self.chat_ui.selected = None;
-                self.settings.rlva.show_ellipsis = scenario == "chat";
                 "@recvchat=n,recvemote=n".to_owned()
             } else if scenario.starts_with("version") {
                 if scenario == "version-compat" {
@@ -743,7 +742,7 @@ impl App {
         if mode.starts_with("experience") && self.frame_count == 810 {
             self.world.rlva_demo_experience_report();
         }
-        if matches!(mode.as_str(), "chat" | "chat-silent") && self.frame_count == 740 {
+        if mode == "chat" && self.frame_count == 740 {
             self.world.rlva_demo_chat();
         }
         if matches!(mode.as_str(), "tools" | "tools-closed") && self.frame_count == 740 {

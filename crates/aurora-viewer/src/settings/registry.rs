@@ -495,7 +495,7 @@ mod tests {
     #[test]
     fn rlva_locks_name_the_settings_they_hold() {
         let free = Locks::default();
-        for key in ["camera.preset", "camera.fov", "autoresponse.dnd_text", "rlva.allow_ooc"] {
+        for key in ["camera.preset", "camera.fov", "autoresponse.dnd_text", "rlva.legacy_naming"] {
             assert!(!free.locked(key), "{key}");
         }
         let camera = Locks {
@@ -517,7 +517,7 @@ mod tests {
             restricted: true,
             ..Locks::default()
         };
-        assert!(held.locked("rlva.allow_ooc"));
+        assert!(held.locked("rlva.legacy_naming"));
         assert!(!held.locked("rlva_something_else") && !held.locked("show_huds"));
     }
 }

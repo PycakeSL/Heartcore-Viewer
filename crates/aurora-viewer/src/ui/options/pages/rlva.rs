@@ -28,13 +28,6 @@ pub fn page(cx: &mut Cx) {
                 }
                 false
             });
-        cx.toggle(tr!("rlva-ooc"), &read_at_login(tr!("rlva-ooc-hint")), &field!(rlva.allow_ooc));
-        cx.toggle(tr!("rlva-ellipsis"), tr!("rlva-ellipsis-hint"), &field!(rlva.show_ellipsis));
-        cx.toggle(
-            tr!("rlva-redirect-typing"),
-            tr!("rlva-redirect-typing-hint"),
-            &field!(rlva.show_redirect_typing),
-        );
         cx.toggle(
             tr!("rlva-replace-unlocked"),
             tr!("rlva-replace-unlocked-hint"),
