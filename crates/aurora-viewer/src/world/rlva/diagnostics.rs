@@ -275,11 +275,9 @@ impl Rlva {
         if c.behaviour == "setenv" && matches!(c.param, Param::Add | Param::Remove) && !self.preferences.allow_environment_locks {
             return Some("disabled command");
         }
-        let available = self.preferences.command_available(&c.behaviour);
         match c.param {
             Param::Add | Param::Remove => {
-                if !available || !super::RESTRICTIONS.contains(&c.behaviour.as_str()) || (c.strict && !super::supports_strict(&c.behaviour))
-                {
+                if !super::RESTRICTIONS.contains(&c.behaviour.as_str()) || (c.strict && !super::supports_strict(&c.behaviour)) {
                     Some("invalid param")
                 } else if c.param == Param::Add
                     && matches!(c.behaviour.as_str(), "setcam" | "setenv" | "setdebug")
@@ -307,7 +305,7 @@ impl Rlva {
                             || c.behaviour.starts_with("getdebug_")
                     }
                 };
-                (c.strict || !available || !known).then_some("unknown command")
+                (c.strict || !known).then_some("unknown command")
             }
             Param::Clear => None,
         }
@@ -446,24 +444,17 @@ mod tests {
     }
 
     #[test]
-    fn rlva_experimental_gate_controls_discovery_new_commands_and_retains_cleanup() {
+    fn rlva_trace_tells_a_repeated_rule_and_a_release_of_nothing() {
         let mut engine = Rlva::default();
         engine.configure(true);
         let source = Uuid::from_u128(4);
-        engine.process(source, Command::parse("showself=n").unwrap());
-        engine.preferences.experimental_commands = false;
-        assert_eq!(engine.process(source, Command::parse("shownearby=n").unwrap()), Outcome::Rejected);
-        assert!(!engine.has("shownearby"));
-        engine.process(source, Command::parse("showself=y").unwrap());
-        assert!(!engine.has("showself"));
-        assert_eq!(super::super::command_list_with("showself;add", &engine.preferences), "");
-        assert_eq!(
-            super::super::command_list_with("shownames;add", &engine.preferences),
-            "shownames;shownames_sec"
-        );
-        assert_eq!(engine.process(source, Command::parse("fly=n").unwrap()), Outcome::Processed);
-        assert_eq!(engine.process(source, Command::parse("fly=n").unwrap()), Outcome::Duplicate);
-        assert_eq!(engine.process(source, Command::parse("fly=y").unwrap()), Outcome::Processed);
-        assert_eq!(engine.process(source, Command::parse("fly=y").unwrap()), Outcome::Unset);
+        for (command, outcome) in [
+            ("fly=n", Outcome::Processed),
+            ("fly=n", Outcome::Duplicate),
+            ("fly=y", Outcome::Processed),
+            ("fly=y", Outcome::Unset),
+        ] {
+            assert_eq!(engine.process(source, Command::parse(command).unwrap()), outcome, "{command}");
+        }
     }
 }

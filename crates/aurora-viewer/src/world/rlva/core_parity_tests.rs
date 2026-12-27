@@ -160,11 +160,6 @@ fn core_g6_getcommand_lists_the_dictionary_in_order_with_its_duplicates() {
     let all = command_list("");
     assert!(all.starts_with("acceptpermission;accepttp;accepttp_sec;accepttprequest;accepttprequest_sec;addattach;"));
     assert!(all.ends_with(";getsitid;getstatus;getstatusall;version;versionnew;versionnum"));
-    let preferences = preferences::Preferences {
-        experimental_commands: false,
-        ..Default::default()
-    };
-    assert_eq!(command_list_with("setcam_fov", &preferences), "setcam_fovmin;setcam_fovmax");
     let mut r = enabled();
     say(&mut r, A, "@getcommand:showself=5,getcommand:camzoom;add;|=6");
     assert_eq!(
@@ -181,14 +176,13 @@ fn core_g7_read_once_settings_keep_their_value_from_the_start_of_rlva() {
     let mut live = preferences::Preferences::default();
     r.apply_preferences(&live, startup::Phase::Loading);
     live.allow_environment_locks = false;
-    live.experimental_commands = false;
     live.experience_maturity = 3;
     live.blocked_experiences = "x".into();
     live.compatibility_list = "name:x".into();
     live.debug_commands = true;
     r.apply_preferences(&live, startup::Phase::Started);
     let p = &r.preferences;
-    assert!(p.allow_environment_locks && p.experimental_commands);
+    assert!(p.allow_environment_locks);
     assert_eq!((p.experience_maturity, p.compatibility_list.as_str()), (2, ""));
     assert_eq!(p.blocked_experiences, preferences::Preferences::default().blocked_experiences);
     assert!(p.debug_commands, "the other settings follow at once");

@@ -29,11 +29,6 @@ pub fn page(cx: &mut Cx) {
                 false
             });
         cx.toggle(
-            tr!("rlva-experimental"),
-            &read_at_login(tr!("rlva-experimental-hint")),
-            &field!(rlva.experimental_commands),
-        );
-        cx.toggle(
             tr!("rlva-debug-commands"),
             &format!("{} {}", tr!("rlva-debug-commands-hint"), tr!("rlva-debug-commands-chat")),
             &field!(rlva.debug_commands),

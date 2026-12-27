@@ -1195,9 +1195,7 @@ impl Rlva {
 
     fn process(&mut self, source: Uuid, c: Command) -> diagnostics::Outcome {
         use diagnostics::Outcome;
-        if self.refused(source, &c)
-            || (!self.preferences.command_available(&c.behaviour) && !matches!(c.param, Param::Remove | Param::Clear))
-        {
+        if self.refused(source, &c) {
             return Outcome::Rejected;
         }
         if effects::MODIFIERS.contains(&c.behaviour.as_str()) {
@@ -1373,7 +1371,7 @@ impl Rlva {
             "version" | "versionnew" | "versionnum" => self.version.query(source, c),
             "getstatus" => Some(self.status(Some(source), &c.option)),
             "getstatusall" => Some(self.status(None, &c.option)),
-            "getcommand" => Some(command_list_with(&c.option, &self.preferences)),
+            "getcommand" => Some(command_list(&c.option)),
             NOTICE => Some(c.option.clone()),
             _ => None,
         }
@@ -1596,18 +1594,12 @@ fn rule_text(r: &Rule) -> String {
     .restriction()
 }
 
-#[cfg(test)]
-fn command_list(option: &str) -> String {
-    command_list_with(option, &preferences::Preferences::default())
-}
-
 /// RlvReplyHandler<RLV_BHVR_GETCOMMAND>::onCommand (indra/newview/rlvhandler.cpp):
 /// `@getcommand[:<filter>[;<type>[;<separator>]]]`, the option split on every
 /// ';' by parseStringList. A type other than any, add, force or reply fails
 /// the option, and the reply is empty, as Legacy still answers a failed reply
-/// command. The experimental entries follow the setting read when RLVa
-/// started, as the dictionary is built then.
-fn command_list_with(option: &str, preferences: &preferences::Preferences) -> String {
+/// command.
+fn command_list(option: &str) -> String {
     let tokens: Vec<&str> = if option.is_empty() {
         Vec::new()
     } else {
@@ -1622,7 +1614,7 @@ fn command_list_with(option: &str, preferences: &preferences::Preferences) -> St
     };
     let filter = tokens.first().copied().unwrap_or_default();
     let separator = tokens.get(2).copied().unwrap_or(";");
-    dictionary::commands(filter, kind, preferences.experimental_commands).join(separator)
+    dictionary::commands(filter, kind).join(separator)
 }
 
 /// RlvUtil::isEmote (indra/newview/rlvcommon.h): more than the four bytes

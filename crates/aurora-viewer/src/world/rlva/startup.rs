@@ -17,8 +17,7 @@
 
 //! RLVa's start and the login: the settings read once and the commands
 //! retained until the login completes. Port of RlvSettings::initClass
-//! (indra/newview/rlvcommon.cpp), RlvBehaviourDictionary's constructor
-//! (rlvhelper.cpp) and RlvHandler::processCommand, onIdleStartup,
+//! (indra/newview/rlvcommon.cpp) and RlvHandler::processCommand, onIdleStartup,
 //! onLoginComplete and processRetainedCommands (rlvhandler.cpp), originally
 //! LGPL 2.1, Kitty Barnett.
 use super::{Command, MAX_QUEUED, Param, Rlva, preferences::Preferences};
@@ -63,8 +62,7 @@ impl Rlva {
     /// The application settings, every frame. RlvSettings::initClass reads
     /// RestrainedLoveNoSetEnv,
     /// RLVaExperienceMaturityThreshold and RLVaBlockedExperiences once, as
-    /// RlvBehaviourDictionary's constructor does RLVaExperimentalCommands and
-    /// initCompatibilityMode RLVaCompatibilityModeList: a change applies at
+    /// initCompatibilityMode does RLVaCompatibilityModeList: a change applies at
     /// the next start of RLVa (the next login here, or RLVa turned on again).
     /// The others follow the settings live.
     pub fn apply_preferences(&mut self, live: &Preferences, phase: Phase) {
@@ -75,7 +73,6 @@ impl Rlva {
         }
         let start = self.startup.settings.get_or_insert_with(|| Box::new(live.clone()));
         self.preferences.allow_environment_locks = start.allow_environment_locks;
-        self.preferences.experimental_commands = start.experimental_commands;
         self.preferences.experience_maturity = start.experience_maturity;
         self.preferences.blocked_experiences.clone_from(&start.blocked_experiences);
         self.preferences.compatibility_list.clone_from(&start.compatibility_list);

@@ -372,10 +372,8 @@ protocol, unchanged.
   AvatarSex preserves the exact accepted boolean text in its reply; `default`
   is not a pseudo boolean. Disabling clears that session-only value.
 
-Preferences also expose the reference's default-on experimental command set.
-Disabling the experimental set
-filters discovery and new commands; removal/clear stays available for existing
-locks. This applies immediately instead of requiring the reference's restart.
+The reference's experimental command set is always available
+(RLVaExperimentalCommands, on by default there, is not a choice here).
 A replace keeps the locked attachments of its point and takes off the unlocked
 ones (RLVaWearReplaceUnlocked, always on).
 

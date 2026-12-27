@@ -253,7 +253,6 @@ mod tests {
     fn with_rules(commands: &[(Uuid, &str)]) -> Rlva {
         let mut rlva = Rlva::default();
         rlva.configure(true);
-        rlva.preferences.experimental_commands = true;
         for (source, command) in commands {
             let parsed = super::super::Command::parse(command).expect("a valid test command");
             rlva.process(*source, parsed);

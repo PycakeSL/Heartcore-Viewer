@@ -35,7 +35,6 @@ pub struct Preferences {
     pub experience_maturity: u8,
     pub blocked_experiences: String,
     pub split_redirect_chat: bool,
-    pub experimental_commands: bool,
     pub debug_commands: bool,
     pub debug_hide_unset_duplicate: bool,
     /// RLVaDebugDeprecateExplicitPoint: rez_attachment no longer takes the
@@ -62,7 +61,6 @@ impl Default for Preferences {
             experience_maturity: 2,
             blocked_experiences: "bfe25fb4-222c-11e5-85a2-fa4c4ccaa202".into(),
             split_redirect_chat: false,
-            experimental_commands: true,
             debug_commands: false,
             debug_hide_unset_duplicate: false,
             debug_deprecate_explicit_point: false,
@@ -79,10 +77,6 @@ impl Default for Preferences {
 }
 
 impl Preferences {
-    /// RlvBehaviourDictionary::addEntry's experimental feature gate.
-    pub(super) fn command_available(&self, name: &str) -> bool {
-        self.experimental_commands || !EXPERIMENTAL.contains(&name)
-    }
     pub(super) fn replace(&self, name: &str, replace: bool) -> bool {
         let prefix = if replace {
             &self.wear_add_prefix
@@ -97,38 +91,6 @@ impl Preferences {
     }
 }
 
-const EXPERIMENTAL: &[&str] = &[
-    "allowidle",
-    "viewtransparent",
-    "viewwireframe",
-    "sendchannel_except",
-    "sendgesture",
-    "shownearby",
-    "showself",
-    "showselfhead",
-    "tplocal",
-    "setcam_avdistmin",
-    "setcam_avdistmax",
-    "setcam_origindistmin",
-    "setcam_origindistmax",
-    "setcam_focus",
-    "setcam_fov",
-    "setcam_mode",
-    "getaddattachnames",
-    "getaddoutfitnames",
-    "getattachnames",
-    "getcam_avdist",
-    "getcam_avdistmin",
-    "getcam_avdistmax",
-    "getcam_fov",
-    "getcam_fovmin",
-    "getcam_fovmax",
-    "getcam_textures",
-    "getoutfitnames",
-    "getremattachnames",
-    "getremoutfitnames",
-];
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,7 +99,6 @@ mod tests {
     fn rlva_inventory_preferences_keep_reference_defaults_for_old_and_partial_settings() {
         let settings: crate::settings::Settings = serde_json::from_str("{}").unwrap();
         assert!(!settings.rlva.split_redirect_chat && settings.rlva.compatibility_list.is_empty());
-        assert!(settings.rlva.experimental_commands);
         assert!(!settings.rlva.debug_commands && !settings.rlva.debug_hide_unset_duplicate);
         assert_eq!(settings.rlva.blocked_experiences, "bfe25fb4-222c-11e5-85a2-fa4c4ccaa202");
         assert_eq!(settings.rlva, Preferences::default());

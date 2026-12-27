@@ -91,7 +91,7 @@ mod tests {
         assert_eq!(r.pending.len(), 3, "environment forces and replies remain available");
         assert_eq!(r.pending[2].1.behaviour, "getcommand");
         assert_eq!(
-            super::super::command_list_with("setenv;add", &r.preferences),
+            super::super::command_list("setenv;add"),
             "setenv",
             "discovery retains disabled commands, as the native dictionary does"
         );

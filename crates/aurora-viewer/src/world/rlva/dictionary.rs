@@ -27,11 +27,9 @@ pub(super) const FORCE: u8 = 0b0100;
 pub(super) const REPLY: u8 = 0b1000;
 /// RlvBehaviourInfo::BHVR_STRICT: also listed with "_sec".
 const STRICT: u8 = 0b1_0000;
-/// RlvBehaviourInfo::BHVR_EXPERIMENTAL: left out by addEntry when
-/// RLVaExperimentalCommands is off.
-const EXPERIMENTAL: u8 = 0b10_0000;
 
-/// The entries of RlvBehaviourDictionary's constructor, one per addEntry, with
+/// The entries of RlvBehaviourDictionary's constructor, one per addEntry, those
+/// of RLVaExperimentalCommands (always on here) included, with
 /// their parameter type and flags (a processor's type comes from its base:
 /// RlvBehaviourProcessor and the toggles are ADDREM, RlvForceProcessor FORCE,
 /// RlvReplyProcessor REPLY).
@@ -41,7 +39,7 @@ const ENTRIES: &[(&str, u8)] = &[
     ("accepttprequest", ADD | STRICT),
     ("addattach", ADD),
     ("addoutfit", ADD),
-    ("allowidle", ADD | EXPERIMENTAL),
+    ("allowidle", ADD),
     ("alwaysrun", ADD),
     ("attachthis", ADD),
     ("attachallthis", ADD),
@@ -60,8 +58,8 @@ const ENTRIES: &[(&str, u8)] = &[
     ("editattach", ADD),
     ("editobj", ADD),
     ("editworld", ADD),
-    ("viewtransparent", ADD | EXPERIMENTAL),
-    ("viewwireframe", ADD | EXPERIMENTAL),
+    ("viewtransparent", ADD),
+    ("viewwireframe", ADD),
     ("emote", ADD),
     ("fartouch", ADD),
     ("fly", ADD),
@@ -82,11 +80,11 @@ const ENTRIES: &[(&str, u8)] = &[
     ("remoutfit", ADD),
     ("rez", ADD),
     ("sendchannel", ADD | STRICT),
-    ("sendchannel_except", ADD | STRICT | EXPERIMENTAL),
+    ("sendchannel_except", ADD | STRICT),
     ("sendchat", ADD),
     ("sendim", ADD | STRICT),
     ("sendimto", ADD | STRICT),
-    ("sendgesture", ADD | EXPERIMENTAL),
+    ("sendgesture", ADD),
     ("setdebug", ADD),
     ("setenv", ADD),
     ("setgroup", ADD),
@@ -102,9 +100,9 @@ const ENTRIES: &[(&str, u8)] = &[
     ("showminimap", ADD),
     ("shownames", ADD | STRICT),
     ("shownametags", ADD | STRICT),
-    ("shownearby", ADD | EXPERIMENTAL),
-    ("showself", ADD | EXPERIMENTAL),
-    ("showselfhead", ADD | EXPERIMENTAL),
+    ("shownearby", ADD),
+    ("showself", ADD),
+    ("showselfhead", ADD),
     ("showworldmap", ADD),
     ("sit", ADD),
     ("sittp", ADD),
@@ -123,7 +121,7 @@ const ENTRIES: &[(&str, u8)] = &[
     ("touchworld", ADD),
     ("tplm", ADD),
     ("tploc", ADD),
-    ("tplocal", ADD | EXPERIMENTAL),
+    ("tplocal", ADD),
     ("tplure", ADD | STRICT),
     ("tprequest", ADD | STRICT),
     ("unsharedunwear", ADD),
@@ -134,10 +132,10 @@ const ENTRIES: &[(&str, u8)] = &[
     ("viewtexture", ADD),
     ("setcam", ADD),
     ("setcam_avdist", ADD),
-    ("setcam_avdistmin", ADD | EXPERIMENTAL),
-    ("setcam_avdistmax", ADD | EXPERIMENTAL),
-    ("setcam_origindistmin", ADD | EXPERIMENTAL),
-    ("setcam_origindistmax", ADD | EXPERIMENTAL),
+    ("setcam_avdistmin", ADD),
+    ("setcam_avdistmax", ADD),
+    ("setcam_origindistmin", ADD),
+    ("setcam_origindistmax", ADD),
     ("setcam_eyeoffset", ADD),
     ("setcam_eyeoffsetscale", ADD),
     ("setcam_focusoffset", ADD),
@@ -186,12 +184,12 @@ const ENTRIES: &[(&str, u8)] = &[
     ("adjustheight", FORCE),
     ("detachme", FORCE),
     ("fly", FORCE),
-    ("setcam_focus", FORCE | EXPERIMENTAL),
+    ("setcam_focus", FORCE),
     ("setcam_eyeoffset", FORCE),
     ("setcam_eyeoffsetscale", FORCE),
     ("setcam_focusoffset", FORCE),
-    ("setcam_fov", FORCE | EXPERIMENTAL),
-    ("setcam_mode", FORCE | EXPERIMENTAL),
+    ("setcam_fov", FORCE),
+    ("setcam_mode", FORCE),
     ("setgroup", FORCE),
     ("sit", FORCE),
     ("sitground", FORCE),
@@ -199,28 +197,28 @@ const ENTRIES: &[(&str, u8)] = &[
     ("unsit", FORCE),
     ("findfolder", REPLY),
     ("findfolders", REPLY),
-    ("getaddattachnames", REPLY | EXPERIMENTAL),
-    ("getaddoutfitnames", REPLY | EXPERIMENTAL),
+    ("getaddattachnames", REPLY),
+    ("getaddoutfitnames", REPLY),
     ("getattach", REPLY),
-    ("getattachnames", REPLY | EXPERIMENTAL),
-    ("getcam_avdist", REPLY | EXPERIMENTAL),
-    ("getcam_avdistmin", REPLY | EXPERIMENTAL),
-    ("getcam_avdistmax", REPLY | EXPERIMENTAL),
-    ("getcam_fov", REPLY | EXPERIMENTAL),
-    ("getcam_fovmin", REPLY | EXPERIMENTAL),
-    ("getcam_fovmax", REPLY | EXPERIMENTAL),
-    ("getcam_textures", REPLY | EXPERIMENTAL),
+    ("getattachnames", REPLY),
+    ("getcam_avdist", REPLY),
+    ("getcam_avdistmin", REPLY),
+    ("getcam_avdistmax", REPLY),
+    ("getcam_fov", REPLY),
+    ("getcam_fovmin", REPLY),
+    ("getcam_fovmax", REPLY),
+    ("getcam_textures", REPLY),
     ("getcommand", REPLY),
     ("getgroup", REPLY),
     ("getheightoffset", REPLY),
     ("getinv", REPLY),
     ("getinvworn", REPLY),
     ("getoutfit", REPLY),
-    ("getoutfitnames", REPLY | EXPERIMENTAL),
+    ("getoutfitnames", REPLY),
     ("getpath", REPLY),
     ("getpathnew", REPLY),
-    ("getremattachnames", REPLY | EXPERIMENTAL),
-    ("getremoutfitnames", REPLY | EXPERIMENTAL),
+    ("getremattachnames", REPLY),
+    ("getremoutfitnames", REPLY),
     ("getsitid", REPLY),
     ("getstatus", REPLY),
     ("getstatusall", REPLY),
@@ -233,12 +231,9 @@ const ENTRIES: &[(&str, u8)] = &[
 /// (0, RLV_TYPE_UNKNOWN, matches all), in order and with the duplicates of a
 /// name registered for several types; a strict entry adds its "_sec" name
 /// right after it. `filter` is a substring match, as `std::string::find`.
-pub(super) fn commands(filter: &str, kind: u8, experimental: bool) -> Vec<String> {
+pub(super) fn commands(filter: &str, kind: u8) -> Vec<String> {
     let mut list = Vec::new();
     for &(name, flags) in ENTRIES {
-        if !experimental && flags & EXPERIMENTAL != 0 {
-            continue;
-        }
         if kind != 0 && flags & kind == 0 {
             continue;
         }
