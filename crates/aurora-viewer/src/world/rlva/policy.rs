@@ -551,9 +551,9 @@ impl World {
         }
     }
 
-    /// One attachment of a rez request: it may go on its point, does not
-    /// replace a locked attachment there (RLVaWearReplaceUnlocked off), and a
-    /// worn one is not moved off a point it is locked on.
+    /// One attachment of a rez request: it may go on its point, and a worn one
+    /// is not moved off a point it is locked on. A replace leaves the locked
+    /// attachments of the point on (RLVaWearReplaceUnlocked, always on here).
     fn rlva_rez_allowed(&self, item: &aurora_net::AttachRequest, worn: &std::collections::HashMap<Uuid, u8>, actor: Uuid) -> bool {
         let watchdog = actor == super::watchdog::ACTOR;
         let at = if item.point == 0 {
@@ -562,12 +562,6 @@ impl World {
             item.point
         };
         self.rlva_can_add(item.item_id, item.point, actor)
-            && (item.add
-                || self.rlva.preferences.replace_unlocked
-                || watchdog
-                || !worn
-                    .iter()
-                    .any(|(old, point)| *old != item.item_id && at != 0 && *point == at && !self.rlva_can_remove(*old, actor)))
             && (watchdog
                 || worn
                     .get(&item.item_id)

@@ -29,11 +29,6 @@ pub fn page(cx: &mut Cx) {
                 false
             });
         cx.toggle(
-            tr!("rlva-replace-unlocked"),
-            tr!("rlva-replace-unlocked-hint"),
-            &field!(rlva.replace_unlocked),
-        );
-        cx.toggle(
             tr!("rlva-experimental"),
             &read_at_login(tr!("rlva-experimental-hint")),
             &field!(rlva.experimental_commands),

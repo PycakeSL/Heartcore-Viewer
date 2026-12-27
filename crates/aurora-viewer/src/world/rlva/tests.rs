@@ -510,21 +510,10 @@ fn rlva_attachment_replacement_preserves_locked_cof_links_but_explicit_removal_i
         };
         change.links.iter().map(|l| l.target).collect::<Vec<_>>()
     };
-    let unprepared = cmd.clone();
     assert!(
         !w.rlva_allows_command(&cmd, Uuid::nil()),
         "the raw change would take off the locked item"
     );
-    w.rlva.preferences.replace_unlocked = false;
-    w.rlva_prepare_outfit(&mut cmd, Uuid::nil());
-    assert_eq!(
-        targets(&cmd),
-        [old],
-        "strict replacement keeps the locked item and leaves the new one out"
-    );
-    assert!(w.rlva_allows_command(&cmd, Uuid::nil()));
-    w.rlva.preferences.replace_unlocked = true;
-    let mut cmd = unprepared;
     w.rlva_prepare_outfit(&mut cmd, Uuid::nil());
     assert!(w.rlva_allows_command(&cmd, Uuid::nil()));
     w.rlva_prepare_outfit(&mut cmd, Uuid::nil());
@@ -678,44 +667,41 @@ fn rlva_multi_wear_leaves_out_only_the_blocked_attachment() {
     }
     command(&mut w.rlva, A, "@addattach:spine=n");
     let ids: Vec<_> = items.iter().map(|(id, _, _)| Uuid::from_u128(*id)).collect();
-    for replace_unlocked in [true, false] {
-        w.rlva.preferences.replace_unlocked = replace_unlocked;
-        let mut cmd = aurora_net::NetCommand::UpdateOutfit {
-            request: TARGET,
-            change: OutfitMutation {
-                folder: cof,
-                create: None,
-                cof: None,
-                links: ids
-                    .iter()
-                    .map(|id| OutfitLink {
-                        target: *id,
-                        name: String::new(),
-                        desc: String::new(),
-                        folder: false,
-                        inv_type: 18,
-                    })
-                    .collect(),
-            },
-        };
-        let dropped = w.rlva_prepare_outfit(&mut cmd, Uuid::nil());
-        assert_eq!(dropped, [ids[0]]);
-        assert!(w.rlva_allows_command(&cmd, Uuid::nil()));
-        let action = Action::WearItems {
-            items: ids.clone(),
-            replace: true,
-            point: 0,
-        };
-        let mut attachments = attachments_for_action(&w.inventory, TARGET, &action);
-        assert_eq!(attachments.len(), 3);
-        assert!(
-            !w.rlva_allows_command(&aurora_net::NetCommand::RezAttachments(attachments.clone()), Uuid::nil()),
-            "the unfiltered rez is refused as a whole"
-        );
-        attachments.retain(|a| !dropped.contains(&a.item_id));
-        assert_eq!(attachments.iter().map(|a| a.item_id).collect::<Vec<_>>(), ids[1..]);
-        assert!(w.rlva_allows_command(&aurora_net::NetCommand::RezAttachments(attachments), Uuid::nil()));
-    }
+    let mut cmd = aurora_net::NetCommand::UpdateOutfit {
+        request: TARGET,
+        change: OutfitMutation {
+            folder: cof,
+            create: None,
+            cof: None,
+            links: ids
+                .iter()
+                .map(|id| OutfitLink {
+                    target: *id,
+                    name: String::new(),
+                    desc: String::new(),
+                    folder: false,
+                    inv_type: 18,
+                })
+                .collect(),
+        },
+    };
+    let dropped = w.rlva_prepare_outfit(&mut cmd, Uuid::nil());
+    assert_eq!(dropped, [ids[0]]);
+    assert!(w.rlva_allows_command(&cmd, Uuid::nil()));
+    let action = Action::WearItems {
+        items: ids.clone(),
+        replace: true,
+        point: 0,
+    };
+    let mut attachments = attachments_for_action(&w.inventory, TARGET, &action);
+    assert_eq!(attachments.len(), 3);
+    assert!(
+        !w.rlva_allows_command(&aurora_net::NetCommand::RezAttachments(attachments.clone()), Uuid::nil()),
+        "the unfiltered rez is refused as a whole"
+    );
+    attachments.retain(|a| !dropped.contains(&a.item_id));
+    assert_eq!(attachments.iter().map(|a| a.item_id).collect::<Vec<_>>(), ids[1..]);
+    assert!(w.rlva_allows_command(&aurora_net::NetCommand::RezAttachments(attachments), Uuid::nil()));
 }
 
 fn chat(text: &str) -> ChatMessage {

@@ -35,7 +35,6 @@ pub struct Preferences {
     pub experience_maturity: u8,
     pub blocked_experiences: String,
     pub split_redirect_chat: bool,
-    pub replace_unlocked: bool,
     pub experimental_commands: bool,
     pub debug_commands: bool,
     pub debug_hide_unset_duplicate: bool,
@@ -63,7 +62,6 @@ impl Default for Preferences {
             experience_maturity: 2,
             blocked_experiences: "bfe25fb4-222c-11e5-85a2-fa4c4ccaa202".into(),
             split_redirect_chat: false,
-            replace_unlocked: true,
             experimental_commands: true,
             debug_commands: false,
             debug_hide_unset_duplicate: false,
@@ -139,7 +137,7 @@ mod tests {
     fn rlva_inventory_preferences_keep_reference_defaults_for_old_and_partial_settings() {
         let settings: crate::settings::Settings = serde_json::from_str("{}").unwrap();
         assert!(!settings.rlva.split_redirect_chat && settings.rlva.compatibility_list.is_empty());
-        assert!(settings.rlva.replace_unlocked && settings.rlva.experimental_commands);
+        assert!(settings.rlva.experimental_commands);
         assert!(!settings.rlva.debug_commands && !settings.rlva.debug_hide_unset_duplicate);
         assert_eq!(settings.rlva.blocked_experiences, "bfe25fb4-222c-11e5-85a2-fa4c4ccaa202");
         assert_eq!(settings.rlva, Preferences::default());

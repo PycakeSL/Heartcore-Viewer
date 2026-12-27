@@ -610,8 +610,8 @@ fn wears_follow_the_collector_order() {
 }
 
 /// RlvAttachmentLocks::canAttach (rlvlocks.h): a replace needs every object
-/// on the point free to come off; RLVaWearReplaceUnlocked does not change
-/// that (only the watchdog reads it).
+/// on the point free to come off; RLVaWearReplaceUnlocked, always on here, does
+/// not change that (only the watchdog reads it).
 #[test]
 fn a_replace_skips_a_point_that_holds_a_locked_object() {
     let mut l = linked();
@@ -620,7 +620,6 @@ fn a_replace_skips_a_point_that_holds_a_locked_object() {
     let hat = Uuid::from_u128(0xD901);
     l.world.inventory.add_items(vec![item(0xD901, base, "Hat (skull)", 6, 0)]);
     say(&mut l.world, issuer, "@detach=n");
-    assert!(l.world.rlva.preferences.replace_unlocked);
     force(&mut l, issuer, "attach:outfit=force");
     assert!(!worn_items(&l).contains(&hat), "the collar holds the skull");
     force(&mut l, issuer, "attachover:outfit=force");

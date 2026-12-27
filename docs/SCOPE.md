@@ -158,6 +158,7 @@ drops its changes to them.
 | Report abuse and the lines of key hints in the Help menu | a right click on the resident or the object reports it, and so does the optional toolbar button; the keys are in Preferences › Controls, the version in About |
 | Preferences in the RLVa menu, Quick preferences in the Advanced menu | Preferences › RLVa; the optional toolbar button of the Quick preferences window |
 | Three RLVa chat settings | out-of-character lines are filtered like any other, filtered chat never shows as "...", and others always see that we type while our chat is redirected |
+| "Replace only unlocked attachments" (RLVa) | always on: wearing an object on a point keeps the locked ones there |
 | RLVa self-test | the test of development builds that wore its own objects on the grid and wrote a report, with its menu entry; the automatic tests of the RLVa rules stay |
 | Region console of estate managers | the estate and region tools of Region / Estate |
 | Rendering types (switches that stop drawing the water, the sky, the avatars…) | "Hide particles" in World › Show more, and derender |

@@ -372,13 +372,12 @@ protocol, unchanged.
   AvatarSex preserves the exact accepted boolean text in its reply; `default`
   is not a pseudo boolean. Disabling clears that session-only value.
 
-Preferences also expose the reference's default-on experimental command set
-and unlocked-only attachment replacement. Disabling the experimental set
+Preferences also expose the reference's default-on experimental command set.
+Disabling the experimental set
 filters discovery and new commands; removal/clear stays available for existing
 locks. This applies immediately instead of requiring the reference's restart.
-Strict replacement rejects a target point containing locked attachments,
-including when the real point becomes known only after attachment. The default
-retains locked predecessors while replacing unlocked ones.
+A replace keeps the locked attachments of its point and takes off the unlocked
+ones (RLVaWearReplaceUnlocked, always on).
 
 Preferences > RLVa > RLVa tools opens the native inspector and console.
 Restrictions and inventory locks show their controller, support filtering and

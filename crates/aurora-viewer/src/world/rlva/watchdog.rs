@@ -49,7 +49,6 @@ pub struct Wear {
 
 #[derive(Default)]
 pub struct Watchdog {
-    pub deny_locked_replacement: bool,
     pub known: BTreeMap<Uuid, Attachment>,
     pub sources: BTreeMap<Uuid, Uuid>,
     pub pending: BTreeMap<Uuid, Reattach>,
@@ -191,12 +190,7 @@ impl Watchdog {
             let allowed = !point_pending
                 && wear.as_ref().map_or_else(
                     || add_allowed.get(&item).copied().unwrap_or(true),
-                    |w| {
-                        w.allowed.contains(&attachment.point)
-                            && !(self.deny_locked_replacement
-                                && w.replace
-                                && on_point.iter().any(|old| locked_removed.contains(old) || w.preserve.contains(old)))
-                    },
+                    |w| w.allowed.contains(&attachment.point),
                 );
             // a replace detaches everything else on the point, an object of
             // the same request that arrived first included, but what is
@@ -379,7 +373,6 @@ impl super::super::World {
             }
         };
         let inventory = &self.inventory.items;
-        self.rlva.watchdog.deny_locked_replacement = !self.rlva.preferences.replace_unlocked;
         let notices = self.rlva.watchdog.observe(
             current.clone(),
             &checked.locked,
@@ -556,28 +549,6 @@ mod tests {
         let mut current = previous;
         current.insert(item, attachment(11));
         current.insert(concurrent, attachment(14));
-        let mut strict = Watchdog {
-            deny_locked_replacement: true,
-            ..Default::default()
-        };
-        strict.observe(watchdog.known.clone(), &BTreeSet::from([locked]), &BTreeMap::new(), |_| true, now);
-        strict.wears.insert(
-            item,
-            Wear {
-                seq: 0,
-                replace: true,
-                preserve: BTreeSet::from([nostrip]),
-                allowed: BTreeSet::from([5]),
-                previous: watchdog.known.clone(),
-                at: now,
-            },
-        );
-        strict.observe(current.clone(), &BTreeSet::from([locked]), &BTreeMap::new(), |_| true, now);
-        assert_eq!(
-            strict.rejected,
-            BTreeSet::from([item]),
-            "strict replacement rejects only the arriving item after its real point is known"
-        );
         watchdog.observe(current, &BTreeSet::from([locked]), &BTreeMap::new(), |_| true, now);
         assert_eq!(watchdog.rejected, BTreeSet::from([unlocked]));
         assert!(watchdog.pending.is_empty());

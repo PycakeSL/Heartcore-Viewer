@@ -1453,10 +1453,9 @@ impl World {
     /// whole. Locked worn items (attachments, clothing, body parts) stay in
     /// the COF, new items that cannot be worn are left out, the rest goes
     /// through. A new body part does not displace a locked one of its type.
-    /// With RLVaWearReplaceUnlocked off, an attachment replacing a locked one
-    /// on its point is left out: RlvAttachmentLockWatchdog::onAttach
-    /// (rlvlocks.cpp) would detach it again. Returns the new items left out,
-    /// so that the attachments rezzed after the change leave them out too.
+    /// A new attachment goes on beside a locked one of its point
+    /// (RLVaWearReplaceUnlocked, always on here). Returns the new items left
+    /// out, so that the attachments rezzed after the change leave them out too.
     pub fn rlva_prepare_outfit(&self, command: &mut aurora_net::NetCommand, actor: Uuid) -> Vec<Uuid> {
         if !self.rlva.enabled() || actor == super::watchdog::ACTOR {
             return Vec::new();
@@ -1483,16 +1482,10 @@ impl World {
             .filter(|old| !old.folder && !links.iter().any(|link| link.target == old.target) && !self.rlva_can_remove(old.target, actor))
             .cloned()
             .collect();
-        let worn = self.worn_attachment_points();
-        let kept_slot = |kind: i32, slot: u32| {
-            kept.iter().filter_map(|old| self.inventory.items.get(&old.target)).any(|old| {
-                old.asset_type == kind
-                    && if kind == 6 {
-                        worn.get(&old.id).map_or(old.flags & 0xff, |p| u32::from(*p)) == slot
-                    } else {
-                        old.flags & 0xff == slot
-                    }
-            })
+        let kept_body_part = |slot: u32| {
+            kept.iter()
+                .filter_map(|old| self.inventory.items.get(&old.target))
+                .any(|old| old.asset_type == 13 && old.flags & 0xff == slot)
         };
         let mut dropped = Vec::new();
         links.retain(|link| {
@@ -1502,13 +1495,7 @@ impl World {
             let Some(it) = self.inventory.items.get(&link.target) else {
                 return true;
             };
-            let slot = it.flags & 0xff;
-            let wearable = self.rlva_can_add(it.id, 0, actor)
-                && match it.asset_type {
-                    13 => !kept_slot(13, slot),
-                    6 => self.rlva.preferences.replace_unlocked || slot == 0 || !kept_slot(6, slot),
-                    _ => true,
-                };
+            let wearable = self.rlva_can_add(it.id, 0, actor) && !(it.asset_type == 13 && kept_body_part(it.flags & 0xff));
             if !wearable {
                 dropped.push(it.id);
             }
