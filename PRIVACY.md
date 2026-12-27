@@ -64,7 +64,7 @@ Each of these sees your IP address, as any website does:
 | Settings, contact sets, conversations | `%APPDATA%\Heartcore\HeartcoreViewer` |
 | Cache (encrypted), logs, crash reports, web and media support | `%LOCALAPPDATA%\Heartcore\HeartcoreViewer` |
 | Second copies of your time locks (encrypted) and their list, with the names you gave them | `config\locks` in the settings folder |
-| Passwords, only if you ask it to remember them, as a hash | Windows Credential Manager |
+| The password of each account that logged in, as a hash, until "Forget password" in Manage accounts removes it | Windows Credential Manager |
 | The secret half of your keyholder card, only if you make one, and what reads your own keyholders' answers, only if you ask one | Windows Credential Manager |
 
 The conversations are plain text files: anyone who uses your Windows account

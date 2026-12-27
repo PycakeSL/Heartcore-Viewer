@@ -4449,19 +4449,11 @@ impl App {
                 self.login_form.transition = None;
                 self.login_form.focused = false;
                 self.login_progress = None;
-                // wrong name / password: do not try the remembered one again
-                if bad_credentials && self.login_form.password.is_empty() && self.login_form.stored.take().is_some() {
-                    let key = (self.settings.login_uri(), self.settings.username.trim().to_lowercase());
-                    if self.login_form.may_forget_password(&key) {
-                        crate::credentials::forget(&self.settings.login_uri(), &self.settings.username);
-                    } else {
-                        log::info!("credential store: refused password not removed now, the store refused this account's read");
-                    }
-                    self.login_form.password_forgotten(&key);
-                    if let Some(mut account) = self.login_form.accounts.iter().find(|account| account.key() == key).cloned() {
-                        account.remember_password = false;
-                        crate::login_accounts::save(&mut self.login_form.accounts, account);
-                    }
+                // wrong name / password: the form asks for one in place of the
+                // remembered one, which stays in the store until a login
+                // works with another
+                if bad_credentials && self.login_form.password.is_empty() {
+                    self.login_form.stored = None;
                 }
                 if mfa_required {
                     // A server challenge invalidates this account's authorization only.
@@ -4490,7 +4482,7 @@ impl App {
                     // refused or waits (the removal would open the unlock
                     // dialog again; a later challenge removes it)
                     let sent = std::mem::take(&mut self.login_form.mfa_sent);
-                    if sent && !self.login_form.may_forget_password(&key) {
+                    if sent && !self.login_form.may_remove_from_store(&key) {
                         log::info!("credential store: stale 2FA authorization not removed now, the store refused this account's read");
                     } else if sent {
                         if !self.demo {
@@ -4675,29 +4667,23 @@ impl App {
                 if let Some(id) = attention::keyword_sound(&self.settings, &self.settings.keywords) {
                     self.scene.sounds.want_kept(id);
                 }
-                // remembered password: the hash of the one typed (kept when
-                // the remembered one was used); otherwise forgotten
+                // the password is always remembered: the hash of the one typed
+                // takes the place of the one kept (left as it is when it was
+                // the one used)
                 let (uri, user) = (self.settings.login_uri(), self.settings.username.clone());
-                if self.settings.remember_password {
-                    let typed = !self.login_form.password.is_empty();
-                    if self.demo {
-                        // the demo never reaches the system store
-                        if std::env::var_os("AURORA_DEMO_REMEMBER_REFUSED").is_some() {
-                            self.password_not_remembered();
-                        }
-                    } else if typed {
-                        // the store answers on its own thread (`poll_credentials`)
-                        let hash = aurora_net::login::login_hash(&uri, &self.login_form.password);
-                        let id = crate::credentials::store(&uri, &user, &hash);
-                        let key = (uri.clone(), user.trim().to_lowercase());
-                        // a newer save of the account supersedes the answer of an older one
-                        self.login_form.store_saves.retain(|(_, saved)| *saved != key);
-                        self.login_form.store_saves.push((id, key));
+                if self.demo {
+                    // the demo never reaches the system store
+                    if std::env::var_os("AURORA_DEMO_REMEMBER_REFUSED").is_some() {
+                        self.password_not_remembered();
                     }
-                } else if self.login_form.may_forget_password(&(uri.clone(), user.trim().to_lowercase())) {
-                    crate::credentials::forget(&uri, &user);
-                } else {
-                    log::info!("credential store: password removal left for the next login, the store refused this account's read");
+                } else if !self.login_form.password.is_empty() {
+                    // the store answers on its own thread (`poll_credentials`)
+                    let hash = aurora_net::login::login_hash(&uri, &self.login_form.password);
+                    let id = crate::credentials::store(&uri, &user, &hash);
+                    let key = (uri.clone(), user.trim().to_lowercase());
+                    // a newer save of the account supersedes the answer of an older one
+                    self.login_form.store_saves.retain(|(_, saved)| *saved != key);
+                    self.login_form.store_saves.push((id, key));
                 }
                 if !self.demo && self.settings.remember_username {
                     crate::login_accounts::save(
@@ -7255,9 +7241,9 @@ impl App {
             self.world.social.avatar_names.save(&path);
         }
         // the store's last answers before the settings and the accounts are
-        // written: a password save it refused after the last frame turns
-        // Remember password off, and so does one still unanswered (a store
-        // waiting on its unlock dialog): it is not claimed as kept
+        // written: the account of a password save it refused after the last
+        // frame does not claim it as kept, nor does the one of a save still
+        // unanswered (a store waiting on its unlock dialog)
         crate::credentials::finish_for_exit(Duration::from_secs(2));
         self.poll_credentials();
         for (_, key) in std::mem::take(&mut self.login_form.store_saves) {
@@ -16675,8 +16661,7 @@ impl App {
     }
 
     /// Remembered password of the user shown on the login screen: read
-    /// when the grid or the name changes, forgotten as soon as the option is
-    /// switched off.
+    /// when the grid or the name changes.
     fn sync_remembered_password(&mut self) {
         ui::login::manager::disk_answer(&self.egui_ctx, &mut self.settings, &mut self.login_form);
         let mut key = (self.settings.login_uri(), self.settings.username.trim().to_lowercase());
@@ -16691,7 +16676,11 @@ impl App {
             {
                 crate::login_accounts::save(
                     &mut self.login_form.accounts,
-                    crate::login_accounts::Account::from_settings(&self.settings, false, None),
+                    crate::login_accounts::Account {
+                        // not known before a login works
+                        remember_password: false,
+                        ..crate::login_accounts::Account::from_settings(&self.settings, false, None)
+                    },
                 );
             }
             self.login_form.accounts_loaded = true;
@@ -16762,13 +16751,15 @@ impl App {
             self.login_form.places.poll(&self.egui_ctx, &mut self.login_form.accounts);
         }
         if self.demo {
+            // The login demo uses a synthetic marker and never accesses the OS store.
             if self.login_form.accounts_loaded {
-                self.login_form.stored = self.settings.remember_password.then(|| "demo-login-marker".into());
+                let mut accounts = self.login_form.accounts.iter();
+                let remembered = accounts.any(|account| account.remember_password && account.key() == key);
+                self.login_form.stored = remembered.then(|| "demo-login-marker".into());
                 self.login_form.stored_for = Some(key);
                 return;
             }
-            // The login demo uses a synthetic marker and never accesses the OS store.
-            if !self.settings.remember_password || self.login_form.stored_for.as_ref() != Some(&key) {
+            if self.login_form.stored_for.as_ref() != Some(&key) {
                 self.login_form.stored = None;
             }
             return;
@@ -16778,14 +16769,7 @@ impl App {
         if self.external.login_pending() {
             return;
         }
-        let step = self.login_form.store_step(&key, &mut self.settings.remember_password);
-        if step.forget_password {
-            crate::credentials::forget(&key.0, &key.1);
-            if let Some(mut account) = self.login_form.accounts.iter().find(|a| a.key() == key).cloned() {
-                account.remember_password = false;
-                crate::login_accounts::save(&mut self.login_form.accounts, account);
-            }
-        }
+        let step = self.login_form.store_step(&key);
         self.request_store_read(&key, step.password, step.keep_code, step.fresh, step.why);
         if self.login_form.store_read.is_some() {
             // the answer comes from another thread: look again soon
@@ -16805,21 +16789,14 @@ impl App {
         });
     }
 
-    /// The store did not keep the password typed for the login: Remember
-    /// password goes off, and the nearby chat says so. Aurora's own: the
-    /// Legacy Viewer's bin_conf.dat file has no store to miss.
+    /// The store did not keep the password typed for the login: the nearby
+    /// chat says so. Aurora's own: the Legacy Viewer's bin_conf.dat file has
+    /// no store to miss.
     fn password_not_remembered(&mut self) {
-        self.settings.remember_password = false;
-        // not the user switching it off: nothing to remove, the store kept
-        // nothing (`LoginForm::store_step` removes on a switch it sees)
-        self.login_form.remember_checked = false;
         self.world.system_notice(
             aurora_i18n::tr!("app-password-not-remembered"),
             crate::world::notice_topics::Topic::Warning,
         );
-        if !self.demo {
-            self.settings.save();
-        }
     }
 
     /// The credential store's answers: a read for the login screen (dropped
@@ -16861,17 +16838,9 @@ impl App {
     }
 
     /// The store did not keep the password typed for the login of `key`:
-    /// the account was saved with the login, and no longer claims it; the
-    /// settings only when it is still the one shown.
+    /// the account was saved with the login, and no longer claims it.
     fn password_save_refused(&mut self, key: (String, String)) {
-        if key == (self.settings.login_uri(), self.settings.username.trim().to_lowercase()) {
-            self.password_not_remembered();
-        } else {
-            self.world.system_notice(
-                aurora_i18n::tr!("app-password-not-remembered"),
-                crate::world::notice_topics::Topic::Warning,
-            );
-        }
+        self.password_not_remembered();
         if let Some(mut account) = self.login_form.accounts.iter().find(|a| a.key() == key).cloned() {
             account.remember_password = false;
             crate::login_accounts::save(&mut self.login_form.accounts, account);
@@ -16882,7 +16851,7 @@ impl App {
         let key = (self.settings.login_uri(), self.settings.username.trim().to_lowercase());
         let id = read.id;
         let waiting = self.login_form.store_read.as_ref().map(|read| read.id);
-        match self.login_form.store_answered(read, &key, self.settings.remember_password) {
+        match self.login_form.store_answered(read, &key) {
             Some((authorization, answered)) => self.apply_remembered_mfa(&key, authorization, answered),
             None if waiting != Some(id) => {
                 log::debug!("credential store: answer {id} dropped, a newer read or another account replaced it");
@@ -20260,7 +20229,6 @@ impl ApplicationHandler for App {
                         .map_or(1, |n| n.saturating_sub(1))
                         .min(self.login_form.accounts.len().saturating_sub(1));
                     self.settings.last_login = self.login_form.accounts.get(last).map(crate::login_accounts::Account::key);
-                    self.settings.remember_password = !self.login_form.accounts.is_empty();
                     if matches!(
                         mode.as_str(),
                         "first"
@@ -20274,7 +20242,6 @@ impl ApplicationHandler for App {
                             | "add-mfa"
                             | "password"
                     ) {
-                        self.settings.remember_password = false;
                         self.login_form.editing = true;
                         self.login_form.adding = matches!(mode.as_str(), "add" | "add-mfa");
                         if self.login_form.adding {
@@ -20304,7 +20271,6 @@ impl ApplicationHandler for App {
                     }
                     if mode.ends_with("-connecting") {
                         self.settings.username = "Example new account".into();
-                        self.settings.remember_password = false;
                         self.login_form.busy = true;
                         self.login_form.adding = mode == "add-connecting";
                         self.login_form.editing = true;
@@ -20325,8 +20291,7 @@ impl ApplicationHandler for App {
                 }
                 self.settings.username = "Demo Resident".into();
                 self.settings.remember_username = true;
-                self.settings.remember_password = mode == "remembered";
-                self.login_form.stored = self.settings.remember_password.then(|| "demo-login-marker".into());
+                self.login_form.stored = (mode == "remembered").then(|| "demo-login-marker".into());
                 self.login_form.stored_for = Some((self.settings.login_uri(), self.settings.username.to_lowercase()));
                 // Stay on the login screen without a grid or a credential store.
                 return;

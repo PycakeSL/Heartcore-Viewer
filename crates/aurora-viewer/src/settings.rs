@@ -412,9 +412,6 @@ pub struct Settings {
     /// Browsing the cards changes `username`, never this; it is not saved
     /// when the user name is not remembered.
     pub last_login: Option<(String, String)>,
-    /// Remember the password (its login hash, in the system credential
-    /// store; Firestorm "Remember password"). Off by default.
-    pub remember_password: bool,
     pub grid: GridChoice,
     /// The login servers (`aurora_net::login::unencrypted_server`) the user
     /// agreed to log in to over plain http, asked once each. "Reset
@@ -1945,7 +1942,6 @@ impl Default for Settings {
             username: String::new(),
             remember_username: true,
             last_login: None,
-            remember_password: false,
             debug_settings_changed_only: false,
             debug_settings_warning_ignored: false,
             grid: GridChoice::SecondLife,

@@ -530,7 +530,6 @@ fn apply(settings: &mut Settings, form: &mut LoginForm, pending: Confirmation, o
             form.pending_connect = None;
             if current {
                 settings.username.clear();
-                settings.remember_password = false;
                 form.stored = None;
                 form.stored_for = None;
                 form.password.clear();
@@ -556,7 +555,6 @@ fn apply(settings: &mut Settings, form: &mut LoginForm, pending: Confirmation, o
                     form.mfa_forgotten(account.key());
                     form.mfa_token.clear();
                 } else {
-                    settings.remember_password = false;
                     form.password_forgotten(&account.key());
                     form.password.clear();
                 }
@@ -575,7 +573,6 @@ mod tests {
     fn fixture() -> (Settings, LoginForm) {
         let settings = Settings {
             username: "synthetic-0".into(),
-            remember_password: true,
             ..Default::default()
         };
         let form = LoginForm {
@@ -674,7 +671,7 @@ mod tests {
             assert_eq!(settings.username, "synthetic-0");
             assert_eq!(form.stored.as_deref(), Some("synthetic-marker"));
             assert_eq!(form.password, "synthetic-input");
-            assert!(form.remember_mfa && settings.remember_password);
+            assert!(form.remember_mfa);
             for account in &form.accounts {
                 let old = original.iter().find(|old| old.key() == account.key()).unwrap();
                 assert_eq!(serde_json::to_value(account).unwrap(), serde_json::to_value(old).unwrap());
@@ -779,7 +776,6 @@ mod tests {
     fn confirmation_targets_identity_after_rows_change_and_scopes_mfa_reset() {
         let mut settings = Settings {
             username: "synthetic-alpha".into(),
-            remember_password: true,
             ..Default::default()
         };
         let alpha = Account::from_settings(&settings, true, None);

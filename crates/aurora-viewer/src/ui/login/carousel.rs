@@ -30,7 +30,6 @@ pub(super) fn select(settings: &mut Settings, form: &mut LoginForm, index: usize
     settings.username = account.username.clone();
     account.apply(settings);
     settings.remember_username = true;
-    settings.remember_password = account.remember_password;
     form.password.clear();
     form.mfa_token.clear();
     form.show_mfa = false;
@@ -788,7 +787,6 @@ pub(super) fn begin_adding(settings: &mut Settings, form: &mut LoginForm) {
     form.adding = true;
     settings.username.clear();
     settings.remember_username = true;
-    settings.remember_password = false;
     form.password.clear();
     form.stored = None;
     form.stored_for = None;
@@ -1871,7 +1869,6 @@ mod tests {
         assert!(text_rect(&output, aurora_i18n::tr!("ui-login-password")).is_none());
         assert!(text_rect(&output, aurora_i18n::tr!("login-accounts-title")).is_none());
         assert!(text_rect(&output, &aurora_i18n::tr!("login-accounts-count", count = 1)).is_none());
-        assert!(text_rect(&output, aurora_i18n::tr!("ui-login-remember-password")).is_none());
         assert!(text_rect(&output, aurora_i18n::tr!("login-accounts-last-place")).is_some());
         let grid = text_rect(&output, "Second Life").expect("grid selector").center();
         let click = |pos, pressed| {
@@ -2176,7 +2173,7 @@ mod tests {
     }
 
     #[test]
-    fn switching_accounts_preserves_other_password_preferences() {
+    fn switching_accounts_keeps_what_each_one_remembers() {
         let mut settings = Settings::default();
         let mut form = LoginForm {
             accounts: vec![
@@ -2210,11 +2207,9 @@ mod tests {
         assert!(form.password.is_empty());
         assert!(form.accounts[0].remember_password);
         assert!(!form.accounts[1].remember_password);
-        assert!(!settings.remember_password);
         assert_eq!(settings.start_location, "home");
         assert!(!form.remember_mfa);
         select(&mut settings, &mut form, 0);
-        assert!(settings.remember_password);
         assert!(form.remember_mfa);
         assert_eq!(settings.start_location, "region");
         assert_eq!(settings.start_region, "Synthetic region");

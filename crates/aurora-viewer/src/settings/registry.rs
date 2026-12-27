@@ -354,7 +354,6 @@ mod tests {
             "username",
             "remember_username",
             "last_login",
-            "remember_password",
             "mfa_hash",
             "grid",
             "start_location",

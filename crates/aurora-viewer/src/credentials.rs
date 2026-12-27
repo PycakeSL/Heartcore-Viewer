@@ -10,10 +10,10 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Remembered login password, like Firestorm's "Remember password": only the
-//! `$1$` + md5 form the login sends is kept (never the password itself), in
-//! the system credential store (Windows Credential Manager, the macOS
-//! keychain, the Secret Service on Linux, each protected by the user's
+//! Remembered login password, like Firestorm's "Remember password" but always
+//! on: only the `$1$` + md5 form the login sends is kept (never the password
+//! itself), in the system credential store (Windows Credential Manager, the
+//! macOS keychain, the Secret Service on Linux, each protected by the user's
 //! session) instead of the Legacy Viewer's bin_conf.dat file. With no store
 //! at hand nothing is kept: there is no fallback file.
 //!
@@ -1338,9 +1338,8 @@ fn next_id() -> u64 {
 }
 
 /// The account whose read the store refused last, on the worker: its
-/// reads asked again by the same screen (widened by Remember password,
-/// asked again while the dialog was shown, or before the app saw the
-/// refusal) are answered as refused without asking the store, so a Cancel
+/// reads asked again by the same screen (while the dialog was shown, or
+/// before the app saw the refusal) are answered as refused without asking the store, so a Cancel
 /// is not followed by another dialog. Only a fresh read (Try again, the
 /// account shown again after another) asks the store again.
 #[derive(Default)]
@@ -2047,7 +2046,7 @@ mod tests {
         assert!(read.mfa.is_none());
         // one unlock dialog, not two
         assert_eq!(*locked.calls.borrow(), ["get Heartcore Viewer"]);
-        // the authorization alone (Remember password off) still asks once
+        // the authorization alone (its own Try again) still asks once
         let read = login_read(&locked, false, true);
         assert_eq!((read.password, read.mfa), (None, Some(Read::Refused)));
     }
@@ -2069,9 +2068,9 @@ mod tests {
             mfa: true,
             fresh,
         };
-        // the authorization alone is refused (Remember password off); a read
-        // of the same account widened by Remember password, before or after
-        // the app saw the refusal, and one asked again meanwhile
+        // the authorization alone is refused (its own Try again); a read of
+        // the same account widened to the password, before or after the app
+        // saw the refusal, and one asked again meanwhile
         settle_with(&locked, path, job(1, "synthetic.resident", false, true), &done, &mut latch);
         settle_with(&locked, path, job(2, "synthetic.resident", true, false), &done, &mut latch);
         settle_with(&locked, path, job(3, "synthetic.resident", false, false), &done, &mut latch);

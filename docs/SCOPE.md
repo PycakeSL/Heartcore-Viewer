@@ -77,6 +77,7 @@ drops its changes to them.
 | Mesh optimization test bar | the optimizations and their settings stay |
 | Aurora's gradients | Heartcore's own goes from red to black, everywhere a brand gradient is drawn |
 | RLVa's switch, and its "restricted" lines in the chat | RLVa cannot be turned off; a refused action simply does not happen |
+| The "Remember password" switch | the password is always remembered once a login works, as a hash in the system's credential store; a refused login keeps it, and "Forget password" in Manage accounts removes it |
 | Focus, Move and Create entries of the Build menu | they are modes of the build window |
 | The "Just for fun" page | the hidden cat, jelly name tags, click counter, contactless payment card |
 | Automatic outfit pictures | the portrait taken by itself, the batch and the paid HD picture; a picture can still be given to an outfit |

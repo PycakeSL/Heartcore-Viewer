@@ -135,17 +135,16 @@ build a new version and replace the folder.
 
 ## Saved passwords
 
-"Remember password" and the 30-day two-factor choice keep what they save in
-your desktop's wallet, through the Secret Service: KWallet, GNOME Keyring,
-KeePassXC with its Secret Service integration on, or any other provider of
-`org.freedesktop.secrets`. If none answers the first time the viewer reaches
-the wallet, which can be at the login itself, nothing is saved, in a file or
-anywhere else, until the viewer restarts.
+Your password, always remembered once a login works, and the 30-day two-factor
+choice are kept in your desktop's wallet, through the Secret Service: KWallet,
+GNOME Keyring, KeePassXC with its Secret Service integration on, or any other
+provider of `org.freedesktop.secrets`. If none answers the first time the
+viewer reaches the wallet, which can be at the login itself, nothing is saved,
+in a file or anywhere else, until the viewer restarts.
 
-For a password, the chat says so after the login and "Remember password"
-turns itself off: start a wallet, restart the viewer and turn it on again.
-The two-factor choice gives no such message: the viewer asks for the code
-again at the next login.
+For a password, the chat says so after the login: start a wallet, restart the
+viewer and type the password once more. The two-factor choice gives no such
+message: the viewer asks for the code again at the next login.
 
 ## Second Life links
 

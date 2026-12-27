@@ -28,6 +28,8 @@ pub struct LastPlace {
 pub struct Account {
     pub username: String,
     pub uri: String,
+    /// Its password is in the credential store. No choice: a login that
+    /// works keeps the password, "Forget password" removes it.
     pub remember_password: bool,
     #[serde(default)]
     pub remember_mfa: bool,
@@ -46,7 +48,7 @@ impl Account {
         Self {
             username: settings.username.trim().to_owned(),
             uri: settings.login_uri(),
-            remember_password: settings.remember_password,
+            remember_password: true,
             remember_mfa,
             start_location: settings.start_location.clone(),
             start_region: settings.start_region.clone(),
@@ -592,6 +594,7 @@ mod tests {
     fn successful_login_preserves_each_accounts_last_place() {
         let mut alpha = Account::from_settings(&crate::settings::Settings::default(), false, Some(uuid::Uuid::from_u128(1)));
         alpha.username = "synthetic-alpha".into();
+        alpha.remember_password = false;
         alpha.last_place = Some(LastPlace {
             region: "Synthetic coast".into(),
             image: uuid::Uuid::from_u128(2),

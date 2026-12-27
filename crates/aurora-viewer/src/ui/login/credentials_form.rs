@@ -143,19 +143,13 @@ pub fn content(
                     if form.stored.is_some() { REMEMBERED_PASSWORD_MASK } else { "" },
                     &mut form.password,
                     Some(&mut form.show_password),
-                );
-                widgets::switch_labeled(
-                    ui,
-                    p,
-                    &mut settings.remember_password,
-                    aurora_i18n::tr!("ui-login-remember-password"),
                 )
-                .on_hover_text(super::remember_password_hint());
-                super::store_notice(ui, p, form, settings.remember_password, &key);
+                .on_hover_text(super::remembered_password_hint());
+                super::store_notice(ui, p, form, &key);
                 Some(response)
             } else {
                 // the 2FA authorization still read, or refused
-                super::store_notice(ui, p, form, settings.remember_password, &key);
+                super::store_notice(ui, p, form, &key);
                 None
             };
             let mfa = if form.show_mfa {
@@ -412,7 +406,6 @@ mod tests {
         theme.apply(&ctx, 1.0);
         let mut settings = Settings {
             username: "synthetic-alpha".into(),
-            remember_password: true,
             ..Default::default()
         };
         // a marker that would let Enter log in, were it the form's
@@ -453,17 +446,6 @@ mod tests {
         ctx.memory_mut(|m| m.surrender_focus(retry));
         assert!(frame(&mut form, enter()));
         assert!(!form.store_retry);
-        // Remember password off: the refusal is not said, and Try again
-        // is not drawn (it comes back with the switch)
-        settings.remember_password = false;
-        let mut form_off = LoginForm {
-            store_refused: true,
-            ..Default::default()
-        };
-        let _ = super::super::test_output(ctx.run_ui(egui::RawInput::default(), |ui| {
-            content(ui, &theme.palette(), &Icons::default(), &mut settings, &mut form_off, false, None);
-        }));
-        assert!(form_off.store_retry_button.is_none());
     }
 
     /// One frame of the form, with what it drew: whether it logs in, and
@@ -518,8 +500,8 @@ mod tests {
             ..Default::default()
         };
         let key = (settings.login_uri(), "synthetic-alpha".to_owned());
-        // Remember password off: the authorization is read alone, and the
-        // card remembers 2FA
+        // the authorization is read alone (its own Try again), and the card
+        // remembers 2FA
         let waiting = |form: &mut LoginForm| {
             form.store_read = Some(super::super::StoreRead {
                 id: 1,
@@ -584,7 +566,7 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_2fa_read_offers_try_again_without_remember_password() {
+    fn a_refused_2fa_read_offers_its_own_try_again_beside_a_typed_password() {
         let ctx = egui::Context::default();
         crate::theme::Theme::default().apply(&ctx, 1.0);
         let mut settings = Settings {
@@ -592,7 +574,7 @@ mod tests {
             ..Default::default()
         };
         let key = (settings.login_uri(), "synthetic-alpha".to_owned());
-        // the authorization's read was refused, Remember password off
+        // the authorization's read was refused, and a password is typed
         let mut form = LoginForm {
             password: "synthetic-typed".into(),
             remember_mfa: true,
@@ -612,7 +594,6 @@ mod tests {
             "Enter on Try again does not log in"
         );
         assert!(form.store_retry_mfa && !form.store_retry, "the 2FA authorization's Try again");
-        assert!(!settings.remember_password, "Remember password stays off");
         // nothing is said when Remember 2FA is off: no authorization to send
         let mut off = LoginForm {
             store_dismissed: true,
@@ -680,7 +661,7 @@ mod tests {
         let compact = draw(false, false, false);
         assert!(!compact.iter().any(|text| text == aurora_i18n::tr!("common-username")));
         assert!(!compact.iter().any(|text| text == "Second Life"));
-        assert!(compact.iter().any(|text| text == aurora_i18n::tr!("ui-login-remember-password")));
+        assert!(compact.iter().any(|text| text == aurora_i18n::tr!("ui-login-password")));
         let mfa = draw(false, true, false);
         assert!(!mfa.iter().any(|text| text == aurora_i18n::tr!("ui-login-password")));
         assert!(mfa.iter().any(|text| text == aurora_i18n::tr!("login-accounts-remember-mfa")));

@@ -46,7 +46,6 @@ const THIS_PC: &[&str] = &[
     // the proxies of this PC's network (Preferences › Network › Proxy)
     "proxy",
     "last_login",
-    "remember_password",
     "grid",
     "start_location",
     "start_region",
@@ -285,7 +284,6 @@ impl Settings {
         self.username = current.username.clone();
         self.remember_username = current.remember_username;
         self.last_login = current.last_login.clone();
-        self.remember_password = current.remember_password;
         self.grid = current.grid;
         self.start_location = current.start_location.clone();
         self.start_region = current.start_region.clone();
@@ -388,7 +386,6 @@ mod tests {
         let mut s = Settings {
             username: "someone".into(),
             remember_username: true,
-            remember_password: true,
             grid: crate::settings::GridChoice::SecondLifeBeta,
             start_location: "last".into(),
             start_region: "Somewhere".into(),

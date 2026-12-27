@@ -27,7 +27,7 @@
 //! Policy in a window of their own over it, and `join/<name>/<password>`,
 //! sent once the account is created, puts the new account's name and
 //! password in the login form (LLPanelLogin::setCredentialFields, which also
-//! turns "Remember me" and "Remember password" on) and closes the window.
+//! turns "Remember me" on) and closes the window.
 //! The viewer keeps nothing else of the account: it is the form's, as if
 //! typed. On another grid the button opens the grid's own registration page
 //! (`register` of its grid info) in the same window, as the Legacy Viewer
