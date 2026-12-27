@@ -72,7 +72,11 @@ Tab **My locks** lists each lock with its name, date, countdown and state:
 - The locked file stays until you delete it. Opening it again works.
 - **Add a file…** adds a lock made on another computer or by someone else.
 - **Show in folder**, **Save another copy** and **Remove from the list** do what
-  they say. Removing asks first, because it deletes the viewer's copy.
+  they say. Removing looks at your own file, then asks: it deletes the viewer's
+  copy, and says so in other words when that is the last one it can find.
+- Of the viewer's copy and your own file, a damaged one never wins: the whole one
+  is used, the viewer's copy is repaired from yours, and a file added again only
+  replaces a copy that is not whole. A line says when your own is gone or damaged.
 
 Opening needs the internet once, for the key. Without it, the lock says so and
 stays *Ready*.

@@ -102,6 +102,8 @@ pub enum Action {
     ShowInFolder(String),
     SaveCopy(String),
     Unlocker(String),
+    /// Look at the user's own file, then ask.
+    AskRemove(String),
     Remove(String),
     SaveText,
     MakeCard,
@@ -131,7 +133,9 @@ pub struct TimeLockUi {
     pub selected: Option<String>,
     pub shown: Option<Shown>,
     pub answer: String,
-    removing: Option<String>,
+    /// The lock to take out of the list, and whether the user's own file of it
+    /// is there and whole.
+    pub removing: Option<(String, bool)>,
     // the keyholder
     pub holder: Holder,
     pub request: String,
@@ -501,7 +505,7 @@ impl TimeLockUi {
         let Some(lock) = &entry.lock else {
             note(ui, p, tr!("timelock-missing-note"));
             if action_button(ui, p, "trash-filled", tr!("timelock-remove"), ActionKind::FlatDanger, BUTTON).clicked() {
-                self.removing = Some(number());
+                *action = Some(Action::AskRemove(number()));
             }
             return;
         };
@@ -516,8 +520,14 @@ impl TimeLockUi {
         if let Some(file) = &entry.note.file {
             fact(ui, p, "file-info-filled", file.display().to_string());
         }
+        let warn = |ui: &mut egui::Ui, text: &str| {
+            ui.add(Label::new(RichText::new(text).color(p.warn)).wrap());
+        };
         if !lock.intact() {
-            ui.add(Label::new(RichText::new(tr!("timelock-not-intact")).color(p.warn)).wrap());
+            warn(ui, tr!("timelock-not-intact"));
+        }
+        if entry.note.file.is_some() && !entry.own {
+            warn(ui, tr!("timelock-own-lost"));
         }
         let (ready, may_open) = (entry.opens_now(now), entry.may_open(now));
         let shown = self.shown.as_ref().is_some_and(|shown| shown.number == entry.number);
@@ -539,7 +549,7 @@ impl TimeLockUi {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if widgets::icon_button_sized(ui, p, "trash-filled", tr!("timelock-remove"), true, BUTTON.y) {
-                    self.removing = Some(number());
+                    *action = Some(Action::AskRemove(number()));
                 }
                 if widgets::icon_button_sized(ui, p, "device-floppy-filled", tr!("timelock-save-copy"), true, BUTTON.y) {
                     *action = Some(Action::SaveCopy(number()));
@@ -716,9 +726,14 @@ impl TimeLockUi {
                 _ => self.confirm = None,
             }
         }
-        if let Some(number) = self.removing.clone() {
+        if let Some((number, own)) = self.removing.clone() {
             let title = self.locks.iter().find(|entry| entry.number == number).map(Entry::title);
-            let question = tr!("timelock-remove-question", name = title.unwrap_or_default());
+            let name = title.unwrap_or_default();
+            let question = if own {
+                tr!("timelock-remove-question", name = name)
+            } else {
+                tr!("timelock-remove-last", name = name)
+            };
             match ask(ctx, p, "time_lock_remove", &question, "trash-filled", tr!("timelock-remove")) {
                 Some(true) => *action = Some(Action::Remove(number)),
                 None => return,

@@ -43,9 +43,16 @@ pub struct Entry {
     /// `None`: neither the copy nor the user's file is there.
     pub lock: Option<Lock>,
     pub note: Note,
+    /// The user's own file is there and whole, when it was last looked at.
+    pub own: bool,
 }
 
 impl Entry {
+    /// Look at the user's own file again. Reads it: never on the frame.
+    pub fn own_is_whole(&self) -> bool {
+        own_is_whole(self.note.file.as_deref(), &self.number)
+    }
+
     /// What the list shows: its name, else its date.
     pub fn title(&self) -> String {
         if !self.note.name.is_empty() {
@@ -113,6 +120,15 @@ pub fn read(path: &Path) -> Result<Lock, &'static str> {
     Lock::read(&bytes).map_err(words::refusal)
 }
 
+/// The lock with this number in a file.
+fn numbered(path: &Path, number: &str) -> Option<Lock> {
+    read(path).ok().filter(|lock| lock.number() == number)
+}
+
+fn own_is_whole(file: Option<&Path>, number: &str) -> bool {
+    file.and_then(|file| numbered(file, number)).is_some_and(|lock| lock.intact())
+}
+
 /// Write a lock and read it back: its text is only forgotten after that.
 pub fn write(path: &Path, lock: &Lock) -> io::Result<()> {
     let bytes = lock.write();
@@ -138,11 +154,23 @@ fn change(folder: &Path, change: impl FnOnce(&mut BTreeMap<String, Note>)) -> io
     crate::atomic_file::write(&folder.join(LIST), &serde_json::to_vec_pretty(&list)?)
 }
 
-/// Keep a second copy of a lock, and where the user's own is.
+/// Keep a second copy of a lock, and where the user's own is. The copy there
+/// is stays unless this lock is the better one: another file under its number
+/// is damaged, or was made to take its place.
 pub fn keep(folder: &Path, lock: &Lock, file: Option<PathBuf>) -> io::Result<Entry> {
     std::fs::create_dir_all(folder)?;
     let number = lock.number();
-    write(&copy_of(folder, &number), lock)?;
+    let copy = copy_of(folder, &number);
+    let there = numbered(&copy, &number).filter(|there| there.intact() || !lock.intact());
+    let same = there.as_ref().is_none_or(|there| there.write() == lock.write());
+    let lock = match there {
+        Some(there) => there,
+        None => {
+            write(&copy, lock)?;
+            lock.clone()
+        }
+    };
+    let file = file.filter(|_| same);
     let mut note = Note::default();
     change(folder, |list| {
         let kept = list.entry(number.clone()).or_default();
@@ -151,8 +179,9 @@ pub fn keep(folder: &Path, lock: &Lock, file: Option<PathBuf>) -> io::Result<Ent
         note = kept.clone();
     })?;
     Ok(Entry {
+        own: own_is_whole(note.file.as_deref(), &number),
         number,
-        lock: Some(lock.clone()),
+        lock: Some(lock),
         note,
     })
 }
@@ -170,9 +199,9 @@ pub fn note(folder: &Path, number: &str, set: impl FnOnce(&mut Note)) -> io::Res
 /// Take a lock out of the list, with the viewer's copy. The user's own file
 /// is theirs: it stays.
 pub fn forget(folder: &Path, number: &str) -> io::Result<()> {
-    let copy = copy_of(folder, number);
-    // with the Unlocker's progress on that copy
-    for file in [copy.with_extension("heartprogress"), copy] {
+    // with the Unlocker's files on that copy
+    let files = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+    for file in files.filter(|path| path.file_stem().is_some_and(|name| name == number)) {
         match std::fs::remove_file(file) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}
@@ -183,8 +212,8 @@ pub fn forget(folder: &Path, number: &str) -> io::Result<()> {
     })
 }
 
-/// Every lock, the next to open first. A copy that is gone comes back from
-/// the user's file, and a copy the list lost is listed again.
+/// Every lock, the next to open first. A copy that is gone or damaged comes
+/// back from the user's file, and a copy the list lost is listed again.
 pub fn list(folder: &Path) -> Vec<Entry> {
     let mut notes = notes(folder);
     let copies = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
@@ -196,19 +225,23 @@ pub fn list(folder: &Path) -> Vec<Entry> {
     let mut entries: Vec<Entry> = notes
         .into_iter()
         .map(|(number, mut note)| {
-            let right = |lock: &Lock| lock.number() == number;
-            let copy = read(&copy_of(folder, &number)).ok().filter(right);
-            let lock = copy.or_else(|| {
-                let lock = read(note.file.as_ref()?).ok().filter(right)?;
-                if let Err(error) = write(&copy_of(folder, &number), &lock) {
-                    log::warn!("time lock: a second copy could not be written again ({error})");
+            let copy = numbered(&copy_of(folder, &number), &number);
+            let mine = note.file.as_ref().and_then(|file| numbered(file, &number));
+            let own = mine.as_ref().is_some_and(Lock::intact);
+            let lock = match (copy, mine) {
+                (Some(copy), _) if copy.intact() || !own => Some(copy),
+                (_, Some(mine)) => {
+                    if let Err(error) = write(&copy_of(folder, &number), &mine) {
+                        log::warn!("time lock: a second copy could not be written again ({error})");
+                    }
+                    Some(mine)
                 }
-                Some(lock)
-            });
+                (copy, None) => copy,
+            };
             if let Some(lock) = &lock {
                 lock.name().clone_into(&mut note.name);
             }
-            Entry { number, lock, note }
+            Entry { number, lock, note, own }
         })
         .collect();
     entries.sort_by_key(|entry| entry.lock.as_ref().map_or(u64::MAX, Lock::opens));
@@ -314,6 +347,7 @@ mod tests {
             number: lock.number(),
             lock: Some(lock),
             note: Note::default(),
+            own: false,
         };
         assert!(!entry.may_open(now + 599) && !entry.untried(now + 599));
         assert!(entry.may_open(now + 900) && entry.untried(now + 900) && !entry.ready(now + 900));
@@ -378,6 +412,43 @@ mod tests {
         assert!(list(&folder.0)[0].note.told);
     }
 
+    /// A lock with one letter of its encrypted text changed.
+    fn damaged(lock: &Lock) -> Vec<u8> {
+        let mut bytes = lock.write().into_bytes();
+        let at = bytes.windows(7).rposition(|part| part == b"\"text\":").unwrap() + 40;
+        bytes[at] = if bytes[at] == b'A' { b'B' } else { b'A' };
+        assert!(!Lock::read(&bytes).unwrap().intact());
+        bytes
+    }
+
+    #[test]
+    fn a_damaged_file_never_takes_the_place_of_a_whole_one() {
+        let folder = temporary();
+        let (locks, mine) = (folder.0.join("locks"), folder.0.join("mine.heartlock"));
+        let lock = lock("a", 90);
+        let copy = copy_of(&locks, &lock.number());
+        write(&mine, &lock).unwrap();
+        assert!(keep(&locks, &lock, Some(mine.clone())).unwrap().own);
+        // the copy is damaged: the user's own file repairs it
+        std::fs::write(&copy, damaged(&lock)).unwrap();
+        assert!(list(&locks)[0].lock.as_ref().unwrap().intact());
+        assert_eq!(std::fs::read(&copy).unwrap(), lock.write().as_bytes());
+        // the user's own is damaged: the copy stays, and the list knows
+        std::fs::write(&mine, damaged(&lock)).unwrap();
+        let entry = &list(&locks)[0];
+        assert!(entry.lock.as_ref().unwrap().intact() && !entry.own && !entry.own_is_whole());
+        // added again: it does not replace the copy
+        let bad = read(&mine).unwrap();
+        let elsewhere = folder.0.join("elsewhere.heartlock");
+        let kept = keep(&locks, &bad, Some(elsewhere)).unwrap();
+        assert!(kept.lock.unwrap().intact() && kept.note.file == Some(mine));
+        assert_eq!(std::fs::read(&copy).unwrap(), lock.write().as_bytes());
+        // a whole one replaces a damaged copy
+        std::fs::write(&copy, damaged(&lock)).unwrap();
+        keep(&locks, &lock, None).unwrap();
+        assert_eq!(std::fs::read(&copy).unwrap(), lock.write().as_bytes());
+    }
+
     #[test]
     fn a_forgotten_lock_leaves_the_users_file() {
         let folder = temporary();
@@ -387,8 +458,10 @@ mod tests {
         keep(&locks, &lock, Some(mine.clone())).unwrap();
         note(&locks, &lock.number(), |note| note.opened = true).unwrap();
         assert!(list(&locks)[0].note.opened);
+        std::fs::write(copy_of(&locks, &lock.number()).with_extension("heartprogress"), b"x").unwrap();
         forget(&locks, &lock.number()).unwrap();
         assert!(list(&locks).is_empty() && mine.exists());
+        assert_eq!(std::fs::read_dir(&locks).unwrap().count(), 1, "only the list");
         forget(&locks, &lock.number()).unwrap();
         note(&locks, &lock.number(), |note| note.opened = true).unwrap();
         assert!(list(&locks).is_empty(), "a note alone brings nothing back");

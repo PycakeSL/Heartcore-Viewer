@@ -283,12 +283,30 @@ impl TimeLock {
         self.ui.locks.iter().find(|entry| entry.number == number)
     }
 
-    /// A lock and where a file of it is: the user's own, else the copy.
-    fn file(&self, number: &str) -> Option<(Lock, PathBuf)> {
-        let entry = self.entry(number)?;
-        let own = entry.note.file.clone().filter(|file| file.is_file());
-        let path = own.unwrap_or_else(|| timelock::copy_of(&timelock::folder(), number));
-        Some((entry.lock.clone()?, path))
+    fn lock(&self, number: &str) -> Option<Lock> {
+        self.entry(number)?.lock.clone()
+    }
+
+    /// Where a file of a lock is: the user's own, else the copy.
+    fn file(&self, number: &str) -> Option<PathBuf> {
+        let entry = self.entry(number).filter(|entry| entry.lock.is_some())?;
+        let own = entry.note.file.clone().filter(|file| entry.own && file.is_file());
+        Some(own.unwrap_or_else(|| timelock::copy_of(&timelock::folder(), number)))
+    }
+
+    /// Whether the user's own files are still there and whole.
+    fn look_at_own_files(&mut self) {
+        let locks = self.ui.locks.clone();
+        self.job(move || {
+            let own: Vec<_> = locks.iter().map(|entry| (entry.number.clone(), entry.own_is_whole())).collect();
+            Box::new(move |st, _| {
+                for (number, own) in own {
+                    if let Some(entry) = st.ui.locks.iter_mut().find(|entry| entry.number == number) {
+                        entry.own = own;
+                    }
+                }
+            })
+        });
     }
 
     /// Put a lock in the list, the next to open first, and show it.
@@ -364,16 +382,25 @@ impl TimeLock {
                 let Some(path) = dialog.pick_file() else {
                     return Box::new(|_, _| {});
                 };
-                let added = timelock::read(&path)
-                    .and_then(|lock| timelock::keep(&timelock::folder(), &lock, Some(path)).map_err(|_| tr!("timelock-error-not-saved")));
+                let added = timelock::read(&path).and_then(|lock| {
+                    let kept = timelock::keep(&timelock::folder(), &lock, Some(path));
+                    let entry = kept.map_err(|_| tr!("timelock-error-not-saved"))?;
+                    let same = entry.lock.as_ref().is_some_and(|kept| kept.write() == lock.write());
+                    Ok((entry, same))
+                });
                 Box::new(move |st, _| match added {
-                    Ok(entry) => st.show_entry(entry),
+                    Ok((entry, same)) => {
+                        st.show_entry(entry);
+                        if !same {
+                            st.fail(tr!("timelock-kept-better"));
+                        }
+                    }
                     Err(problem) => st.fail(problem),
                 })
             }),
             Action::Open(number) => {
                 let after = self.entry(&number).map_or(0, |entry| entry.after(self.now()));
-                if let Some((lock, _)) = self.file(&number) {
+                if let Some(lock) = self.lock(&number) {
                     self.asked(move || {
                         let key = words::key(net::key_of(&lock, after));
                         let result = key.and_then(|key| lock.open_by_date(&key).map_err(words::refusal));
@@ -383,12 +410,12 @@ impl TimeLock {
             }
             Action::OpenByAnswer(number) => {
                 let answer = Zeroizing::new(self.ui.answer.clone());
-                if let Some((lock, _)) = self.file(&number) {
+                if let Some(lock) = self.lock(&number) {
                     self.opened(number, lock.open_by_keyholder(&answer).map_err(words::refusal));
                 }
             }
             Action::ShowInFolder(number) => {
-                if let Some((_, path)) = self.file(&number)
+                if let Some(path) = self.file(&number)
                     && let Err(error) = crate::open_path::open(path.parent().unwrap_or(&path))
                 {
                     log::warn!("time lock: folder not opened ({error})");
@@ -403,9 +430,8 @@ impl TimeLock {
                         return Box::new(|_, _| {});
                     };
                     let saved = timelock::write(&place, &lock).and_then(|()| {
-                        // the user's own file is gone: this is the one now
-                        let lost = !entry.note.file.as_ref().is_some_and(|file| file.is_file());
-                        timelock::keep(&timelock::folder(), &lock, lost.then_some(place))
+                        // the user's own file is gone or damaged: this is the one now
+                        timelock::keep(&timelock::folder(), &lock, (!entry.own_is_whole()).then_some(place))
                     });
                     Box::new(move |st, _| match saved {
                         Ok(entry) => {
@@ -417,7 +443,7 @@ impl TimeLock {
                 });
             }
             Action::Unlocker(number) => {
-                let Some((_, path)) = self.file(&number) else { return };
+                let Some(path) = self.file(&number) else { return };
                 let started = unlocker().is_some_and(|program| {
                     let mut command = std::process::Command::new(program);
                     command.arg(format!("--language={}", aurora_i18n::language())).arg(path);
@@ -426,6 +452,13 @@ impl TimeLock {
                 if !started {
                     self.fail(tr!("timelock-error-unlocker"));
                 }
+            }
+            Action::AskRemove(number) => {
+                let Some(entry) = self.entry(&number).cloned() else { return };
+                self.asked(move || {
+                    let own = entry.own_is_whole();
+                    Box::new(move |st, _| st.ui.removing = Some((number, own)))
+                });
             }
             Action::Remove(number) => self.asked(move || {
                 let gone = timelock::forget(&timelock::folder(), &number);
@@ -502,6 +535,7 @@ impl TimeLock {
     /// The window opened: the time, and the keyholder's secret if there is one.
     fn window_opened(&mut self) {
         self.ask_clock();
+        self.look_at_own_files();
         if matches!(self.ui.holder, Holder::Unknown) {
             self.ui.holder = Holder::Busy;
             self.job(|| {
@@ -559,6 +593,7 @@ impl TimeLock {
                     ..Default::default()
                 },
                 lock: Some(lock),
+                own: true,
             })
             .collect();
         self.ui.locks.sort_by_key(|entry| entry.lock.as_ref().map(Lock::opens));
@@ -669,6 +704,7 @@ mod tests {
                 name: "a".to_owned(),
                 ..Default::default()
             },
+            own: false,
         };
         let mut st = TimeLock {
             // the network was just asked: it is not asked again in this test
@@ -713,6 +749,7 @@ mod tests {
             number: number.clone(),
             lock: Some(lock),
             note,
+            own: false,
         });
         st.look();
         assert!(st.jobs.is_empty());
