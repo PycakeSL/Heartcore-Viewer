@@ -55,7 +55,7 @@ Menu: **Me › Time lock**, tab **New lock**.
    locked file in its own folder.
 8. The lock is calculated twice and opened once with its own keys, to find a
    mistake of the computer. Only after that, and after both copies are written and
-   read back, is the text cleared.
+   read back, is the text cleared. The text cannot be changed meanwhile.
 
 If the text went through the clipboard, the clipboard is emptied (on Windows) and a
 line says to delete it where it was copied from and in Windows' clipboard history,

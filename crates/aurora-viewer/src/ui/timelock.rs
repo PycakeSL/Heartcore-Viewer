@@ -356,7 +356,9 @@ impl TimeLockUi {
                 .hint_text(tr!("timelock-text-hint"))
                 .desired_rows(5)
                 .desired_width(f32::INFINITY);
-            let field = widgets::text_edit(ui, edit);
+            // the text being locked goes from here once it is: nothing is added
+            // to it meanwhile
+            let field = ui.add_enabled_ui(!self.busy, |ui| widgets::text_edit(ui, edit)).inner;
             let used = |event: &egui::Event| matches!(event, egui::Event::Paste(_) | egui::Event::Copy | egui::Event::Cut);
             self.from_clipboard |= field.has_focus() && ui.input(|input| input.events.iter().any(used));
             let name = line(&mut self.name).hint_text(tr!("timelock-name"));
