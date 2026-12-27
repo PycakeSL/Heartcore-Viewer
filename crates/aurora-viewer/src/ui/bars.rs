@@ -78,8 +78,6 @@ pub enum BarAction {
     RlvaPreferences,
     /// The RLVa self-test (development builds).
     RlvaSelfTest,
-    /// Help › Report Abuse (LLFloaterReporter::showFromMenu).
-    ReportAbuse,
     /// Same import chooser toggle as the configurable Import shortcut.
     Import,
     ImportType(crate::imports::Choice),
@@ -1462,32 +1460,10 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         rlva_rows(ui, p, action);
     });
     menu::command(ui, p, "common-help").submenu("help-circle-filled", aurora_i18n::tr!("common-help"), true, |ui| {
-        if menu::command(ui, p, "report-abuse-title").item("flag-filled", aurora_i18n::tr!("report-abuse-title")) {
-            *action = BarAction::ReportAbuse;
-        }
-        menu::separator(ui, p);
         let about = aurora_i18n::tr!("ui-bars-about");
         menu::identified(ui, "about", |ui| {
             flip_window(ui, p, "info-circle-filled", about, super::about::WINDOW, &mut panels.about)
         });
-        let version = aurora_i18n::tr!("common-aurora-viewer", value0 = aurora_version::version().to_string());
-        menu::info(ui, p, "info-circle-filled", &version);
-        menu::separator(ui, p);
-        menu::info(ui, p, "walk", aurora_i18n::tr!("ui-bars-walk-arrow-keys-double-tap-to-run"));
-        menu::info(
-            ui,
-            p,
-            "plane-tilt-filled",
-            aurora_i18n::tr!("extra-jump-ascend-page-crouch-page-fly-home"),
-        );
-        menu::info(ui, p, "eye-filled", aurora_i18n::tr!("ui-bars-mouselook-m-chat-enter"));
-        menu::info(ui, p, "mouse-filled", aurora_i18n::tr!("ui-bars-right-click-drag-orbit-wheel-zoom"));
-        menu::info(
-            ui,
-            p,
-            "keyboard-filled",
-            aurora_i18n::tr!("ui-bars-editable-shortcuts-preferences-shortcuts"),
-        );
     });
 }
 

@@ -15543,7 +15543,6 @@ impl App {
                 ui::widgets::open_floater(&self.egui_ctx, ui::options::WINDOW, &mut self.panels.settings);
                 self.options_ui.open(ui::options::Page::Rlva, 0);
             }
-            BarAction::ReportAbuse => self.open_report_abuse(crate::report_abuse::ReportTarget::Nothing),
             BarAction::ToggleReportAbuse => {
                 if ui::widgets::toggle_floater_closing(&self.egui_ctx, "report_abuse", self.report_abuse.open) {
                     self.open_report_abuse(crate::report_abuse::ReportTarget::Nothing);

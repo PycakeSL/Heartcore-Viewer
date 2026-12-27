@@ -25,7 +25,7 @@ use glam::Vec3;
 /// What a report is opened on.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ReportTarget {
-    /// Help › Report Abuse (showFromMenu).
+    /// The toolbar's Report abuse (showFromMenu).
     Nothing,
     /// A resident of a list or a profile (showFromAvatar).
     Avatar(uuid::Uuid),
