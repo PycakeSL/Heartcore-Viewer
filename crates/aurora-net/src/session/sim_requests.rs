@@ -13,9 +13,9 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! The small capabilities of the agent's region (#660): the server release
-//! notes, nearby voice moderation and the LSL keywords
-//! (`crate::release_notes`, `crate::voice_moderation`, `crate::lsl_syntax`).
+//! The small capabilities of the agent's region (#660): nearby voice
+//! moderation and the LSL keywords (`crate::voice_moderation`,
+//! `crate::lsl_syntax`).
 
 use super::Session;
 use crate::caps;
@@ -23,24 +23,6 @@ use crate::types::NetEvent;
 use crate::voice_moderation::{self, Target};
 
 impl Session<'_> {
-    /// LLFloaterAbout::startFetchServerReleaseNotes: the page behind the
-    /// capability, or ErrorFetchingServerReleaseNotesURL.
-    pub(super) fn fetch_server_release_notes(&mut self) {
-        let events = self.sh.events.clone();
-        let Some(url) = self.main_cap("ServerReleaseNotes") else {
-            let _ = events.send(NetEvent::ServerReleaseNotes(Err("no ServerReleaseNotes capability".into())));
-            return;
-        };
-        tokio::spawn(async move {
-            let page = crate::release_notes::fetch(&url).await;
-            match &page {
-                Ok(page) => log::info!("release notes: {page}"),
-                Err(e) => log::warn!("release notes: no page ({e})"),
-            }
-            let _ = events.send(NetEvent::ServerReleaseNotes(page));
-        });
-    }
-
     /// LLSyntaxDefCache::fetchKeywords: the cached keywords of `id`, else the
     /// region's, through ScriptDefinitions (LSL and SLua) or else the older
     /// LSLSyntax (LSL only); read and turned into keywords off the frame.

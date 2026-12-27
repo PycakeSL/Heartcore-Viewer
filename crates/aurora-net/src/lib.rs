@@ -57,7 +57,6 @@ mod packet_loss;
 pub mod probe;
 pub mod profile;
 pub mod region_restart;
-pub mod release_notes;
 pub mod render_info;
 pub mod script_controls;
 pub mod scripts;

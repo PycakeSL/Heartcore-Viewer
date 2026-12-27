@@ -3970,21 +3970,6 @@ impl App {
             self.group_profile_ui.on_created(&mut self.world, *group, *success, message);
             return;
         }
-        if let NetEvent::ServerReleaseNotes(page) = ev {
-            // LLFloaterAbout::handleServerReleaseNotes, then LLWeb::loadURL
-            match page {
-                Ok(url) => self.open_web_link(url, None),
-                Err(_) => {
-                    self.world.notifications.push(
-                        crate::world::notifications::Kind::Alert,
-                        aurora_i18n::tr!("help-server-release-notes"),
-                        aurora_i18n::tr!("help-server-release-notes-failed").to_owned(),
-                        crate::world::notifications::Data::None,
-                    );
-                }
-            }
-            return;
-        }
         if let NetEvent::ScriptTeleportRequest { flags, .. } = ev {
             // llMapDestination asked for the map (BEACON_SHOW_MAP). Its search
             // takes the keyboard only with BEACON_FOCUS_MAP, which the server
@@ -15564,7 +15549,6 @@ impl App {
                     self.open_report_abuse(crate::report_abuse::ReportTarget::Nothing);
                 }
             }
-            BarAction::ServerReleaseNotes => self.send(NetCommand::ServerReleaseNotes),
             BarAction::Import => {
                 self.imports.toggle_window(&self.egui_ctx);
                 self.egui_ctx.request_repaint();
@@ -17750,7 +17734,6 @@ impl App {
                     can_set_home: self.world.can_set_home(),
                     can_go_home: self.world.rlva_home_button_enabled(),
                     home_entry: self.world.rlva_home_entry_enabled(),
-                    release_notes: self.world.main_has_cap("ServerReleaseNotes"),
                     marketplace: self.marketplace_home().is_some()
                         || (self.demo && crate::world::marketplace::demo::Mode::from_env().is_some()),
                     destinations: self.destination_guide().is_some() || self.destination_feed().is_some(),

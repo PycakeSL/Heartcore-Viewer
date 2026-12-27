@@ -80,8 +80,6 @@ pub enum BarAction {
     RlvaSelfTest,
     /// Help › Report Abuse (LLFloaterReporter::showFromMenu).
     ReportAbuse,
-    /// Help › Server release notes (LLFloaterAbout's release notes link).
-    ServerReleaseNotes,
     /// Same import chooser toggle as the configurable Import shortcut.
     Import,
     ImportType(crate::imports::Choice),
@@ -345,9 +343,6 @@ pub struct StatusInfo<'a> {
     /// The Teleport Home menu entry (LLWorldEnableTeleportHome): greyed
     /// under either @tplm or @tploc.
     pub home_entry: bool,
-    /// The agent's region has a ServerReleaseNotes page (Help › Server
-    /// release notes).
-    pub release_notes: bool,
     pub islands: IslandsLook,
     /// Our name and profile picture (the account island).
     pub own_name: &'a str,
@@ -1469,11 +1464,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
     menu::command(ui, p, "common-help").submenu("help-circle-filled", aurora_i18n::tr!("common-help"), true, |ui| {
         if menu::command(ui, p, "report-abuse-title").item("flag-filled", aurora_i18n::tr!("report-abuse-title")) {
             *action = BarAction::ReportAbuse;
-        }
-        if st.release_notes
-            && menu::command(ui, p, "help-server-release-notes").item("file-text-filled", aurora_i18n::tr!("help-server-release-notes"))
-        {
-            *action = BarAction::ServerReleaseNotes;
         }
         menu::separator(ui, p);
         let about = aurora_i18n::tr!("ui-bars-about");

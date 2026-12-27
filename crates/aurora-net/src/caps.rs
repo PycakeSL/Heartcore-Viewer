@@ -187,8 +187,7 @@ pub const REQUESTED_CAPS: &[&str] = &[
     // abuse reports, with or without their screenshot (sendReportViaCaps)
     "SendUserReport",
     "SendUserReportWithScreenshot",
-    // Help › Server release notes (LLFloaterAbout::startFetchServerReleaseNotes)
-    "ServerReleaseNotes",
+    "ServerReleaseNotes", // asked like the Second Life viewer, unused
     "SetDisplayName",
     "SimConsoleAsync", // asked like the Second Life viewer, unused
     "SimulatorFeatures",
@@ -346,8 +345,8 @@ mod language_tests {
     }
 
     /// The minor capabilities of llviewerregion.cpp buildCapabilityNames
-    /// (#660): without them the voice moderation, the server keywords and
-    /// the release notes have no URL.
+    /// (#660): without them the voice moderation and the server keywords
+    /// have no URL.
     #[test]
     fn the_minor_simulator_capabilities_are_requested() {
         for cap in [

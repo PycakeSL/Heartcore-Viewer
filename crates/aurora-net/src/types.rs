@@ -785,9 +785,6 @@ pub enum NetEvent {
     UserInfo(Result<crate::user_info::UserInfo, crate::user_info::Error>),
     /// `UpdateUserInfo` did not go through.
     UserInfoUpdateFailed(crate::user_info::Error),
-    /// Help › Server release notes: the page to open, or why there is none
-    /// (`NetCommand::ServerReleaseNotes`, release_notes.rs).
-    ServerReleaseNotes(Result<String, String>),
     /// The LSL keywords of a syntax id (`NetCommand::FetchLslSyntax`).
     LslSyntax {
         id: Uuid,
@@ -1805,9 +1802,6 @@ pub enum NetCommand {
     UpdateUserInfo {
         directory_visibility: String,
     },
-    /// Fetch the page of the region's ServerReleaseNotes capability,
-    /// answered by `NetEvent::ServerReleaseNotes`.
-    ServerReleaseNotes,
     /// The LSL keywords of the syntax `id`, from the cache folder or the
     /// region's LSLSyntax capability; answered by `NetEvent::LslSyntax`.
     FetchLslSyntax {

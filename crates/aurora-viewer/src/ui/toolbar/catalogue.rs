@@ -191,6 +191,7 @@ const RETIRED: &[&str] = &[
     "menu:common-build/poser-title",
     "menu:common-help/bug-title",
     "menu:common-help/grid_status",
+    "menu:common-help/help-server-release-notes",
     "menu:common-help/ui-bars-wiki",
     "menu:common-help/update-check",
     "menu:common-me/tracker",

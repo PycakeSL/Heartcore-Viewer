@@ -154,6 +154,7 @@ drops its changes to them.
 | My Linden Home (World menu) | Show owned land |
 | Contents menu (L$ market data, script library, browser entry) | Inventory and Gestures, in Me; the browser opens with a web link, or from its toolbar button |
 | Grid status (Help menu and toolbar) | the window that listed the outages of Second Life, and its flashing button; the status page is on the web |
+| Server release notes (Help menu) | the web page about the version of the region's server |
 | Region console of estate managers | the estate and region tools of Region / Estate |
 | Rendering types (switches that stop drawing the water, the sky, the avatars…) | "Hide particles" in World › Show more, and derender |
 | Rendering features (the whole interface not drawn, Ctrl+Alt+F1) | "Show user interface" (Alt+Shift+U) and immersive mode, in Me |

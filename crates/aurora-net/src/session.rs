@@ -2463,7 +2463,6 @@ impl Session<'_> {
             NetCommand::SetHomeLocation { position, look_at } => self.set_home_location(position, look_at),
             NetCommand::RequestUserInfo => self.request_user_info(),
             NetCommand::UpdateUserInfo { directory_visibility } => self.update_user_info(directory_visibility),
-            NetCommand::ServerReleaseNotes => self.fetch_server_release_notes(),
             NetCommand::ModerateVoice { target, mute } => self.moderate_voice(target, mute),
             NetCommand::FetchLslSyntax { id, cache_dir } => self.fetch_lsl_syntax(id, cache_dir),
             NetCommand::Login(_) => {
