@@ -11215,8 +11215,6 @@ ao-stop-minutes = { $count }分
 ao-stop-auto = 自動
 ao-cycle-off = オフ
 ao-switches-every = { $time }ごとに切り替え
-toolbar-item-missing = このアカウントの{ $folder }に「{ $name }」はありません。
-toolbar-item-loading = インベントリのフォルダがまだ読み込まれていません。
 
 # 乗り物の計器（オオカミメニュー › 乗り物）
 world-ban-wall-banned = 立入禁止

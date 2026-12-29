@@ -11412,8 +11412,6 @@ ao-stop-minutes = { $count } min
 ao-stop-auto = Auto
 ao-cycle-off = Arrêt
 ao-switches-every = Change toutes les { $time }
-toolbar-item-missing = Ce compte n’a pas de « { $name } » dans { $folder }.
-toolbar-item-loading = Son dossier de l’inventaire n’est pas encore chargé.
 
 # Instruments des véhicules (menu du loup › Véhicules)
 world-ban-wall-banned = Accès interdit

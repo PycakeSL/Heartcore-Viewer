@@ -35,20 +35,6 @@ keeps the buttons last used, which an account with no file starts from. A bar
 saved while the whole interface could be arranged (blocks, separators, drawers,
 side bars, saved interfaces) keeps the buttons of its bottom bar
 (`ToolbarSettings::sanitize`), the rest is not read.
-`ui/toolbar/items.rs` makes buttons of inventory items (a landmark, an environment), named in one of
-two ways (`items::offer`). An item held with full permissions has the command `item:<kind>:<asset id>`,
-which stands on its own in every account. Any other has `item:<kind>:at-<tag>` and names no asset:
-`ui/toolbar/items/place.rs` keeps the folders and the name of the entry dropped
-(`ToolbarSettings::item_places`, the tag made of them), each account looks for an entry of that name at
-that place in its own inventory (`place::find`, asked once per change of the inventory by
-`ToolbarUi::seek_items`), and the bar dims the button of an item that is not there
-(`items::unavailable`). The module also keeps what RLVa locks, published for the bar (`items::Locks`),
-and the inventory drag handed to the bar's own drop path as a button of the window
-(`ToolbarUi::carried`) once the pointer has left the window it started in; the bar's claim of that drop
-makes the world's drop handlers yield (`items::claims`). `app/toolbar_items.rs` feeds it before the
-bars are drawn and runs the click (`BarAction::InventoryItem`, by the button's command): the landmark's
-teleport, the environment applied to the agent, with the item the account has at the button's place
-when it names one.
 
 `imports::ImageSizeLimit` separates a draft's Default/1024/2048 choice from
 the shared persisted image limit beside Import. Effective options feed previews,

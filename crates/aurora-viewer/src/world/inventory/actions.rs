@@ -295,17 +295,6 @@ pub fn asset_uuid_shown(inv: &Inventory, asset: Uuid) -> bool {
         || inv.items.values().any(|it| it.asset_id == asset && held(inv, it) & FULL == FULL)
 }
 
-/// Whether an environment item may be applied to the agent alone, whatever
-/// its permissions: the Legacy Viewer's "Settings Apply Local" is never
-/// greyed for them (LLSettingsBridge::buildContextMenu and performAction
-/// "apply_settings_local", indra/newview/llinventorybridge.cpp), and its
-/// local environment keeps the asset id of a no-copy or no-modify item
-/// (LLEnvironment::saveToSettings, indra/newview/llenvironment.cpp). Only an
-/// environment with an asset to load.
-pub fn environment_applies_locally(item: &InvItem) -> bool {
-    item.asset_type == 56 && !item.asset_id.is_nil()
-}
-
 /// Whether an inventory item lets its asset (a texture, a sculpt map) be
 /// written to an exported file: FSExportPermsCheck::canExportAsset
 /// (indra/newview/fsexportperms.cpp, Cinder Biscuits, LGPL 2.1): only the
@@ -1636,77 +1625,6 @@ mod texture_asset_tests {
         assert_eq!(texture_asset(&inv, folder), None);
         assert_eq!(texture_asset(&inv, notecard), None);
         assert_eq!(texture_asset(&inv, Uuid::from_u128(99)), None);
-    }
-}
-
-#[cfg(test)]
-mod environment_local_tests {
-    use super::*;
-
-    fn environment(mask: u32) -> InvItem {
-        InvItem {
-            asset_type: 56,
-            asset_id: Uuid::from_u128(0x5E7),
-            base_mask: mask | MOVE,
-            owner_mask: mask | MOVE,
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn an_environment_applies_to_myself_whatever_its_permissions_like_the_legacy_viewer() {
-        let cases = [
-            ("full", COPY | MODIFY | TRANSFER),
-            ("no copy", MODIFY | TRANSFER),
-            ("no modify", COPY | TRANSFER),
-            ("no transfer", COPY | MODIFY),
-            ("copy only", COPY),
-            ("modify only", MODIFY),
-            ("transfer only", TRANSFER),
-            ("none", 0),
-        ];
-        for (case, mask) in cases {
-            assert!(environment_applies_locally(&environment(mask)), "{case}");
-        }
-    }
-
-    #[test]
-    fn an_environment_applies_to_myself_whoever_owns_it_like_the_legacy_viewer() {
-        // AGENTS.md §2's owner cases: "apply_settings_local" asks nothing of
-        // the owner. A Library item is owned by the Library's owner.
-        let me = Uuid::from_u128(1);
-        let group = Uuid::from_u128(2);
-        let cases = [
-            ("mine", me, Uuid::nil(), false),
-            ("group-owned", group, group, true),
-            ("someone else's", Uuid::from_u128(3), Uuid::nil(), false),
-            ("the Library's", Uuid::from_u128(4), Uuid::nil(), false),
-        ];
-        for (case, owner, group_id, group_owned) in cases {
-            for mask in [FULL, 0] {
-                let item = InvItem {
-                    owner,
-                    group_id,
-                    group_owned,
-                    ..environment(mask)
-                };
-                assert!(environment_applies_locally(&item), "{case}, mask {mask:#x}");
-            }
-        }
-    }
-
-    #[test]
-    fn only_an_environment_with_an_asset_applies() {
-        let no_asset = InvItem {
-            asset_id: Uuid::nil(),
-            ..environment(FULL)
-        };
-        assert!(!environment_applies_locally(&no_asset));
-        let texture = InvItem {
-            asset_type: 0,
-            ..environment(FULL)
-        };
-        assert!(!environment_applies_locally(&texture));
     }
 }
 

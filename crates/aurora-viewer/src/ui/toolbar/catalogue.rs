@@ -218,6 +218,8 @@ const RETIRED_PREFIXES: &[&str] = &[
     "divider:",
     "drawer:",
     "import_",
+    // the buttons made of landmarks and environments
+    "item:",
     "separator:",
     "toolbar_",
     "menu:common-advanced/admin-menu",

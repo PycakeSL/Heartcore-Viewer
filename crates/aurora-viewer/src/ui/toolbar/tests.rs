@@ -14,8 +14,6 @@ use super::*;
 use crate::ui::{Panels, bars, chat::ChatUi, icons::Icons};
 use egui::Vec2;
 
-mod item_buttons;
-
 fn button(command: &str) -> ToolButton {
     ToolButton {
         command: command.into(),
@@ -153,7 +151,6 @@ fn toolbar_migration_uses_the_first_connected_accounts_layout_not_another_accoun
     let of = |command: &str, locked| ToolbarSettings {
         buttons: Some(vec![button(command)]),
         locked,
-        ..Default::default()
     };
     let legacy = std::collections::HashMap::from([(first, of("people", false)), (second, of("inventory", true))]);
     let old = serde_json::json!({ "toolbar": legacy });

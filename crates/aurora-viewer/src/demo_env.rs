@@ -136,15 +136,9 @@ pub fn preset_stand_in(sun: Vec3) -> SkyFrame {
 }
 
 /// The library and the user's Settings folder: for the selector's and the
-/// editors' scenarios, for About Land's (its environment picker) and for
-/// the environments standing on the bars as buttons
-/// (`AURORA_DEMO_ITEM_BUTTONS`).
+/// editors' scenarios and for About Land's (its environment picker).
 pub fn enabled() -> bool {
-    select_enabled()
-        || editor().is_some()
-        || std::env::var_os("AURORA_DEMO_LAND").is_some()
-        || std::env::var_os("AURORA_DEMO_ITEM_BUTTONS").is_some()
-        || photo_windlight()
+    select_enabled() || editor().is_some() || std::env::var_os("AURORA_DEMO_LAND").is_some() || photo_windlight()
 }
 
 /// `AURORA_DEMO_SNAPSHOT=windlight…`: the photo's Light section picks from

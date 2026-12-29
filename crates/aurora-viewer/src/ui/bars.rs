@@ -142,9 +142,6 @@ pub enum BarAction {
     TeleportTo(String),
     /// A landmark chosen in the location field's suggestions, by its asset.
     TeleportLandmark(uuid::Uuid),
-    /// A click on an inventory item's button (`toolbar::items`): what the
-    /// item does, a landmark's teleport or an environment for the agent.
-    InventoryItem(String),
     /// A place of the teleport history chosen in the location field's
     /// suggestions (teleportViaLocation: the history does not move).
     TeleportPlace {
@@ -2564,10 +2561,6 @@ pub(crate) fn toolbar_row(
             && !(b.command == "pose_stand" && row.seated)
             && !(b.command == "stand_up" && !row.seated)
             && (!b.command.starts_with(super::toolbar::commands::PREFIX) || super::toolbar::commands::available(ui.ctx(), &b.command));
-        // an inventory item's button whose item this account does not have
-        // at its place (`toolbar::items::place`)
-        let item_gone = super::toolbar::items::unavailable(ui.ctx(), &b.command);
-        let usable = usable && item_gone.is_none();
         let tip = if badge {
             aurora_i18n::tr!(
                 "ui-bars-unread",
@@ -2597,12 +2590,6 @@ pub(crate) fn toolbar_row(
             .to_owned()
         } else if no_guide {
             format!("{}\n{}", super::toolbar::label(b), aurora_i18n::tr!("destinations-unavailable"))
-        } else if let Some(found) = item_gone {
-            format!(
-                "{}\n{}",
-                super::toolbar::label(b),
-                super::toolbar::items::reason(settings, &b.command, found)
-            )
         } else {
             super::toolbar::label(b).to_owned()
         };
@@ -2613,8 +2600,7 @@ pub(crate) fn toolbar_row(
         };
         let rlva_locked = (b.command == "sit" || b.command == "stand_up" && row.seated) && sit_locked
             || matches!(b.command.as_str(), "build" | "build_edit" | "build_land") && build_locked
-            || b.command == "fly" && fly_locked
-            || super::toolbar::items::locked(ui.ctx(), &b.command);
+            || b.command == "fly" && fly_locked;
         let response = tool_button(
             ui,
             p,
@@ -2658,10 +2644,6 @@ pub(crate) fn toolbar_row(
             continue;
         }
         if response.clicked() && !rlva_locked {
-            if super::toolbar::items::is_item(&b.command) {
-                *action = BarAction::InventoryItem(b.command.clone());
-                continue;
-            }
             let a = run_command(ui.ctx(), &b.command, panels);
             if !matches!(a, BarAction::None) {
                 *action = a;

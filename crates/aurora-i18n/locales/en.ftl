@@ -11394,8 +11394,6 @@ ao-stop-minutes = { $count } min
 ao-stop-auto = Automatic
 ao-cycle-off = Off
 ao-switches-every = Switches every { $time }
-toolbar-item-missing = This account has no “{ $name }” in { $folder }.
-toolbar-item-loading = Its folder of the inventory is not loaded yet.
 
 world-ban-wall-banned = Access denied
 world-ban-wall-group = Group members only

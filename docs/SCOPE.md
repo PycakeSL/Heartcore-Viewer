@@ -167,6 +167,7 @@ drops its changes to them.
 | "Wear shared objects without point names", "Name shared attachments when worn" (RLVa) | the first is always on: what a script puts on from `#RLV` is worn even when its name gives no attachment point; the second only served when it was off |
 | Particle editor (Build menu) | the particles of others and those of a script show as before; a script makes them with `llParticleSystem` |
 | WebSocket sync of the script editor (Preferences › Build) | "External editor…" in the script editor still opens a script in another program and takes back each save |
+| Landmarks and skies as toolbar buttons | Favorites and Places for the landmarks, "Personal lighting" and the inventory for the skies; a saved button of this kind leaves the toolbar |
 | RLVa self-test | the test of development builds that wore its own objects on the grid and wrote a report, with its menu entry; the automatic tests of the RLVa rules stay |
 | Region console of estate managers | the estate and region tools of Region / Estate |
 | Rendering types (switches that stop drawing the water, the sky, the avatars…) | "Hide particles" in World › Show more, and derender |

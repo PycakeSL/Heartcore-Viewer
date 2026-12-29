@@ -273,6 +273,10 @@ impl World {
         !self.rlva.enabled() || !self.rlva.has("tplm")
     }
 
+    /// A teleport to a landmark (LLAgent::teleportViaLandmark). The windows
+    /// grey as the Legacy ones do (`rlva_landmark_button_enabled`), so only
+    /// the tests still ask it.
+    #[cfg(test)]
     pub fn rlva_can_teleport_landmark(&self) -> bool {
         self.rlva_allows_command(&NetCommand::TeleportLandmark(Uuid::nil()), Uuid::nil())
     }

@@ -348,7 +348,6 @@ mod teleport_screen;
 mod texture_library;
 mod texture_refresh;
 mod timelock;
-mod toolbar_items;
 mod ui_image_cache;
 mod ui_refine;
 mod uninstall;
@@ -12341,7 +12340,6 @@ impl App {
             self.give_demo_input(&mut raw, vp, (w, h));
             self.contents_drop_demo_input(&mut raw, vp, (w, h));
             self.contents_folder_drag_demo_input(&mut raw);
-            self.toolbar_item_demo_input(&mut raw);
             if self.frame_count == 420
                 && std::env::var("AURORA_DEMO_ACTIONS").as_deref() == Ok("open-multi")
                 && let Some(c) = &self.interactions.contents
@@ -15565,7 +15563,6 @@ impl App {
                     false,
                 );
             }
-            BarAction::InventoryItem(command) => self.toolbar_item_clicked(&command),
             BarAction::TeleportPlace { region, handle, position } => {
                 self.world.system_notice(
                     aurora_i18n::tr!("app-teleporting-to-2", value0 = region.clone()),
@@ -17796,16 +17793,6 @@ impl App {
                 let toolbar_migrated = self.settings.migrate_toolbar(self.world.agent_id);
                 // AURORA_DEMO_TOOLBAR: buttons of the run's own, unlocked
                 let mut demo_toolbar = if self.demo { ui::toolbar::demo_settings() } else { None };
-                // AURORA_DEMO_ITEM_BUTTONS: inventory items as buttons, on a
-                // bar of the run's own
-                if self.demo && toolbar_items::demo() {
-                    let layout = self.dock_layout.of(layout);
-                    let mut base = self.settings.toolbar.clone().unwrap_or_default();
-                    base.locked = false;
-                    if let Some(t) = toolbar_items::demo_toolbar(&ctx, &self.world.inventory, &base, layout) {
-                        demo_toolbar = Some(t);
-                    }
-                }
                 // AURORA_DEMO_POSE_STAND: the Pose stand button at the end of
                 // the bottom bar, for this run only
                 if self.demo && crate::demo::pose_stand::mode().is_some() {
@@ -17836,9 +17823,6 @@ impl App {
                 // back below before anything is saved
                 self.toolbar_ui.suspend_lock(toolbar_settings);
                 tb = crate::frame_profile::step("bars_toolbar", tb);
-                // the inventory items that are buttons, and the one on its way
-                toolbar_items::frame(&ctx, &mut self.toolbar_ui, toolbar_settings, &self.world);
-                tb = crate::frame_profile::step("bars_items", tb);
                 self.chat_ui.keep_focus = self.settings.chat_keep_focus;
                 // the chat fields' suggestions (#980); the residents around
                 // only while a nearby field lists or predicts them
@@ -17971,7 +17955,6 @@ impl App {
                 self.toolbar_ui.show(ui.ctx(), &p, bar_layout, toolbar_settings);
                 let toolbar_changed = self.toolbar_ui.commit(bar_layout, toolbar_settings);
                 self.toolbar_ui.restore_lock(toolbar_settings);
-                toolbar_items::demo_keep(&ctx, toolbar_settings);
                 if toolbar_changed || chat_width_set || toolbar_migrated {
                     self.settings.save();
                 }

@@ -16,8 +16,8 @@
 //! indra/newview/{lltoolbarview,llfloatertoybox}.cpp, originally LGPL 2.1).
 //! They are the only part of the interface a user arranges (docs/SCOPE.md):
 //! a button is dragged along the bar, off it to remove it, or onto it from
-//! the "Toolbar buttons" window (`editor`), the main menu (`commands`) or
-//! the inventory (`items`). Main-menu commands keep their original handlers
+//! the "Toolbar buttons" window (`editor`) or the main menu (`commands`).
+//! Main-menu commands keep their original handlers
 //! and live checks through an explicitly identified catalogue. Moves commit
 //! on release. Each account keeps its own buttons (interface_account.rs).
 
@@ -26,7 +26,6 @@ pub(crate) mod catalogue_view;
 pub(crate) mod commands;
 mod demo;
 mod editor;
-pub(crate) mod items;
 
 pub(crate) use catalogue::retired;
 pub use catalogue::{COMMANDS, find as command};
@@ -39,7 +38,7 @@ use super::{
 use crate::theme::Palette;
 use egui::{Id, Rect, Response, Stroke};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// How far from the bar a button dragged is still taken by it (px).
@@ -55,10 +54,6 @@ pub struct ToolbarSettings {
     /// The buttons cannot be moved, added nor removed (LockToolbars,
     /// lltoolbarview.cpp).
     pub locked: bool,
-    /// Where the item of each inventory item's button that names no asset
-    /// is (`items::place`), by its command.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub item_places: BTreeMap<String, items::place::Place>,
 }
 
 impl ToolbarSettings {
@@ -103,7 +98,6 @@ impl ToolbarSettings {
         if let Some(buttons) = &mut self.buttons {
             buttons.retain(|b| !b.command.is_empty() && !catalogue::retired(&b.command) && seen.insert(b.command.clone()));
         }
-        items::reconcile(self);
     }
 }
 
@@ -111,7 +105,7 @@ impl ToolbarSettings {
 #[derive(Clone)]
 struct Drag {
     button: ToolButton,
-    /// Taken from the bar, not from the window, a menu or the inventory.
+    /// Taken from the bar, not from the window or a menu.
     from_bar: bool,
 }
 
@@ -206,11 +200,6 @@ pub struct ToolbarUi {
     category: Option<catalogue_view::Category>,
     advanced_catalogue: bool,
     menu_row_context: Option<commands::RowContext>,
-    /// The inventory drag the bar follows (`items::carry_item`).
-    item_carry: items::Carry,
-    /// What the inventory answered the places of the items' buttons
-    /// (`items::seek_items`).
-    item_sought: items::Sought,
 }
 
 /// Built-in labels stay live when the language changes, including saved
@@ -385,17 +374,15 @@ impl ToolbarUi {
         }
     }
 
-    /// Whether a toolbar button is being dragged, or an inventory item that
-    /// makes one (`items`): the empty bar shows where it can go
-    /// (LLToolBarView::draw, isToolDragged).
+    /// Whether a toolbar button is being dragged: the empty bar shows where
+    /// it can go (LLToolBarView::draw, isToolDragged).
     pub fn dragging(ctx: &egui::Context) -> bool {
         Self::carried(ctx).is_some()
     }
 
-    /// The button a drag carries to the bar: its own drag, or the inventory
-    /// item that makes a button (`items`).
+    /// The button a drag carries to the bar.
     fn carried(ctx: &egui::Context) -> Option<Arc<Drag>> {
-        egui::DragAndDrop::payload::<Drag>(ctx).or_else(|| items::cargo(ctx))
+        egui::DragAndDrop::payload::<Drag>(ctx)
     }
 
     /// `bar` is the glass of the bar, whose buttons stand at `rects`: while
@@ -411,7 +398,6 @@ impl ToolbarUi {
         let Some(pos) = bar_scale::pointer_in(ctx, ui.layer_id()).filter(|_| zone.contains_pointer()) else {
             return;
         };
-        items::claim(ctx);
         let rank = insertion(rects, pos.x);
         let x = match (rank.checked_sub(1).and_then(|before| rects.get(before)), rects.get(rank)) {
             (Some(left), Some(right)) => (left.right() + right.left()) / 2.0,
@@ -472,7 +458,7 @@ impl ToolbarUi {
         if settings.locked && !matches!(edit, Edit::Lock) {
             return false;
         }
-        let changed = match edit {
+        match edit {
             Edit::Insert(button, rank) => {
                 let before = settings.buttons(layout);
                 let mut buttons = before.to_vec();
@@ -512,11 +498,7 @@ impl ToolbarUi {
                 settings.locked = !settings.locked;
                 true
             }
-        };
-        if changed {
-            items::reconcile(settings);
         }
-        changed
     }
 }
 
