@@ -144,8 +144,8 @@ impl List {
 /// Who changes a list (updateControls): the owner every one, a manager all
 /// but the managers' ("estate managers can't add estate managers"); nobody
 /// bans nor lifts a ban on a Linden estate. Copy, import and export follow.
-pub(crate) fn can_change(list: List, shown: Role, linden: bool) -> bool {
-    let role_ok = match shown {
+pub(crate) fn can_change(list: List, role: Role, linden: bool) -> bool {
+    let role_ok = match role {
         Role::Resident => false,
         Role::Manager => list != List::Managers,
         Role::Owner => true,
@@ -337,23 +337,6 @@ pub(super) fn show(
 ) {
     demo(s, world);
     poll_files(s, v, world);
-    if !v.manages() {
-        // "View as" a resident: what the simulator would not send
-        let mut c = sheet::card_begin(ui);
-        let owner = names(world, &v.owner).0;
-        empty(
-            &mut c.child,
-            p,
-            aurora_i18n::tr!("region-people-not-sent-title"),
-            &format!(
-                "{}\n{}",
-                aurora_i18n::tr!("region-people-not-sent"),
-                aurora_i18n::tr!("region-people-owner-is", name = owner)
-            ),
-        );
-        sheet::card_end(ui, p, c);
-        return;
-    }
     let access = match world.estate.access.clone() {
         None => {
             ui.label(RichText::new(aurora_i18n::tr!("region-people-loading")).size(12.0).color(p.muted));
@@ -519,7 +502,7 @@ fn list_card(
     list: List,
 ) {
     let linden = linden(world);
-    let can = can_change(list, v.shown, linden);
+    let can = can_change(list, v.role, linden);
     let all = rows(world, list, access);
     let full = all.len() >= list.limit();
     let count = format!("{} / {}", all.len(), list.limit());
@@ -535,7 +518,7 @@ fn list_card(
         }
     });
     // why the list is greyed
-    if list == List::Managers && v.shown == Role::Manager {
+    if list == List::Managers && v.role == Role::Manager {
         sheet::lock_line(ui, p, aurora_i18n::tr!("region-people-owner-only"));
     } else if list == List::Banned && linden && v.manages() {
         sheet::lock_line(ui, p, aurora_i18n::tr!("region-people-linden-ban"));

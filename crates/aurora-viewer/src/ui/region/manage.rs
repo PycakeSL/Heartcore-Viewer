@@ -224,12 +224,7 @@ pub(super) fn show(
     compact: bool,
 ) {
     if !v.manages() {
-        let text = if v.role == Role::Resident {
-            aurora_i18n::tr!("region-manage-lock-resident")
-        } else {
-            aurora_i18n::tr!("region-manage-lock-preview")
-        };
-        sheet::lock_bar(ui, p, text);
+        sheet::lock_bar(ui, p, aurora_i18n::tr!("region-manage-lock-resident"));
     }
     let xp = world
         .estate
@@ -681,7 +676,7 @@ pub(super) fn terrain(
         return;
     };
     let can = v.manages();
-    let owner = v.shown == Role::Owner;
+    let owner = v.role == Role::Owner;
     let mut now = s.manage.terrain.shown(&server);
     let before = now;
     let kind = advanced::kind(s, &server, images);

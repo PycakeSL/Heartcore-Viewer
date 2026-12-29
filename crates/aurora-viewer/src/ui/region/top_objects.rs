@@ -613,7 +613,6 @@ mod tests {
         let v = View {
             handle: aurora_net::origin_to_handle(1012 * 256, 998 * 256),
             role: Role::Owner,
-            shown: Role::Owner,
             name: "Aurora".into(),
             sim_access: 13,
             flags: 0,

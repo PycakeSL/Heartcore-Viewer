@@ -941,11 +941,10 @@ fn value(ui: &mut egui::Ui, p: &Palette, text: impl Into<String>) -> egui::Respo
 mod tests {
     use super::*;
 
-    fn view(flags: u32, shown: Role) -> View {
+    fn view(flags: u32, role: Role) -> View {
         View {
             handle: aurora_net::origin_to_handle(1012 * 256, 998 * 256),
-            role: shown,
-            shown,
+            role,
             name: "Aurora".into(),
             sim_access: 13,
             flags: u64::from(flags),

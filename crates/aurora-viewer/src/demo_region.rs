@@ -1,11 +1,10 @@
 //! Region / Estate in the offline demo
-//! (`AURORA_DEMO_REGION=overview[:owner|:manager|:resident][:preview][:compact]`): the window
+//! (`AURORA_DEMO_REGION=overview[:owner|:manager|:resident][:compact]`): the window
 //! opens on the demo region, and the "simulator" answers its requests with
 //! the mockup's figures. The role says who the avatar is to the estate:
 //! its owner (the default), one of its managers (RegionHandshake
 //! IsEstateManager), or a resident, who is not answered `getinfo` nor the
-//! estate's lists, as the simulator does. `preview` looks at
-//! the region as a resident ("View as"), `compact` opens the window 480 px
+//! estate's lists, as the simulator does. `compact` opens the window 480 px
 //! wide. On `manage`, `access`, `rules` or `terrain` scrolls to that
 //! section, `pending` makes changes there that wait for "Apply", and
 //! `ask-override`, `ask-linden`, `ask-bonus`, `ask-maturity`, `ask-heights`
@@ -67,7 +66,6 @@ pub enum Role {
 pub struct Scenario {
     pub page: Page,
     pub role: Role,
-    pub preview: bool,
     pub compact: bool,
     pub manage: ManageDemo,
     pub people: PeopleDemo,
@@ -83,7 +81,6 @@ fn parse(v: &str) -> Scenario {
     let mut s = Scenario {
         page: Page::Overview,
         role: Role::Owner,
-        preview: false,
         compact: false,
         manage: ManageDemo::default(),
         people: PeopleDemo::default(),
@@ -98,7 +95,6 @@ fn parse(v: &str) -> Scenario {
             "manager" => s.role = Role::Manager,
             "resident" => s.role = Role::Resident,
             "owner" => s.role = Role::Owner,
-            "preview" => s.preview = true,
             "compact" => s.compact = true,
             "access" => s.manage.section = Some(0),
             "rules" => s.manage.section = Some(1),
@@ -1075,7 +1071,6 @@ mod tests {
             Scenario {
                 page: Page::Overview,
                 role: Role::Owner,
-                preview: false,
                 compact: false,
                 manage: ManageDemo::default(),
                 people: PeopleDemo::default(),
@@ -1086,8 +1081,7 @@ mod tests {
         );
         assert_eq!(parse("overview:resident").role, Role::Resident);
         assert_eq!(parse("overview:manager").role, Role::Manager);
-        let s = parse("overview:owner:preview:compact");
-        assert!(s.preview && s.compact);
+        assert!(parse("overview:owner:compact").compact);
         let m = parse("manage:manager:rules:pending");
         assert_eq!((m.page, m.manage.section, m.manage.pending), (Page::Manage, Some(1), true));
         assert_eq!(parse("manage:ask-heights").manage.ask, Some(Ask::TextureHeights));

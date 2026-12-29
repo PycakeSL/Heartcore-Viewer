@@ -11,21 +11,17 @@
 
 //! About Land as Aurora draws it, the second design of 2026-12-12: the window's own glass with the parcel's picture blurred
 //! over its top quarter, a header (the region line, the parcel's name, what
-//! the agent is to it, the pages and "View as") over three pages,
+//! the agent is to it, the pages) over three pages,
 //! "Overview" for everyone (`overview.rs`), "Manage" for the settings and
 //! "People and objects" for the lists (`manage.rs`, `people.rs`). Nothing
-//! of Firestorm's floater is left out and the protocol is the same. Who
-//! may manage the parcel can look at it as a visitor would, and on a
-//! group's land as the group's officers would ("View as").
+//! of Firestorm's floater is left out and the protocol is the same.
 
 use super::manage::Section;
 use super::{LandUi, View, manage, overview, people};
 use crate::theme::Palette;
-use crate::ui::sheet::icon_at;
 use crate::ui::widgets;
 use crate::world::World;
-use aurora_net::groups::BuiltinRole;
-use aurora_net::{GroupMembership, ParcelInfo};
+use aurora_net::ParcelInfo;
 use egui::epaint::{Mesh, Vertex, WHITE_UV};
 use egui::{Color32, Pos2, Rect, Sense, Shape, Vec2, pos2, vec2};
 use std::collections::HashMap;
@@ -106,131 +102,17 @@ impl Size {
     }
 }
 
-/// "View as": someone else than the agent the window is drawn for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Preview {
-    /// A member of the owning group in its Officers role.
-    Officer,
-    /// Someone without any right on the parcel.
-    Visitor,
+/// Whether the agent may change something on the parcel
+/// (isParcelModifiableByAgent with any power, as the lock banner of
+/// "Manage" says it).
+fn manages(v: &View) -> bool {
+    v.parcel.is_some() && manage::lock_banner(v, "").is_none()
 }
 
-/// What the agent is to the parcel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Role {
-    /// Their own land, or for a group's land a member holding every power
-    /// of the group (its Owners role).
-    Owner,
-    /// A member of the owning group with some of its land powers.
-    Officer,
-    /// They can change nothing: they see what a visitor sees.
-    Visitor,
-}
-
-/// isParcelModifiableByAgent with any power, as the lock banner of
-/// "Manage" says it.
-pub(super) fn role(v: &View) -> Role {
-    let Some(parcel) = v.parcel.as_ref() else {
-        return Role::Visitor;
-    };
-    if manage::lock_banner(v, None, "").is_some() {
-        return Role::Visitor;
-    }
-    if parcel.owner_id == v.agent {
-        return Role::Owner;
-    }
-    // a group's Owners role holds every power (GP_ALL_POWERS)
-    let all = v.groups.iter().any(|g| g.id == parcel.group_id && g.powers == u64::MAX);
-    if parcel.is_group_owned && all { Role::Owner } else { Role::Officer }
-}
-
-/// The powers of the group's Officers role: the role named so, else the
-/// role holding the most powers after the Owners one. None until the
-/// group's roles arrive (they are asked here), and for a group without
-/// such a role.
-pub(super) fn officer_powers(world: &mut World, group: Uuid) -> Option<u64> {
-    let complete = world.group_data.get(&group).is_some_and(|g| g.roles_complete);
-    if !complete {
-        world.group_data.request_roles(group);
-        return None;
-    }
-    let roles = &world.group_data.get(&group)?.roles;
-    officers_of(roles.values().map(|r| (r.id, r.name.as_str(), r.powers)))
-}
-
-/// `officer_powers` on a role list: (id, name, powers).
-pub(super) fn officers_of<'a>(roles: impl Iterator<Item = (Uuid, &'a str, u64)>) -> Option<u64> {
-    let mut best: Option<u64> = None;
-    for (id, name, powers) in roles {
-        match BuiltinRole::of(name) {
-            Some(BuiltinRole::Officers) => return Some(powers),
-            Some(BuiltinRole::Owners | BuiltinRole::Everyone) => continue,
-            None if id.is_nil() || powers == u64::MAX => continue,
-            None => {
-                if best.is_none_or(|b| powers.count_ones() > b.count_ones()) {
-                    best = Some(powers);
-                }
-            }
-        }
-    }
-    best
-}
-
-/// The choices of "View as", the agent's own first (None): only for who
-/// may change something; the officers' view on a group's land only, for
-/// its owners, once the Officers role is known.
-pub(super) fn choices(parcel: &ParcelInfo, role: Role, officers_known: bool) -> Vec<Option<Preview>> {
-    match role {
-        Role::Visitor => Vec::new(),
-        Role::Owner if parcel.is_group_owned && officers_known => vec![None, Some(Preview::Officer), Some(Preview::Visitor)],
-        _ => vec![None, Some(Preview::Visitor)],
-    }
-}
-
-/// The same parcel seen by someone without any right on it.
-/// The pages of the window as `shown` sees it: People only for who may
-/// manage something there, never for a visitor (the user's choice: not
-/// even greyed out).
-fn pages_for(shown: &View) -> Vec<Page> {
-    Page::ALL
-        .into_iter()
-        .filter(|pg| *pg != Page::People || role(shown) != Role::Visitor)
-        .collect()
-}
-
-pub(super) fn as_visitor(v: &View) -> View {
-    View {
-        agent: Uuid::max(),
-        groups: Vec::new(),
-        // nor the estate's rights (sale, release of the estate's land)
-        region: v.region.clone().map(|r| super::RegionView {
-            estate_manager: false,
-            ..r
-        }),
-        ..v.clone()
-    }
-}
-
-/// The same parcel seen by a member of its group with `powers` alone.
-pub(super) fn as_officer(v: &View, powers: u64) -> View {
-    let group = v.parcel.as_ref().map_or(Uuid::nil(), |p| p.group_id);
-    View {
-        agent: Uuid::max(),
-        groups: vec![GroupMembership {
-            id: group,
-            name: String::new(),
-            insignia: Uuid::nil(),
-            powers,
-            accept_notices: true,
-            list_in_profile: true,
-            contribution: 0,
-        }],
-        region: v.region.clone().map(|r| super::RegionView {
-            estate_manager: false,
-            ..r
-        }),
-        ..v.clone()
-    }
+/// The pages of the window: People only for who may manage something there,
+/// never for a visitor (the user's choice: not even greyed out).
+fn pages_for(v: &View) -> Vec<Page> {
+    Page::ALL.into_iter().filter(|pg| *pg != Page::People || manages(v)).collect()
 }
 
 /// What the window draws with, besides the parcel.
@@ -446,26 +328,9 @@ fn band(ui: &egui::Ui, p: &Palette, s: &mut LandUi, parcel: &ParcelInfo, head_bo
     painter.set(slot, Shape::Vec(vec![Shape::mesh(picture), Shape::mesh(shade)]));
 }
 
-/// One choice of a switch: its icon and its label.
-struct Choice<'a> {
-    icon: Option<&'a str>,
-    label: &'a str,
-}
-
-/// The switch of the pages and of "View as": a glass groove, a lit face
-/// that slides to the choice (amber while `warn`: a preview), the labels
-/// or the icons alone (`labels`). The choice clicked, if any.
-#[allow(clippy::too_many_arguments)]
-fn switch(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    rect: Rect,
-    id: egui::Id,
-    choices: &[Choice],
-    lit: usize,
-    warn: bool,
-    labels: bool,
-) -> Option<usize> {
+/// The switch of the pages: a glass groove, a lit face that slides to the
+/// choice, the names. The choice clicked, if any.
+fn switch(ui: &mut egui::Ui, p: &Palette, rect: Rect, id: egui::Id, choices: &[&str], lit: usize) -> Option<usize> {
     let radius = ui.visuals().widgets.inactive.corner_radius;
     ui.painter().rect_filled(rect, radius, p.field.gamma_multiply(0.6));
     let n = choices.len().max(1) as f32;
@@ -473,51 +338,27 @@ fn switch(
     let cell_w = inner.width() / n;
     let at = ui.ctx().animate_value_with_time(id, lit as f32, 0.24);
     let knob = Rect::from_min_size(pos2(inner.left() + at * cell_w, inner.top()), vec2(cell_w, inner.height()));
-    if warn {
-        ui.painter().rect(
-            knob,
-            radius,
-            p.amber.gamma_multiply(0.22),
-            egui::Stroke::new(1.0, p.amber.gamma_multiply(0.55)),
-            egui::StrokeKind::Inside,
-        );
-    } else {
-        ui.painter().rect_filled(knob, radius, p.ink.gamma_multiply(0.16));
-    }
+    ui.painter().rect_filled(knob, radius, p.ink.gamma_multiply(0.16));
     let mut clicked = None;
-    for (i, c) in choices.iter().enumerate() {
+    for (i, label) in choices.iter().enumerate() {
         let cell = Rect::from_min_size(pos2(inner.left() + i as f32 * cell_w, inner.top()), vec2(cell_w, inner.height()));
         let resp = ui.interact(cell, id.with(i), Sense::click());
         let on = i == lit;
-        let ink = if on && warn {
-            p.amber
-        } else if on || resp.hovered() {
+        let ink = if on || resp.hovered() {
             p.ink
         } else {
             p.ink.lerp_to_gamma(p.muted, 0.45)
         };
-        let galley = labels.then(|| {
-            let job = if on {
-                semibold(ui, c.label, 12.5, ink)
-            } else {
-                egui::text::LayoutJob::simple_singleline(c.label.to_owned(), egui::FontId::proportional(12.5), ink)
-            };
-            ui.painter().layout_job(job)
-        });
-        let icon_w = if c.icon.is_some() { 14.0 } else { 0.0 };
-        let gap = if c.icon.is_some() && galley.is_some() { 6.0 } else { 0.0 };
-        let text_w = galley.as_ref().map_or(0.0, |g| g.size().x);
-        let left = cell.center().x - (icon_w + gap + text_w) / 2.0;
-        if let Some(icon) = c.icon {
-            icon_at(ui, icon, pos2(left + 7.0, cell.center().y), 13.0, ink);
-        }
-        if let Some(g) = galley {
-            let pos = widgets::row_text_origin(ui.painter(), &g, left + icon_w + gap, cell.center().y);
-            ui.painter().galley(pos, g, ink);
-        }
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, c.label));
-        // icons alone: the name in the tooltip
-        let resp = if labels { resp } else { resp.on_hover_text(c.label) };
+        let job = if on {
+            semibold(ui, label, 12.5, ink)
+        } else {
+            egui::text::LayoutJob::simple_singleline((*label).to_owned(), egui::FontId::proportional(12.5), ink)
+        };
+        let galley = ui.painter().layout_job(job);
+        let left = cell.center().x - galley.size().x / 2.0;
+        let pos = widgets::row_text_origin(ui.painter(), &galley, left, cell.center().y);
+        ui.painter().galley(pos, galley, ink);
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, *label));
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             clicked = Some(i);
         }
@@ -525,20 +366,12 @@ fn switch(
     clicked
 }
 
-/// The width a switch needs for its `choices`, each as wide as the widest.
-fn switch_width(ui: &egui::Ui, choices: &[Choice], labels: bool, pad: f32) -> f32 {
+/// The width a switch needs for its `choices`, each as wide as the widest,
+/// with `pad` at each side.
+fn switch_width(ui: &egui::Ui, choices: &[&str], pad: f32) -> f32 {
     let widest = choices
         .iter()
-        .map(|c| {
-            let text = if labels {
-                ui.painter().layout_job(semibold(ui, c.label, 12.5, Color32::PLACEHOLDER)).size().x
-            } else {
-                0.0
-            };
-            let icon = if c.icon.is_some() { 14.0 } else { 0.0 };
-            let gap = if c.icon.is_some() && labels { 6.0 } else { 0.0 };
-            icon + gap + text + pad * 2.0
-        })
+        .map(|label| ui.painter().layout_job(semibold(ui, label, 12.5, Color32::PLACEHOLDER)).size().x + pad * 2.0)
         .fold(0.0, f32::max);
     widest * choices.len() as f32 + 4.0
 }
@@ -610,14 +443,6 @@ pub(super) fn scrim_mesh(color: Color32, rings: &[(Rect, f32)]) -> Mesh {
     mesh
 }
 
-/// What the header says in place of the region line while previewing.
-fn preview_line(preview: Preview, group: &str) -> String {
-    match preview {
-        Preview::Visitor => aurora_i18n::tr!("ui-land-head-previewing-visitor").to_owned(),
-        Preview::Officer => aurora_i18n::tr!("ui-land-head-previewing-officer", group = group.to_owned()),
-    }
-}
-
 /// The room added at each side of the window's body, inside its margin.
 const SIDE: f32 = 6.0;
 
@@ -640,20 +465,17 @@ fn head_height(size: Size) -> f32 {
     }
 }
 
-/// What the header was asked: a page, who to look at the parcel as, and
-/// an action of its "…" menu.
+/// What the header was asked: a page, and an action of its "…" menu.
 #[derive(Default)]
 struct HeadChoice {
     page: Option<Page>,
-    view_as: Option<Option<Preview>>,
     more: overview::More,
 }
 
 /// The header under the title bar: the parcel's name and under it the
-/// region line (region, place, rating), or while previewing who the parcel
-/// is seen as; at the right "View as" as icons for who may change
-/// something, the pages and "…" for the rarer actions. The compact layout
-/// puts the pages across under the name, "View as" staying beside "…".
+/// region line (region, place, rating); at the right the pages and "…" for
+/// the rarer actions. The compact layout puts the pages across under the
+/// name.
 #[allow(clippy::too_many_arguments)]
 fn header(
     ui: &mut egui::Ui,
@@ -663,15 +485,11 @@ fn header(
     world: &mut World,
     parcel: &ParcelInfo,
     size: Size,
-    role: Role,
     pages: &[Page],
-    choices: &[Option<Preview>],
-    group: &str,
 ) -> HeadChoice {
-    let preview = s.view_as;
     // renamed in place by who may (GP_LAND_CHANGE_IDENTITY), as the
-    // Visibility section's name field, never while previewing
-    let editable = preview.is_none() && v.can(crate::world::land::powers::LAND_CHANGE_IDENTITY);
+    // Visibility section's name field
+    let editable = v.can(crate::world::land::powers::LAND_CHANGE_IDENTITY);
     let full = ui.available_rect_before_wrap();
     let head = Rect::from_min_size(full.min, vec2(full.width(), head_height(size)));
     ui.allocate_rect(head, Sense::hover());
@@ -686,17 +504,11 @@ fn header(
     let dots = Rect::from_min_size(pos2(row.right() - TABS_H, top), Vec2::splat(TABS_H));
     more_button(ui, p, v, parcel, dots, &mut out);
 
-    let page_choices: Vec<Choice> = pages
-        .iter()
-        .map(|pg| Choice {
-            icon: None,
-            label: pg.label(),
-        })
-        .collect();
+    let page_choices: Vec<&str> = pages.iter().map(|pg| pg.label()).collect();
     let lit_page = pages.iter().position(|pg| *pg == s.page).unwrap_or(0);
     let (tabs, name_right) = match size {
         Size::Wide => {
-            let w = switch_width(ui, &page_choices, true, 10.0);
+            let w = switch_width(ui, &page_choices, 10.0);
             let r = Rect::from_min_size(pos2(dots.left() - 10.0 - w, top), vec2(w, TABS_H));
             (r, r.left() - 20.0)
         }
@@ -705,64 +517,15 @@ fn header(
             dots.left() - 12.0,
         ),
     };
-    if let Some(i) = switch(ui, p, tabs, ui.scope_id().with("land-pages"), &page_choices, lit_page, false, true) {
+    if let Some(i) = switch(ui, p, tabs, ui.scope_id().with("land-pages"), &page_choices, lit_page) {
         out.page = Some(pages[i]);
-    }
-
-    // "View as" as icons before the pages (wide) or before "…" (compact)
-    let mut name_right = name_right;
-    if !choices.is_empty() {
-        let as_choices: Vec<Choice> = choices
-            .iter()
-            .map(|c| match c {
-                None if role == Role::Owner => Choice {
-                    icon: Some("crown-filled"),
-                    label: aurora_i18n::tr!("common-owner"),
-                },
-                None => Choice {
-                    icon: Some("users-group"),
-                    label: aurora_i18n::tr!("ui-land-overview-officer"),
-                },
-                Some(Preview::Officer) => Choice {
-                    icon: Some("users-group"),
-                    label: aurora_i18n::tr!("ui-land-overview-officer"),
-                },
-                Some(Preview::Visitor) => Choice {
-                    icon: Some("world-filled"),
-                    label: aurora_i18n::tr!("ui-land-overview-visitor"),
-                },
-            })
-            .collect();
-        let lit_as = choices.iter().position(|c| *c == preview).unwrap_or(0);
-        let w = switch_width(ui, &as_choices, false, 9.0);
-        let right = match size {
-            Size::Wide => tabs.left() - 10.0,
-            Size::Compact => dots.left() - 8.0,
-        };
-        let r = Rect::from_min_size(pos2(right - w, top), vec2(w, TABS_H));
-        if let Some(i) = switch(
-            ui,
-            p,
-            r,
-            ui.scope_id().with("land-view-as"),
-            &as_choices,
-            lit_as,
-            preview.is_some(),
-            false,
-        ) {
-            out.view_as = Some(choices[i]);
-        }
-        name_right = r.left() - 16.0;
     }
 
     let name_h = NAME_SIZE * 1.25;
     let name_rect = Rect::from_min_max(row.min, pos2(name_right.max(row.left() + 40.0), row.top() + name_h));
     name(ui, p, s, world, parcel, name_rect, NAME_SIZE, editable);
     let line = Rect::from_min_max(pos2(row.left(), name_rect.bottom() + 2.0), pos2(name_rect.right(), row.bottom()));
-    match preview {
-        Some(pv) => acting(ui, p, line, "eye-filled", &preview_line(pv, group), p.amber),
-        None => region_line(ui, p, v, world, parcel, line, p.ink.lerp_to_gamma(p.muted, 0.35)),
-    }
+    region_line(ui, p, v, world, parcel, line, p.ink.lerp_to_gamma(p.muted, 0.35));
     out
 }
 
@@ -867,17 +630,6 @@ pub(super) fn caps_galley(ui: &egui::Ui, text: &str, size: f32, ink: Color32) ->
     ui.painter().layout_job(job)
 }
 
-/// The line under the name while previewing: an icon and who the parcel
-/// is seen as.
-fn acting(ui: &egui::Ui, p: &Palette, rect: Rect, icon: &str, text: &str, ink: Color32) {
-    icon_at(ui, icon, pos2(rect.left() + 6.0, rect.center().y), 12.0, ink);
-    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), egui::FontId::proportional(11.5), ink);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 18.0);
-    let galley = ui.painter().layout_job(job);
-    let pos = widgets::row_text_origin(ui.painter(), &galley, rect.left() + 17.0, rect.center().y);
-    shadowed(ui, p, galley, pos, ink);
-}
-
 /// The region line under the name: the region, the place and the rating;
 /// the region opens Region / Estate when the agent is in it.
 fn region_line(ui: &mut egui::Ui, p: &Palette, v: &View, world: &World, parcel: &ParcelInfo, rect: Rect, ink: Color32) {
@@ -918,8 +670,6 @@ pub(super) fn show(
     streams: &mut Vec<String>,
     has_xp: bool,
 ) -> bool {
-    // "View as" stays while no parcel is known (the window's first
-    // frames): the choices below drop it once one is
     let Some(parcel) = v.parcel.clone() else {
         super::no_selection(ui, p);
         return false;
@@ -934,70 +684,27 @@ pub(super) fn show(
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(*ui.layout()));
     let ui = &mut child;
 
-    let me = role(v);
-    let officers = if me == Role::Owner && parcel.is_group_owned {
-        officer_powers(world, parcel.group_id)
-    } else {
-        None
-    };
-    let choices = choices(&parcel, me, officers.is_some());
-    // the officers' view waits for the group's roles (nothing of the role
-    // is shown meanwhile); any other choice not offered goes back to the
-    // agent's own
-    let roles_pending = me == Role::Owner
-        && parcel.is_group_owned
-        && officers.is_none()
-        && world.group_data.get(&parcel.group_id).is_none_or(|g| !g.roles_complete);
-    if !choices.contains(&s.view_as) && !(s.view_as == Some(Preview::Officer) && roles_pending) {
-        s.view_as = None;
-    }
-    let shown = match (s.view_as, officers) {
-        (Some(Preview::Visitor), _) => as_visitor(v),
-        (Some(Preview::Officer), powers) => as_officer(v, powers.unwrap_or(0)),
-        _ => v.clone(),
-    };
-    let pages = pages_for(&shown);
+    let pages = pages_for(v);
     if !pages.contains(&s.page) {
         s.page = Page::Overview;
     }
-    let groups = world.groups.groups.clone();
-    let group = (!parcel.group_id.is_nil())
-        .then(|| world.land.group_name(&parcel.group_id, &groups))
-        .flatten()
-        // a group's name may end in spaces: none before the next words
-        .map(|g| g.trim().to_owned())
-        .unwrap_or_default();
-
-    let before = (s.page, s.view_as);
-    let asked = header(ui, p, s, v, world, &parcel, size, me, &pages, &choices, &group);
+    let before = s.page;
+    let asked = header(ui, p, s, v, world, &parcel, size, &pages);
     band(ui, p, s, &parcel, ui.min_rect().bottom());
     overview::run_more(ui, s, v, world, &parcel, &asked.more);
     if let Some(page) = asked.page {
         s.page = page;
     }
-    if let Some(view_as) = asked.view_as {
-        s.view_as = view_as;
-        // nothing of People for a visitor
-        if view_as == Some(Preview::Visitor) && s.page == Page::People {
-            s.page = Page::Overview;
-        }
-    }
-    s.commit_name_for_transition(before.0, before.1, world);
-    if (s.page, s.view_as) != before {
+    s.commit_name_for_transition(before, world);
+    if s.page != before {
         ui.ctx().request_repaint();
     }
     ui.add_space(14.0);
     let mut streams_changed = false;
     match s.page {
-        Page::Overview => overview::show(ui, p, s, &shown, world, pics, size),
-        Page::Manage => {
-            let preview = s.view_as;
-            streams_changed = manage::show(ui, p, s, &shown, world, pics, streams, preview, has_xp, size);
-        }
-        Page::People => {
-            let preview = s.view_as.is_some();
-            people::show(ui, p, s, &shown, world, pics, preview, size);
-        }
+        Page::Overview => overview::show(ui, p, s, v, world, pics, size),
+        Page::Manage => streams_changed = manage::show(ui, p, s, v, world, pics, streams, has_xp, size),
+        Page::People => people::show(ui, p, s, v, world, pics, size),
     }
     streams_changed
 }
@@ -1006,6 +713,7 @@ pub(super) fn show(
 mod tests {
     use super::*;
     use crate::world::land::powers;
+    use aurora_net::GroupMembership;
 
     fn member(group: Uuid, powers: u64) -> GroupMembership {
         GroupMembership {
@@ -1041,25 +749,6 @@ mod tests {
         }
     }
 
-    /// "View as" a visitor: the owner and an officer lose every right, and
-    /// only who may change something is offered it.
-    #[test]
-    fn view_as_a_visitor_takes_every_right() {
-        let (me, group) = (Uuid::from_u128(1), Uuid::from_u128(9));
-        let owner = view(leased(me, group), me, Vec::new());
-        assert_eq!(role(&owner), Role::Owner);
-        assert!(!as_visitor(&owner).can(powers::LAND_OPTIONS));
-        let officer = view(leased(group, group), me, vec![member(group, powers::LAND_OPTIONS)]);
-        assert_eq!(role(&officer), Role::Officer);
-        assert!(!as_visitor(&officer).can(powers::LAND_OPTIONS));
-        assert_eq!(
-            role(&view(leased(group, group), me, vec![member(group, 0)])),
-            Role::Visitor,
-            "a member without powers"
-        );
-        assert_eq!(role(&view(leased(Uuid::from_u128(5), group), me, Vec::new())), Role::Visitor);
-    }
-
     #[test]
     fn people_is_for_who_manages_only() {
         let (me, group) = (Uuid::from_u128(1), Uuid::from_u128(9));
@@ -1067,68 +756,10 @@ mod tests {
         assert!(pages_for(&owner).contains(&Page::People));
         let officer = view(leased(group, group), me, vec![member(group, powers::LAND_OPTIONS)]);
         assert!(pages_for(&officer).contains(&Page::People));
-        assert!(
-            !pages_for(&as_visitor(&owner)).contains(&Page::People),
-            "the owner's visitor preview"
-        );
+        let powerless = view(leased(group, group), me, vec![member(group, 0)]);
+        assert!(!pages_for(&powerless).contains(&Page::People), "a member without powers");
         let others = view(leased(Uuid::from_u128(5), group), me, Vec::new());
         assert_eq!(pages_for(&others), vec![Page::Overview, Page::Manage]);
-    }
-
-    /// The officers' view is offered on a group's land only, to its owners,
-    /// once the Officers role is known; it has the role's powers alone.
-    #[test]
-    fn the_officers_view_is_for_group_land() {
-        let (me, group) = (Uuid::from_u128(1), Uuid::from_u128(9));
-        let own = leased(me, group);
-        let theirs = leased(group, group);
-        assert_eq!(
-            choices(&own, Role::Owner, true),
-            vec![None, Some(Preview::Visitor)],
-            "own land: no officers"
-        );
-        assert_eq!(
-            choices(&theirs, Role::Owner, true),
-            vec![None, Some(Preview::Officer), Some(Preview::Visitor)]
-        );
-        assert_eq!(
-            choices(&theirs, Role::Owner, false),
-            vec![None, Some(Preview::Visitor)],
-            "roles not known yet"
-        );
-        assert_eq!(choices(&theirs, Role::Officer, true), vec![None, Some(Preview::Visitor)]);
-        assert!(choices(&theirs, Role::Visitor, true).is_empty());
-
-        let group_owner = view(theirs.clone(), me, vec![member(group, u64::MAX)]);
-        assert_eq!(role(&group_owner), Role::Owner, "the group's Owners role");
-        let o = as_officer(&group_owner, powers::LAND_OPTIONS);
-        assert!(o.can(powers::LAND_OPTIONS));
-        assert!(!o.can(powers::LAND_SET_SALE_INFO));
-        assert_eq!(role(&o), Role::Officer);
-    }
-
-    #[test]
-    fn the_officers_role_is_found_by_name_then_by_powers() {
-        let (owners, officers, builders) = (Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3));
-        let roles = [
-            (Uuid::nil(), "Everyone", 3_u64),
-            (owners, "Owners", u64::MAX),
-            (officers, "Officers", 0b1111),
-            (builders, "Builders", 0b1111_1111),
-        ];
-        assert_eq!(officers_of(roles.iter().copied()), Some(0b1111));
-        let renamed = [
-            (Uuid::nil(), "Everyone", 3_u64),
-            (owners, "Owners", u64::MAX),
-            (officers, "Managers", 0b1111),
-            (builders, "Builders", 0b11),
-        ];
-        assert_eq!(
-            officers_of(renamed.iter().copied()),
-            Some(0b1111),
-            "the most powers after the owners"
-        );
-        assert_eq!(officers_of([(Uuid::nil(), "Everyone", 3_u64)].into_iter()), None);
     }
 
     #[test]

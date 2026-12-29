@@ -169,6 +169,7 @@ drops its changes to them.
 | WebSocket sync of the script editor (Preferences › Build) | "External editor…" in the script editor still opens a script in another program and takes back each save |
 | Landmarks and skies as toolbar buttons | Favorites and Places for the landmarks, "Personal lighting" and the inventory for the skies; a saved button of this kind leaves the toolbar |
 | Movelock options: locking by sitting on the ground, and the indicator over the world | Movelock always holds through the bridge; its toolbar button shows its state and what keeps the bridge from working, and turning Movelock off and on again repairs the bridge |
+| "View as" in About Land and Region / Estate | Both windows always show the parcel and the region with your own rights |
 | RLVa self-test | the test of development builds that wore its own objects on the grid and wrote a report, with its menu entry; the automatic tests of the RLVa rules stay |
 | Region console of estate managers | the estate and region tools of Region / Estate |
 | Rendering types (switches that stop drawing the water, the sky, the avatars…) | "Hide particles" in World › Show more, and derender |

@@ -1,6 +1,6 @@
 //! The pieces of Aurora's redesigned windows ("About Land", and the windows
-//! drawn after it): a header framed on the field's face, page tabs with
-//! "View as", pills, cards with a title and a link, lines of facts, settings
+//! drawn after it): a header framed on the field's face, page tabs,
+//! pills, cards with a title and a link, lines of facts, settings
 //! rows with their explanation, the amber lock banner and line, folded
 //! "Advanced" parts, a column of sections whose navigation follows the
 //! scrolling, and the lists of residents (their search field is
@@ -280,26 +280,8 @@ pub struct PageTab<'a, P> {
     pub disabled: Option<&'a str>,
 }
 
-/// "View as": the name of the agent's own rights, of someone without
-/// rights, what the choice does (its tooltip), and whether the lit choice
-/// takes the accent.
-pub struct ViewAs<'a> {
-    pub mine: &'a str,
-    pub other: &'a str,
-    pub tip: &'a str,
-    pub accent: bool,
-}
-
-/// The page tabs: a lit face for the open one; at the right end, for who
-/// may change something, "View as" themselves or someone without rights.
-pub fn page_tabs<P: Copy + PartialEq>(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    tabs: &[PageTab<'_, P>],
-    page: &mut P,
-    role: Option<ViewAs<'_>>,
-    as_visitor: &mut bool,
-) {
+/// The page tabs: a lit face for the open one.
+pub fn page_tabs<P: Copy + PartialEq>(ui: &mut egui::Ui, p: &Palette, tabs: &[PageTab<'_, P>], page: &mut P) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         for it in tabs {
@@ -335,22 +317,6 @@ pub fn page_tabs<P: Copy + PartialEq>(
             } else if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 *page = it.page;
             }
-        }
-        if let Some(r) = role {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                let mut choice = usize::from(*as_visitor);
-                let options = [(r.mine, r.accent), (r.other, r.accent)];
-                if widgets::segmented(ui, p, &mut choice, &options) {
-                    *as_visitor = choice == 1;
-                }
-                ui.label(
-                    RichText::new(aurora_i18n::tr!("ui-land-overview-view-as"))
-                        .size(12.0)
-                        .color(p.muted),
-                )
-                .on_hover_text(r.tip);
-            });
         }
     });
 }

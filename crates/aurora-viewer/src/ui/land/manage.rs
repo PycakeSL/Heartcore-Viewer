@@ -31,7 +31,7 @@
 //! each setting covers and says is `settings.rs`.
 
 use super::access::AccessState;
-use super::aurora::{Preview, Size, caps_galley, semibold};
+use super::aurora::{Size, caps_galley, semibold};
 use super::overview::{FOOT_H, GAP, caption, card_shape, foot_face};
 use super::settings::{Context, Fix, Setting};
 use super::{LandUi, View};
@@ -179,17 +179,8 @@ const EDIT_POWERS: [u64; 14] = [
 /// The banner over the settings when none can be changed, saying why
 /// (isParcelModifiableByAgent: the owner, or for a group's land the members
 /// with the power; a purchase waiting for approval cannot be changed).
-/// `preview`: who may change it looks at the window as someone else would
-/// ("View as"): nothing is sent while previewing.
-pub(super) fn lock_banner(v: &View, preview: Option<Preview>, group: &str) -> Option<String> {
+pub(super) fn lock_banner(v: &View, group: &str) -> Option<String> {
     let parcel = v.parcel.as_ref()?;
-    match preview {
-        Some(Preview::Visitor) => return Some(aurora_i18n::tr!("ui-land-manage-lock-preview").to_owned()),
-        Some(Preview::Officer) => {
-            return Some(aurora_i18n::tr!("ui-land-manage-lock-preview-officer", group = group.to_owned()));
-        }
-        None => {}
-    }
     if parcel.owner_id == v.agent && parcel.status != OS_LEASED {
         return Some(aurora_i18n::tr!("ui-land-general-you-must-approve-your-purchase-before-editing-this-land").to_owned());
     }
@@ -203,19 +194,6 @@ pub(super) fn lock_banner(v: &View, preview: Option<Preview>, group: &str) -> Op
     } else {
         aurora_i18n::tr!("ui-land-manage-lock-owner").to_owned()
     })
-}
-
-/// The powers of the page `v` lacks, each named once: what the officers'
-/// preview says they cannot change.
-pub(super) fn missing_powers(v: &View) -> Vec<&'static str> {
-    let mut names: Vec<&'static str> = Vec::new();
-    for power in EDIT_POWERS {
-        let name = power_name(power);
-        if !v.can(power) && !names.contains(&name) {
-            names.push(name);
-        }
-    }
-    names
 }
 
 /// A section the agent may partly manage: the power one of its settings
@@ -354,7 +332,7 @@ pub(super) struct Env<'a> {
     pub changed: &'a HashSet<Setting>,
     pub size: Size,
     pub control_w: f32,
-    /// Nothing can be changed (a preview or no right at all).
+    /// Nothing can be changed (no right at all).
     pub lock: bool,
     pub group: &'a str,
     pub flash: Option<(Setting, f32)>,
@@ -780,7 +758,6 @@ pub(super) fn show(
     world: &mut World,
     pics: &super::aurora::Pictures,
     streams: &mut Vec<String>,
-    preview: Option<Preview>,
     has_xp: bool,
     size: Size,
 ) -> bool {
@@ -795,16 +772,8 @@ pub(super) fn show(
         .as_ref()
         .and_then(|sel| sel.parcel.clone())
         .unwrap_or_else(|| parcel.clone());
-    let was = if preview.is_none() {
-        was_parcel(&stage, &real)
-    } else {
-        (*parcel).clone()
-    };
-    let changed: HashSet<Setting> = if preview.is_none() {
-        changed_settings(&stage).into_iter().collect()
-    } else {
-        HashSet::new()
-    };
+    let was = was_parcel(&stage, &real);
+    let changed: HashSet<Setting> = changed_settings(&stage).into_iter().collect();
     let groups = world.groups.groups.clone();
     let group = world.land.group_name(&parcel.group_id, &groups).unwrap_or_default();
     let group = group.trim().to_owned();
@@ -863,7 +832,7 @@ pub(super) fn show(
     if flash.is_some() {
         ui.ctx().request_repaint();
     }
-    let banner = lock_banner(v, preview, &group);
+    let banner = lock_banner(v, &group);
     let lock = banner.is_some();
 
     // the room: the sidebar, the pane, the bottom bar
@@ -932,16 +901,6 @@ pub(super) fn show(
             if let Some(text) = &banner {
                 lock_bar(ui, p, text);
             }
-            if preview == Some(Preview::Officer) {
-                let missing = missing_powers(v);
-                let text = if missing.is_empty() {
-                    aurora_i18n::tr!("ui-land-manage-officers-can-all").to_owned()
-                } else {
-                    aurora_i18n::tr!("ui-land-manage-officers-cannot", powers = missing.join(", "))
-                };
-                crate::ui::sheet::lock_line(ui, p, &text);
-                ui.add_space(8.0);
-            }
             let sec = s.manage_sec;
             title(ui, p, sec);
             for w in worth.iter().filter(|w| w.sections.contains(&sec)) {
@@ -956,7 +915,7 @@ pub(super) fn show(
         });
 
     // the bottom bar, the review, what the rows asked
-    footer(ui, &e, s, foot, preview, time);
+    footer(ui, &e, s, foot, time);
     if s.review {
         review(ui.ctx(), &e, s, &stage);
     }
@@ -1174,7 +1133,7 @@ fn fit(ui: &egui::Ui, label: &str) -> Vec2 {
 /// The bottom bar: how the changes stand at the left ("Changes apply when
 /// you save.", how many wait, or "Saved" with its undo), Discard and Save
 /// at the right, greyed while nothing waits. Save opens the review.
-fn footer(ui: &mut egui::Ui, e: &Env, s: &mut LandUi, foot: Rect, preview: Option<Preview>, time: f64) {
+fn footer(ui: &mut egui::Ui, e: &Env, s: &mut LandUi, foot: Rect, time: f64) {
     let p = e.p;
     foot_face(ui, p, foot);
     let inner = foot.shrink2(vec2(14.0, 0.0));
@@ -1196,7 +1155,7 @@ fn footer(ui: &mut egui::Ui, e: &Env, s: &mut LandUi, foot: Rect, preview: Optio
     let words = |ui: &mut egui::Ui, text: &str, ink: Color32| {
         ui.label(egui::RichText::new(text).size(12.5).color(ink));
     };
-    if preview.is_some() || e.lock {
+    if e.lock {
         widgets::glyph(ui, "eye-filled", p.muted, 14.0);
         words(ui, aurora_i18n::tr!("ui-land-m-foot-locked"), p.muted);
         return;
@@ -1425,20 +1384,16 @@ mod tests {
             status: OS_LEASED,
             ..Default::default()
         };
-        assert_eq!(lock_banner(&view(leased(me), me, Vec::new()), None, "AB"), None, "the owner");
-        assert!(
-            lock_banner(&view(leased(me), me, Vec::new()), Some(Preview::Visitor), "AB").is_some(),
-            "the owner's visitor preview"
-        );
+        assert_eq!(lock_banner(&view(leased(me), me, Vec::new()), "AB"), None, "the owner");
         let officer = view(leased(group), me, vec![member(group, powers::LAND_OPTIONS)]);
-        assert_eq!(lock_banner(&officer, None, "AB"), None);
+        assert_eq!(lock_banner(&officer, "AB"), None);
         let plain = view(leased(group), me, vec![member(group, 0)]);
         assert_eq!(
-            lock_banner(&plain, None, "AB"),
+            lock_banner(&plain, "AB"),
             Some(aurora_i18n::tr!("ui-land-manage-lock-group", group = "AB".to_string()))
         );
         assert_eq!(
-            lock_banner(&view(leased(other), me, Vec::new()), None, "AB").as_deref(),
+            lock_banner(&view(leased(other), me, Vec::new()), "AB").as_deref(),
             Some(aurora_i18n::tr!("ui-land-manage-lock-owner"))
         );
         // a purchase waiting for approval
@@ -1447,7 +1402,7 @@ mod tests {
             ..leased(me)
         };
         assert_eq!(
-            lock_banner(&view(pending, me, Vec::new()), None, "AB").as_deref(),
+            lock_banner(&view(pending, me, Vec::new()), "AB").as_deref(),
             Some(aurora_i18n::tr!(
                 "ui-land-general-you-must-approve-your-purchase-before-editing-this-land"
             ))

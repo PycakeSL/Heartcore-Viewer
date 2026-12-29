@@ -609,9 +609,7 @@ fn picture_card(ui: &mut egui::Ui, p: &Palette, s: &mut LandUi, v: &View, parcel
             icon_at(ui, "mountain-filled", rect.center() - vec2(0.0, 20.0), 40.0, p.muted_dim);
         }
     }
-    // nothing changes the parcel while "View as" previews it
-    let can_drop = s.view_as.is_none() && can_change_picture(v);
-    s.texture.drop_target_slot_copy_transfer(ui, rect, can_drop, 1);
+    s.texture.drop_target_slot_copy_transfer(ui, rect, can_change_picture(v), 1);
 
     let width = rect.width() - 2.0 * PAD;
     let rows = if size == Size::Compact { 2 } else { 4 };
@@ -1517,13 +1515,10 @@ fn footer(
     // at the right end the pass and the purchase, each only when it can be
     // done (the user's choice over Firestorm's greyed buttons): one alone
     // sits at the right edge
-    // "View as" shows the page as someone else, but a purchase would be
-    // ours, for real: none while previewing
-    let preview = s.view_as.is_some();
-    let pass = !preview && pass_refusal(parcel, v.agent, collision_banned(world)).is_none();
-    let for_group = !preview && parcel_for_group(parcel, v, world);
+    let pass = pass_refusal(parcel, v.agent, collision_banned(world)).is_none();
+    let for_group = parcel_for_group(parcel, v, world);
     // onClickBuyLand: startBuyLand on the selection (LLFloaterBuyLand)
-    let land = !preview && can_agent_buy(parcel, &v.rights(), None, true);
+    let land = can_agent_buy(parcel, &v.rights(), None, true);
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let text = label(aurora_i18n::tr!("ui-land-foot-buy-land"));
         if land

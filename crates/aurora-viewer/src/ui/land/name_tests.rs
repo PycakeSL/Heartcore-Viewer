@@ -21,7 +21,7 @@ struct Harness {
 impl Harness {
     fn new() -> Self {
         let ctx = egui::Context::default();
-        // the icon-only buttons ("View as") are found by their names
+        // the icon-only buttons are found by their names
         ctx.enable_accesskit();
         let theme = crate::theme::Theme::default();
         theme.apply(&ctx, 1.0);
@@ -268,17 +268,11 @@ fn parcel_rename_with_enter_keeps_current_identity_rights_in_both_layouts() {
 }
 
 #[test]
-fn parcel_rename_page_and_visitor_transitions_keep_valid_edits() {
-    for visitor in [false, true] {
-        let mut harness = Harness::new();
-        harness.type_name();
-        harness.click(if visitor {
-            aurora_i18n::tr!("ui-land-overview-visitor")
-        } else {
-            aurora_i18n::tr!("ui-land-overview-manage-tab")
-        });
-        assert_eq!(harness.parcel().name, RENAMED);
-    }
+fn parcel_rename_a_change_of_page_keeps_a_valid_edit() {
+    let mut harness = Harness::new();
+    harness.type_name();
+    harness.click(aurora_i18n::tr!("ui-land-overview-manage-tab"));
+    assert_eq!(harness.parcel().name, RENAMED);
 }
 
 #[test]
@@ -317,23 +311,6 @@ fn a_scripted_media_size_is_kept_by_both_layouts() {
             .any(|c| matches!(c, aurora_net::NetCommand::Land(LandCommand::Update { .. }))),
         "nothing sent"
     );
-}
-
-/// "View as" shows the page as someone else; a purchase would still be
-/// ours: no Buy pass on our own land selling passes, previewed as a visitor.
-#[test]
-fn a_preview_offers_no_purchase() {
-    let mut harness = Harness::new();
-    harness.parcel().flags |= aurora_net::parcel_flags::USE_PASS_LIST | aurora_net::parcel_flags::FOR_SALE;
-    harness.parcel().sale_price = 10;
-    harness.land.view_as = Some(aurora::Preview::Visitor);
-    let output = harness.frame(vec![]);
-    for label in [aurora_i18n::tr!("ui-land-foot-buy-pass"), aurora_i18n::tr!("ui-land-foot-buy-land")] {
-        assert!(
-            !output.shapes.iter().any(|s| Harness::label_rect(&s.shape, label).is_some()),
-            "{label} while previewing"
-        );
-    }
 }
 
 /// A dialog of Manage confirmed on another page would go out unreviewed:

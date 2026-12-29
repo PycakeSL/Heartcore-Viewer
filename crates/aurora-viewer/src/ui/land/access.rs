@@ -73,12 +73,7 @@ pub(super) fn add_banned(world: &mut World, ids: &[Uuid], time: i32) {
 }
 
 /// The CSV dialogs of export / import: their result once they close.
-/// `preview`: People shows "View as": an export's result shows, an
-/// import's list waits for the preview to end.
-pub(super) fn poll_files(s: &mut LandUi, world: &mut World, preview: bool) {
-    if !preview && let Some((kind, text)) = s.import_waiting.take() {
-        apply_import(s, world, kind, &text);
-    }
+pub(super) fn poll_files(s: &mut LandUi, world: &mut World) {
     if let Some(done) = s.file_job.as_ref().and_then(|j| j.try_take()) {
         s.file_job = None;
         match done {
@@ -88,7 +83,6 @@ pub(super) fn poll_files(s: &mut LandUi, world: &mut World, preview: bool) {
                     path = path.to_string()
                 )));
             }
-            super::files::Done::Opened(kind, text) if preview => s.import_waiting = Some((kind, text)),
             super::files::Done::Opened(kind, text) => apply_import(s, world, kind, &text),
             super::files::Done::Failed(e) => s.dialog = Some(Dialog::Message(e)),
             super::files::Done::Cancelled => {}

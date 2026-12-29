@@ -276,9 +276,6 @@ pub struct LandUi {
     undo_now: bool,
     /// Auto return typed in hours rather than minutes.
     clean_hours: bool,
-    /// The owner (or an officer) looks at the parcel as someone else would
-    /// ("View as").
-    view_as: Option<aurora::Preview>,
     /// The parcel picture's blurred band over the top of the Aurora window:
     /// the picture it was made from and its texture (`App::land_band`).
     pub band: Option<(Uuid, egui::TextureHandle)>,
@@ -354,9 +351,6 @@ pub struct LandUi {
     /// The parcel an import was started for: it goes to that parcel's
     /// list only.
     file_for: Option<(RegionHandle, i32)>,
-    /// An imported list (its kind, the file's text) that finished during a
-    /// preview, applied once it ends.
-    import_waiting: Option<(u32, String)>,
     /// Offline demo: the region answers LandResources.
     demo: bool,
     /// "Script info" (LLFloaterScriptLimits).
@@ -424,16 +418,15 @@ impl LandUi {
         }
     }
 
-    fn commit_name_for_transition(&mut self, page: Page, view_as: Option<aurora::Preview>, world: &mut World) {
-        if page != self.page || view_as != self.view_as {
+    fn commit_name_for_transition(&mut self, page: Page, world: &mut World) {
+        if page != self.page {
             self.commit_name(world);
         }
     }
 
-    /// A new page or "View as": the open dialogs and pickers go. Manage's
-    /// changes are staged only while Manage draws, so one of its dialogs
-    /// confirmed from another page would go out at once, unreviewed (and a
-    /// preview sends nothing).
+    /// A new page: the open dialogs and pickers go. Manage's changes are
+    /// staged only while Manage draws, so one of its dialogs confirmed from
+    /// another page would go out at once, unreviewed.
     fn drop_dialogs(&mut self) {
         self.dialog = None;
         self.picker.open = false;
@@ -540,8 +533,6 @@ impl LandUi {
     /// Show a tab by its key (`Tab::key`), its label in the interface language
     /// or its index (demo captures). The Aurora window opens the page that
     /// holds it, or a page by its key (`Page::key`).
-    /// AURORA_DEMO_LAND=…:as-officer|as-visitor: "View as" at the start
-    /// (dropped by the window when the agent may not preview so).
     /// AURORA_DEMO_LAND=…:changed|review: Manage with two changes waiting
     /// (the teleports blocked, building open to everyone), and with
     /// `review` the sheet that saves them open.
@@ -550,14 +541,6 @@ impl LandUi {
             Some("changed") => 1,
             Some("review") => 2,
             _ => 0,
-        };
-    }
-
-    pub fn demo_view_as(&mut self, view_as: Option<&str>) {
-        self.view_as = match view_as {
-            Some("officer") => Some(aurora::Preview::Officer),
-            Some("visitor") => Some(aurora::Preview::Visitor),
-            _ => None,
         };
     }
 
@@ -671,17 +654,13 @@ impl LandUi {
         let mut streams_changed = false;
         self.band_source = None;
         let forced = std::mem::take(&mut self.forced_close);
-        if !*open
-            && self.was_open
-            && !forced
-            && (self.has_staged(world) || (self.page == Page::Manage && self.view_as.is_none() && self.name.text != self.name.base))
+        if !*open && self.was_open && !forced && (self.has_staged(world) || (self.page == Page::Manage && self.name.text != self.name.base))
         {
             // closed with changes not saved (the top bar's button, a menu):
             // the review asks first, as for the title bar's close; a name
             // being typed on Manage joins the stage below
             *open = true;
             self.page = Page::Manage;
-            self.view_as = None;
             self.review = true;
             self.closing = true;
         }
@@ -735,8 +714,8 @@ impl LandUi {
         // Manage's changes wait in the stage: lent to `world.land` while the
         // window and its dialogs draw, so that every `world.land.update` of
         // the shared panes lands in it instead of going out
-        let staging = self.page == Page::Manage && self.view_as.is_none();
-        let shown_as = (self.page, self.view_as);
+        let staging = self.page == Page::Manage;
+        let shown = self.page;
         if staging {
             world.land.lend_stage(std::mem::take(&mut self.stage));
             if self.closing {
@@ -780,7 +759,7 @@ impl LandUi {
         // LLPanelLandOptions' snapshot in the title bar
         let mut change_picture = false;
         floater = floater.backdrop();
-        if self.view_as.is_none() && overview::can_change_picture(&view) {
+        if overview::can_change_picture(&view) {
             floater.actions.push((
                 "camera-filled",
                 aurora_i18n::tr!("ui-land-overview-change-picture"),
@@ -807,7 +786,6 @@ impl LandUi {
             // closing with changes not saved: the review asks first
             *open = true;
             self.page = Page::Manage;
-            self.view_as = None;
             self.review = true;
             self.closing = true;
         }
@@ -859,7 +837,7 @@ impl LandUi {
             self.stage = stage;
         }
         // whatever moved the page (the header, People's "Edit", the review)
-        if (self.page, self.view_as) != shown_as {
+        if self.page != shown {
             self.drop_dialogs();
         }
         self.finish_stage(world, ctx.input(|i| i.time));
@@ -874,7 +852,7 @@ impl LandUi {
     /// with the other changes), sent like any close otherwise.
     pub fn force_close(&mut self, world: &mut World) {
         self.forced_close = true;
-        if self.page == Page::Manage && self.view_as.is_none() {
+        if self.page == Page::Manage {
             world.land.lend_stage(std::mem::take(&mut self.stage));
             self.commit_name(world);
             self.stage = world.land.capture.take().unwrap_or_default();
@@ -1305,27 +1283,24 @@ mod tests {
     }
 
     #[test]
-    fn parcel_rename_commits_before_page_or_visitor_preview_changes() {
-        for (page, visitor) in [(Page::Manage, false), (Page::Overview, true)] {
-            let ctx = egui::Context::default();
-            let mut ui = LandUi::default();
-            let mut world = selected_world();
-            sync_name_target(&mut ui, &world);
-            type_name(&ctx, &mut ui.name);
+    fn parcel_rename_commits_before_a_page_change() {
+        let ctx = egui::Context::default();
+        let mut ui = LandUi::default();
+        let mut world = selected_world();
+        sync_name_target(&mut ui, &world);
+        type_name(&ctx, &mut ui.name);
 
-            ui.page = page;
-            ui.view_as = visitor.then_some(aurora::Preview::Visitor);
-            ui.commit_name_for_transition(Page::Overview, None, &mut world);
+        ui.page = Page::Manage;
+        ui.commit_name_for_transition(Page::Overview, &mut world);
 
-            assert_eq!(
-                world.land.sel.as_ref().and_then(|s| s.parcel.as_ref()).map(|p| p.name.as_str()),
-                Some("New name")
-            );
-            assert!(world.land.take_commands().iter().any(|cmd| matches!(
-                cmd,
-                aurora_net::NetCommand::Land(aurora_net::land::LandCommand::Update { update, .. }) if update.name == "New name"
-            )));
-        }
+        assert_eq!(
+            world.land.sel.as_ref().and_then(|s| s.parcel.as_ref()).map(|p| p.name.as_str()),
+            Some("New name")
+        );
+        assert!(world.land.take_commands().iter().any(|cmd| matches!(
+            cmd,
+            aurora_net::NetCommand::Land(aurora_net::land::LandCommand::Update { update, .. }) if update.name == "New name"
+        )));
     }
 
     #[test]

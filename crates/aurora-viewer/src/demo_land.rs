@@ -5,12 +5,11 @@
 //! has no powers in (everything greyed); `owner` makes the avatar its owner,
 //! `officer` gives the avatar the land powers of the owning group but those
 //! of sale, deed and terraforming, `groupowner` leaves the parcel to the
-//! group and puts the avatar in its Owners role (every power: "View as"
-//! offers the officers' view), `visitor` gives the parcel to another
+//! group and puts the avatar in its Owners role (every
+//! power), `visitor` gives the parcel to another
 //! resident and a group the avatar is not in.
-//! `as-officer` and `as-visitor` open the window already previewing
-//! ("View as"); it opens at 1000 × 720 (the wide layout), or with
-//! `compact` at 500 × 600.
+//! The window opens at 1000 × 720 (the wide layout), or with `compact` at
+//! 500 × 600.
 //! `AURORA_DEMO_LAND_PRIMS=<used>[,<step>]` sets the objects on the owner's
 //! land and makes them grow at each answer (the floater's refresh).
 //! `AURORA_DEMO_BUY_LAND` puts the parcel up for sale, and a ParcelBuy
@@ -64,8 +63,6 @@ pub enum Role {
 pub struct Scenario {
     pub tab: String,
     pub role: Role,
-    /// "View as" at the start: `officer` or `visitor`.
-    pub view_as: Option<String>,
     /// The window's size: `compact` (else the wide one).
     pub size: Option<String>,
     /// Manage with two changes waiting (`changed`), or with the sheet that
@@ -80,7 +77,6 @@ fn parse(v: &str) -> Scenario {
     let mut s = Scenario {
         tab,
         role: Role::Member,
-        view_as: None,
         size: None,
         changes: None,
     };
@@ -90,8 +86,6 @@ fn parse(v: &str) -> Scenario {
             "officer" => s.role = Role::Officer,
             "visitor" => s.role = Role::Visitor,
             "groupowner" => s.role = Role::GroupOwner,
-            "as-officer" => s.view_as = Some("officer".into()),
-            "as-visitor" => s.view_as = Some("visitor".into()),
             "compact" => s.size = Some(part.trim().into()),
             "changed" | "review" => s.changes = Some(part.trim().into()),
             _ => {}
@@ -889,13 +883,12 @@ mod tests {
     use aurora_net::GroupMembership;
 
     #[test]
-    fn roles_and_the_view_as() {
+    fn roles_sizes_and_changes() {
         assert_eq!(
             parse("options"),
             Scenario {
                 tab: "options".into(),
                 role: Role::Member,
-                view_as: None,
                 size: None,
                 changes: None,
             }
@@ -905,11 +898,8 @@ mod tests {
         let s = parse("overview:visitor");
         assert_eq!((s.tab.as_str(), s.role), ("overview", Role::Visitor));
         assert_eq!(parse("access:officer").role, Role::Officer);
-        let s = parse("overview:groupowner:as-officer:compact");
-        assert_eq!(
-            (s.role, s.view_as.as_deref(), s.size.as_deref()),
-            (Role::GroupOwner, Some("officer"), Some("compact"))
-        );
+        let s = parse("overview:groupowner:compact");
+        assert_eq!((s.role, s.size.as_deref()), (Role::GroupOwner, Some("compact")));
     }
 
     /// Each role has the rights it is named after.

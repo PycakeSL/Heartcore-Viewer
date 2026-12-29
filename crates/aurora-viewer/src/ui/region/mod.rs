@@ -15,8 +15,7 @@
 //! shared by three pages, "Overview" for everyone, "Manage" for the
 //! settings grouped by intent and "People" for the estate's lists (hidden
 //! from a resident, whom the simulator does not send them). The pieces are
-//! About Land's (`ui/sheet.rs`); the data are `world/estate.rs`'s. Who may
-//! manage the estate can look at it as a resident would ("View as").
+//! About Land's (`ui/sheet.rs`); the data are `world/estate.rs`'s.
 
 mod advanced;
 mod confirm;
@@ -85,7 +84,7 @@ const MIN_SIZE: Vec2 = Vec2::new(480.0, 480.0);
 /// Below this width the window is laid out compact.
 const COMPACT_W: f32 = 620.0;
 
-/// The name of a role, as "View as" and the header say it.
+/// The name of a role, as the header says it.
 pub(crate) fn role_name(role: Role) -> &'static str {
     match role {
         Role::Owner => aurora_i18n::tr!("region-role-owner"),
@@ -98,9 +97,8 @@ pub(crate) fn role_name(role: Role) -> &'static str {
 #[derive(Clone)]
 pub(crate) struct View {
     pub handle: RegionHandle,
-    /// The agent's real role, and the one the window shows ("View as").
+    /// The agent's role on the estate.
     pub role: Role,
-    pub shown: Role,
     pub name: String,
     pub sim_access: u8,
     /// Region flags: RegionInfo's once answered, else the handshake's.
@@ -116,7 +114,7 @@ impl View {
     /// What a resident does not see: the estate's access, its managers and
     /// the interventions.
     pub fn manages(&self) -> bool {
-        self.shown != Role::Resident
+        self.role != Role::Resident
     }
 
     pub fn region_flag(&self, flag: u32) -> bool {
@@ -138,8 +136,6 @@ pub enum RegionAction {
 #[derive(Default)]
 pub struct RegionUi {
     page: Page,
-    /// The owner (or a manager) looks at the region as a resident would.
-    as_resident: bool,
     /// The covenant shown in full.
     covenant_open: bool,
     was_open: bool,
@@ -238,11 +234,9 @@ impl RegionUi {
         self.surface.prepare(ctx, scene, &mut self.wanted_images);
     }
 
-    /// AURORA_DEMO_REGION: the page and "View as" of a capture, and on
-    /// Manage its section, changes and question.
-    pub fn demo(&mut self, page: Page, as_resident: bool, manage: ManageDemo) {
+    /// AURORA_DEMO_REGION: the page of a capture, and on Manage its section, changes and question.
+    pub fn demo(&mut self, page: Page, manage: ManageDemo) {
         self.page = page;
-        self.as_resident = as_resident;
         self.manage.demo = Some(manage);
     }
 
@@ -327,9 +321,6 @@ impl RegionUi {
         self.confirm_object_bonus = settings.confirm_object_bonus;
         self.check_texture_heights = settings.region_check_texture_heights;
         let view = self.view(world, handle);
-        if view.role == Role::Resident {
-            self.as_resident = false;
-        }
         let screen = ctx.content_rect();
         let mut floater = Floater::new(
             WINDOW,
@@ -355,23 +346,11 @@ impl RegionUi {
                     disabled: None,
                 })
                 .collect();
-            let role = (view.role != Role::Resident && !compact).then(|| sheet::ViewAs {
-                mine: role_name(view.role),
-                other: role_name(Role::Resident),
-                tip: aurora_i18n::tr!("region-view-as-tip"),
-                // the mockup lights the choice in the accent
-                accent: true,
-            });
-            // a resident's window has no People page
             if !pages.contains(&self.page) {
                 self.page = Page::Overview;
             }
-            sheet::page_tabs(ui, p, &tabs, &mut self.page, role, &mut self.as_resident);
+            sheet::page_tabs(ui, p, &tabs, &mut self.page);
             ui.add_space(8.0);
-            let view = View {
-                shown: if self.as_resident { Role::Resident } else { view.role },
-                ..view.clone()
-            };
             let pics = overview::Pictures { avatars, map };
             match self.page {
                 Page::Manage => {
@@ -408,10 +387,6 @@ impl RegionUi {
                 }
             }
         });
-        let view = View {
-            shown: if self.as_resident { Role::Resident } else { view.role },
-            ..view
-        };
         if let Some(asset) = self.texture.show(ctx, p, world, images) {
             if let Some(slot) = self.texture.dropped_slot() {
                 self.manage.picking = Some(slot);
@@ -465,7 +440,6 @@ impl RegionUi {
         View {
             handle,
             role,
-            shown: role,
             name: details
                 .map(|d| d.name.clone())
                 .or_else(|| info.as_ref().map(|i| i.name.clone()))

@@ -292,7 +292,7 @@ mod tests {
         assert!(world.regions[&v.handle].terrain_surface.preview.is_some());
         clear_preview(&s, &mut world);
         assert!(world.regions[&v.handle].terrain_surface.preview.is_none());
-        v.shown = crate::world::estate::Role::Resident;
+        v.role = crate::world::estate::Role::Resident;
         picker_choice(&mut s, &v, &world, Uuid::from_u128(600), false);
         assert_ne!(s.manage.terrain.shown(&server).textures[0], Uuid::from_u128(600));
         update_preview(&mut s, &v, &mut world);

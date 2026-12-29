@@ -322,7 +322,7 @@ pub(super) fn terrain_fold(ui: &mut egui::Ui, p: &Palette, s: &mut RegionUi, v: 
         return;
     }
     let can = v.manages();
-    let owner = v.shown == Role::Owner;
+    let owner = v.role == Role::Owner;
     if kind == TerrainKind::Materials {
         transforms(ui, p, s, world, can);
         local_paintmap(ui, p, v, world, std::mem::take(&mut s.surface.demo_paint_scroll));

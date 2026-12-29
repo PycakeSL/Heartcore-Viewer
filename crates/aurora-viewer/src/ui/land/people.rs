@@ -235,18 +235,9 @@ pub(super) fn ban_time(pick: usize, now: i64) -> i32 {
 /// The page: Banned and Always allowed side by side, or in a compact window
 /// one of them with a tile that turns to the other; each with its name
 /// field, and the bottom bar that says the changes go out at once and
-/// offers Undo. `preview`: "View as" is on, nothing can be changed.
+/// offers Undo.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn show(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    s: &mut LandUi,
-    v: &View,
-    world: &mut World,
-    pics: &Pictures,
-    preview: bool,
-    size: Size,
-) {
+pub(super) fn show(ui: &mut egui::Ui, p: &Palette, s: &mut LandUi, v: &View, world: &mut World, pics: &Pictures, size: Size) {
     if v.parcel.is_none() {
         return;
     }
@@ -263,23 +254,18 @@ pub(super) fn show(
     if size == Size::Compact {
         let shown = if s.people_list == AL_ACCESS { AL_ACCESS } else { AL_BAN };
         let other = if shown == AL_BAN { AL_ACCESS } else { AL_BAN };
-        if list_card(ui, p, s, v, world, pics, shown, preview, body, now_t, Some(other)) {
+        if list_card(ui, p, s, v, world, pics, shown, body, now_t, Some(other)) {
             s.people_list = other;
         }
     } else {
         let w = (body.width() - GAP) / 2.0;
         let ban_rect = Rect::from_min_size(body.min, vec2(w, body.height()));
         let allow_rect = Rect::from_min_max(pos2(body.left() + w + GAP, body.top()), body.max);
-        list_card(ui, p, s, v, world, pics, AL_BAN, preview, ban_rect, now_t, None);
-        list_card(ui, p, s, v, world, pics, AL_ACCESS, preview, allow_rect, now_t, None);
-    }
-    // nothing is sent while previewing, Undo included
-    if preview {
-        s.list_undo = None;
+        list_card(ui, p, s, v, world, pics, AL_BAN, ban_rect, now_t, None);
+        list_card(ui, p, s, v, world, pics, AL_ACCESS, allow_rect, now_t, None);
     }
     footer(ui, p, s, world, foot, now_t);
-    // an import finished while previewing waits for the preview to end
-    super::access::poll_files(s, world, preview);
+    super::access::poll_files(s, world);
 }
 
 /// The bottom bar: what the page's changes do, or the last change and Undo.
@@ -391,7 +377,6 @@ fn list_card(
     world: &mut World,
     pics: &Pictures,
     kind: u32,
-    preview: bool,
     rect: Rect,
     now_t: f64,
     other: Option<u32>,
@@ -417,7 +402,7 @@ fn list_card(
     } else {
         powers::LAND_MANAGE_ALLOWED
     };
-    let can = !preview && v.can(power) && (ban || override_ok);
+    let can = v.can(power) && (ban || override_ok);
     let lists = world.land.sel.as_ref().map(|sel| (sel.bans.clone(), sel.access.clone()));
     let (bans, allowed) = lists.unwrap_or_default();
     let list = if ban { bans.clone() } else { allowed.clone() };
@@ -494,10 +479,7 @@ fn list_card(
         p.muted,
     );
     ui.add_space(10.0);
-    if !can
-        && !preview
-        && let Some(m) = missing_power(v, power)
-    {
+    if !can && let Some(m) = missing_power(v, power) {
         ui.label(RichText::new(m).size(11.5).color(p.amber));
         ui.add_space(6.0);
     }
@@ -715,7 +697,7 @@ fn list_card(
 fn file_buttons(ui: &mut egui::Ui, p: &Palette, s: &mut LandUi, world: &World, kind: u32, list: &[AccessEntry], can_add: bool) {
     let ban = kind == AL_BAN;
     // one file job at a time: a second one would drop the first's result
-    let free = s.file_job.is_none() && s.import_waiting.is_none();
+    let free = s.file_job.is_none();
     if widgets::icon_button(
         ui,
         p,
@@ -1188,10 +1170,10 @@ pub(super) fn owners_card(
     v: &View,
     world: &mut World,
     pics: &Pictures,
-    preview: bool,
+    lock: bool,
 ) -> Rect {
-    let any = !preview
-        && (v.can(powers::LAND_RETURN_GROUP_OWNED) || v.can(powers::LAND_RETURN_GROUP_SET) || v.can(powers::LAND_RETURN_NON_GROUP));
+    let any =
+        !lock && (v.can(powers::LAND_RETURN_GROUP_OWNED) || v.can(powers::LAND_RETURN_GROUP_SET) || v.can(powers::LAND_RETURN_NON_GROUP));
     let owners = world.land.sel.as_ref().map(|s| s.owners.clone()).unwrap_or_default();
     let mut rows: Vec<(ObjectOwner, String)> = match &owners {
         OwnerList::Rows(rows) => rows

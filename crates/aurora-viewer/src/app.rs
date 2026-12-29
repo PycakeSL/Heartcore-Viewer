@@ -20659,7 +20659,7 @@ impl ApplicationHandler for App {
             // AURORA_DEMO_REGION=overview[:owner|:manager|:resident]: Region /
             // Estate on that page
             if let Some(scenario) = crate::demo::region::scenario() {
-                self.region_ui.demo(scenario.page, scenario.preview, scenario.manage);
+                self.region_ui.demo(scenario.page, scenario.manage);
                 self.region_ui.demo_people(scenario.people.clone());
                 if let Some(d) = scenario.intervention.clone() {
                     self.region_ui.demo_intervention(d);
@@ -20683,7 +20683,6 @@ impl ApplicationHandler for App {
             // AURORA_DEMO_LAND=<tab>[:role]: About Land on that tab
             if let Some(scenario) = crate::demo::land::scenario() {
                 self.land_ui.set_tab(&scenario.tab);
-                self.land_ui.demo_view_as(scenario.view_as.as_deref());
                 self.land_ui.demo_changes(scenario.changes.as_deref());
                 // always one of the two layouts' sizes (`aurora::SIZE` and
                 // `MIN_SIZE`), whatever size the window was left at

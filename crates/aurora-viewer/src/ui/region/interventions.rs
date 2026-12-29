@@ -380,7 +380,7 @@ fn apply(_s: &mut RegionUi, v: &View, world: &mut World, send: Send) {
 fn can_ban(world: &World, v: &View, target: Uuid) -> bool {
     let linden = world.estate.estate.as_ref().is_some_and(|e| e.id <= ESTATE_LAST_LINDEN);
     let manager = world.estate.access.clone().flatten().is_some_and(|a| a.managers.contains(&target));
-    v.shown != Role::Resident && !linden && !manager && target != v.owner
+    v.role != Role::Resident && !linden && !manager && target != v.owner
 }
 
 /// The dialog's header: icon, title and the closing cross (true when
