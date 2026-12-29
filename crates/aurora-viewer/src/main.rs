@@ -41,7 +41,6 @@ mod destination_guide;
 mod disable_glass;
 #[cfg(any(windows, target_os = "linux"))]
 mod dof;
-mod editor_sync;
 mod external_url;
 mod fast_hash;
 mod frame_par;

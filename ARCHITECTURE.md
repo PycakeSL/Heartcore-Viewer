@@ -1751,7 +1751,6 @@ Heartcore-Viewer/               git repository; `upstream` is Aurora Viewer, rea
 | `aurora-proxy` | The proxy rule every outgoing connection follows (Preferences › Network and cache › Proxy, port of LLProxy): installed once at startup (`install`, `rule`); `http_client` is the one builder of every reqwest client of the workspace (SOCKS 5 with the names resolved by the proxy, HTTP proxy, or the environment's proxies; loopback always direct; settings that cannot be used block every request instead of letting it go direct). `socks5.rs`: the bounded, sans-IO SOCKS 5 handshake (RFC 1928/1929); `udp.rs`: the UDP association and the datagram header of the circuits' relay; `connect.rs`: a raw TCP connection through the proxy (the radio). `tests/no_bypass.rs` fails when production code builds an HTTP client or opens a socket around the rule (`// proxy-guard:` marks a reviewed exception) |
 | `aurora-timelock` | Heartcore's time locks ([docs/TIMELOCK.md](docs/TIMELOCK.md)), without interface: the lock file and its three ways to open (`file.rs`), encryption to a round of the drand time network (`beacon.rs`, tlock's scheme on `blst`), the network's time and keys, checked against its public key, and the search for the moment of a random date (`net.rs`), the time-lock puzzle of the safety unlock (`puzzle.rs`; `bn.rs` calls AWS-LC's big numbers), the keyholder's card, request and answer (`keyholder.rs`), the secrets kept in the system's password store (`store.rs`), copying out of the clipboard history (`clipboard.rs`), sealing (`seal.rs`), and the dates, lengths and refusals the viewer and the Unlocker both show (`words.rs`) |
 | `aurora-unlock` | The Unlocker, `heartcore-unlock` in the package: opens a lock by its date, by a keyholder's answer or by the safety unlock, without the viewer, a login nor Vulkan (egui drawn by the processor: the painter is `aurora-viewer/src/crash/software.rs`; `look.rs` has the cards, icons and bars of the viewer's own window). `work.rs`: the puzzle on a low-priority thread, its progress saved every minute in `<lock>.heartprogress` and checked; the save before it kept beside; `system.rs`: priority, sleep, battery, and going on after a restart of Windows |
-| `aurora-editor-sync` | The external script editor sync: the WebSocket server on 127.0.0.1 that an outside editor speaking the Legacy Viewer's protocol (JSON-RPC 2.0, the sl-vscode-plugin's) connects to, port of LLScriptEditorWSServer. `server.rs`: accept, HTTP upgrade, challenge handshake, sessions on the network runtime, the viewer's methods handed over as events; `upgrade.rs`: the upgrade's checks (no browser `Origin` or `Sec-Fetch-*`, a loopback `Host` and our port); `challenge.rs`: the challenge file, created new and readable by its owner only; `limits.rs`: the bounds the Legacy Viewer has not (message size, clients, rate, idle and half-open time, outgoing queue); `rpc.rs`: JSON-RPC decoding and envelopes; `subscriptions.rs`: which scripts an editor follows, by the MD5 id of the exported file's name; `diagnostics.rs`: a save's compiler lines as `script.compiled`; `runtime.rs`: a followed script's run-time errors and debug lines gathered as `runtime.*` events; `demo_client.rs`: the demo's local editor. Fuzzed by the `editor` target of `fuzz/`. |
 | `aurora-msg` | SL's UDP message system: packets, zerocoding, typed messages generated from `message_template.msg` (build.rs) |
 | `aurora-llsd` | The LLSD type and its XML / binary / notation formats |
 | `aurora-prim` | Prim model: volume parameters, faces, extended parameters, geometry generation (port of `llvolume`), Linden trees and grass (`tree.rs`, `grass.rs`: species tables and meshes) and the lattice noise they share with the terrain (`noise.rs`) |
@@ -1769,7 +1768,6 @@ aurora-viewer ──► aurora-net ──► aurora-msg, aurora-llsd
       │      └──► aurora-render ──► (wgpu)
       ├──► aurora-prim, aurora-assets
       ├──► aurora-audio, aurora-voice, aurora-media
-      ├──► aurora-editor-sync
       ├──► aurora-timelock (also used by aurora-unlock, a program of its own)
       └──► aurora-proxy (also used by aurora-net, aurora-audio, aurora-updater, aurora-timelock)
 ```
@@ -2352,20 +2350,10 @@ source, the theme, the font and that catalogue do not change; the
 source sent to the simulator keeps its bytes exactly when the preprocessor is
 disabled.
 
-`editor_sync.rs` (tests in `editor_sync/tests.rs`) is the viewer's side of
-the external script editor sync (`aurora-editor-sync`): the server started
-with the first script sent to the external editor while Preferences ›
-"Enable WebSocket sync" is on, stopped at logout, at quit and when it goes
-off; the scripts an editor may follow (sent to the external editor while
-they may be edited, `ui::scripts::Editors::synced`), their saves' results
-(`Editors::take_compiled`), the objects' Debug and OwnerSay lines for the
-run-time events (`ChatTap`, filled by the world's chat) and the keyword
-files of `language.syntax*`, read on the runtime's blocking threads.
-`app/scripts.rs` gives it each frame what the world knows
-(`update_editor_sync`). The exported file is
+A script sent to the external editor is
 `<temp>/AuroraScripts-<uuid>/sl_script_<name>_<script id>.<lsl|luau>`
-(`ui/scripts/files.rs`): one private folder per run, the name the editors
-read the script's id from.
+(`ui/scripts/files.rs`): one folder per run, readable by the user alone
+(`ui/scripts/private_dir.rs`).
 
 `ui/scripts/view.rs` composes the menus, the toolbar, the line gutter and the
 clickable diagnostics. `editing.rs` shares the native cursor and history

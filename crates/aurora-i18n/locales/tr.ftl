@@ -6180,19 +6180,6 @@ script-preferences-owner-say = llOwnerSay'i komut dosyası hata ayıklamasına y
 script-preferences-recompile = Kaynak değişiklikleri olmadan yeniden derlemeye izin ver
 script-preferences-external = Harici düzenleyici komutu
 script-preferences-external-hint = Dosya için %s kullanın; boşluk içeren yolları tırnak içine alın.
-script-preferences-websocket = WebSocket eşitlemesini etkinleştir
-script-preferences-websocket-port = WebSocket dinleme portu
-script-preferences-websocket-debug = Komut dosyası hatalarını ve hata ayıklama çıktısını WebSocket istemcilerine ilet
-script-preferences-websocket-hint = Böylece yalnızca bu bilgisayardaki bir düzenleyici (VS Code için Second Life uzantısı gibi), harici düzenleyicide açtığınız komut dosyalarını izleyebilir ve derleme sonuçlarını alabilir.
-script-sync-started = Harici düzenleyici sunucusu başlatıldı, bağlantı noktası: { $port }.
-script-sync-failed = Harici düzenleyici sunucusu başlatılamadı, bağlantı noktası: { $port }.
-script-sync-stopped = Harici düzenleyici sunucusu durdu.
-script-sync-upload-failed = Dosya yükleme başarısız oldu: { $reason }
-script-sync-demo-followed = Demo düzenleyici: komut dosyası izleniyor.
-script-sync-demo-compiled = Demo düzenleyici: derleme sonucu alındı, { $count ->
-    [one] { $count } hata, satır { $row }
-   *[other] { $count } hata, ilki satır { $row }
-    }.
 script-color-text = Metin
 script-color-cursor = İmleç
 script-color-background = Arka plan

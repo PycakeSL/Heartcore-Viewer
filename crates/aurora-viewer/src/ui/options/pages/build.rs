@@ -366,8 +366,7 @@ fn scripts(cx: &mut Cx) {
             });
         });
     });
-    // ExternalEditor, and LLScriptEditorWSServer's settings
-    // (floater_scripting_settings.xml; crate::editor_sync reads them each frame)
+    // ExternalEditor
     cx.group(tr!("ui-options-scripts-external-editor"), |cx| {
         cx.keywords("ExternalEditor").row(
             tr!("script-preferences-external"),
@@ -375,32 +374,6 @@ fn scripts(cx: &mut Cx) {
             &field!(script_editor.external_editor),
             |ui, s| text(ui, &mut s.script_editor.external_editor),
         );
-        cx.keywords("ExternalWebsocketSyncEnable").toggle(
-            tr!("script-preferences-websocket"),
-            tr!("script-preferences-websocket-hint"),
-            &field!(script_editor.websocket_sync),
-        );
-        let off = !cx.s.script_editor.websocket_sync;
-        cx.subs(off, |cx| {
-            cx.keywords("ExternalWebsocketSyncPort").row(
-                tr!("script-preferences-websocket-port"),
-                "",
-                &field!(script_editor.websocket_port),
-                |ui, s| {
-                    ui.add(
-                        egui::DragValue::new(&mut s.script_editor.websocket_port)
-                            .range(1024..=u16::MAX)
-                            .custom_parser(aurora_i18n::parse_number),
-                    )
-                    .changed()
-                },
-            );
-            cx.keywords("ExternalWebsocketForwardDebug").toggle(
-                tr!("script-preferences-websocket-debug"),
-                "",
-                &field!(script_editor.websocket_forward_debug),
-            );
-        });
     });
 }
 

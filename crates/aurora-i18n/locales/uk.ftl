@@ -6273,21 +6273,6 @@ script-preferences-owner-say = Перенаправляти llOwnerSay у нал
 script-preferences-recompile = Дозволити перекомпіляцію без змін коду
 script-preferences-external = Команда зовнішнього редактора
 script-preferences-external-hint = Використовуйте %s для файлу; беріть у лапки шляхи з пробілами.
-script-preferences-websocket = Увімкнути синхронізацію WebSocket
-script-preferences-websocket-port = Порт прослуховування WebSocket
-script-preferences-websocket-debug = Пересилати помилки й налагодження скриптів клієнтам WebSocket
-script-preferences-websocket-hint = Тоді редактор лише на цьому комп'ютері (наприклад, розширення Second Life для VS Code) може стежити за скриптами, які ви відкриваєте в зовнішньому редакторі, і отримувати результати їх компіляції.
-script-sync-started = Сервер зовнішнього редактора запущено на порту { $port }.
-script-sync-failed = Не вдалося запустити сервер зовнішнього редактора на порту { $port }.
-script-sync-stopped = Сервер зовнішнього редактора зупинено.
-script-sync-upload-failed = Не вдалося вивантажити файл: { $reason }
-script-sync-demo-followed = Демонстраційний редактор: стежить за скриптом.
-script-sync-demo-compiled = Демонстраційний редактор: отримано результат компіляції, { $count ->
-    [one] { $count } помилка, рядок { $row }
-    [few] { $count } помилки, перша в рядку { $row }
-    [many] { $count } помилок, перша в рядку { $row }
-   *[other] { $count } помилки, перша в рядку { $row }
-    }.
 script-color-text = Текст
 script-color-cursor = Курсор
 script-color-background = Тло

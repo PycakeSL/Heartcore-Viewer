@@ -1883,7 +1883,6 @@ fn the_build_page_gathers_the_construction_and_script_settings() {
         "script_editor.preprocessor",
         "script_editor.include_directory",
         "script_editor.external_editor",
-        "script_editor.websocket_port",
     ] {
         assert!(on(Page::Build, path), "`{path}` on Build");
     }
@@ -1902,12 +1901,12 @@ fn the_build_page_gathers_the_construction_and_script_settings() {
     let mut s = Settings::default();
     s.build.limit_select_distance = !d.build.limit_select_distance;
     s.build.max_drag_distance = 5.0;
-    s.script_editor.websocket_sync = !d.script_editor.websocket_sync;
+    s.script_editor.preprocessor = !d.script_editor.preprocessor;
     s.script_errors_in_chat = !d.script_errors_in_chat;
     reset_page_settings(Page::Build, &mut s);
     assert_eq!(s.build.limit_select_distance, d.build.limit_select_distance);
     assert_eq!(s.build.max_drag_distance, d.build.max_drag_distance);
-    assert_eq!(s.script_editor.websocket_sync, d.script_editor.websocket_sync);
+    assert_eq!(s.script_editor.preprocessor, d.script_editor.preprocessor);
     assert_ne!(s.script_errors_in_chat, d.script_errors_in_chat, "reset with Chat");
 }
 

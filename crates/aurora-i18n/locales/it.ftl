@@ -6168,19 +6168,6 @@ script-preferences-owner-say = Instrada llOwnerSay al debug degli script
 script-preferences-recompile = Consenti la ricompilazione senza modifiche al sorgente
 script-preferences-external = Comando dell'editor esterno
 script-preferences-external-hint = Usare %s per il file; mettere tra virgolette i percorsi che contengono spazi.
-script-preferences-websocket = Attiva la sincronizzazione WebSocket
-script-preferences-websocket-port = Porta di ascolto WebSocket
-script-preferences-websocket-debug = Inoltra errori e debug degli script ai client WebSocket
-script-preferences-websocket-hint = Solo un editor su questo computer (come l'estensione Second Life per VS Code) può allora seguire gli script aperti nell'editor esterno e ottenerne i risultati di compilazione.
-script-sync-started = Server dell'editor esterno avviato sulla porta { $port }.
-script-sync-failed = Impossibile avviare il server dell'editor esterno sulla porta { $port }.
-script-sync-stopped = Server dell'editor esterno fermato.
-script-sync-upload-failed = Caricamento del file non riuscito: { $reason }
-script-sync-demo-followed = Editor demo: segue lo script.
-script-sync-demo-compiled = Editor demo: risultato della compilazione ricevuto, { $count ->
-    [one] { $count } errore, riga { $row }
-   *[other] { $count } errori, il primo alla riga { $row }
-    }.
 script-color-text = Testo
 script-color-cursor = Cursore
 script-color-background = Sfondo

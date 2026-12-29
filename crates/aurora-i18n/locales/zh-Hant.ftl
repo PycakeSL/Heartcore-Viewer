@@ -6163,19 +6163,6 @@ script-preferences-owner-say = 將 llOwnerSay 路由到指令碼除錯
 script-preferences-recompile = 允許原始碼未變時重新編譯
 script-preferences-external = 外部編輯器命令
 script-preferences-external-hint = 用 %s 表示檔案；含空格的路徑請加引號。
-script-preferences-websocket = 啟用 WebSocket 同步
-script-preferences-websocket-port = WebSocket 監聽埠
-script-preferences-websocket-debug = 將指令碼錯誤與除錯資訊轉發到 WebSocket 用戶端
-script-preferences-websocket-hint = 僅本機上的編輯器（例如 VS Code 的 Second Life 擴充功能）可隨之追蹤您在外部編輯器中開啟的指令碼，並取得其編譯結果。
-script-sync-started = 外部編輯器伺服器已啟動，埠 { $port }。
-script-sync-failed = 無法在埠 { $port } 啟動外部編輯器伺服器。
-script-sync-stopped = 外部編輯器伺服器已停止。
-script-sync-upload-failed = 檔案上傳失敗：{ $reason }
-script-sync-demo-followed = 演示編輯器：正在追蹤指令碼。
-script-sync-demo-compiled = 演示編輯器：已收到編譯結果，{ $count ->
-    [one] { $count } 個錯誤，第 { $row } 行
-   *[other] { $count } 個錯誤，首個在第 { $row } 行
-    }。
 script-color-text = 文字
 script-color-cursor = 游標
 script-color-background = 背景

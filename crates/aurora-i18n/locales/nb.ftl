@@ -6169,19 +6169,6 @@ script-preferences-owner-say = Send llOwnerSay til skriptfeilsøking
 script-preferences-recompile = Tillat rekompilering uten endringer i kilden
 script-preferences-external = Kommando for ekstern redigerer
 script-preferences-external-hint = Bruk %s for filen; sett stier som inneholder mellomrom, i anførselstegn.
-script-preferences-websocket = Slå på WebSocket-synkronisering
-script-preferences-websocket-port = Lytteport for WebSocket
-script-preferences-websocket-debug = Videresend skriptfeil og feilsøking til WebSocket-klienter
-script-preferences-websocket-hint = Bare en redigerer på denne datamaskinen (for eksempel Second Life-utvidelsen for VS Code) kan da følge skriptene du åpner i den eksterne redigereren, og få kompileringsresultatene deres.
-script-sync-started = Serveren for ekstern redigerer er startet på port { $port }.
-script-sync-failed = Kunne ikke starte serveren for ekstern redigerer på port { $port }.
-script-sync-stopped = Serveren for ekstern redigerer er stoppet.
-script-sync-upload-failed = Opplasting av filen mislyktes: { $reason }
-script-sync-demo-followed = Demoredigerer: følger skriptet.
-script-sync-demo-compiled = Demoredigerer: kompileringsresultat mottatt, { $count ->
-    [one] { $count } feil, linje { $row }
-   *[other] { $count } feil, den første på linje { $row }
-    }.
 script-color-text = Tekst
 script-color-cursor = Markør
 script-color-background = Bakgrunn

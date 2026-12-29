@@ -3,6 +3,9 @@
 //   newview/llfilepicker.cpp, newview/llfilepicker.h
 //     Copyright (C) 2010, Linden Research, Inc.
 //     originally LGPL 2.1 only
+//   newview/llscripteditorws.cpp
+//     Copyright (C) 2025, Linden Research, Inc.
+//     originally LGPL 2.1 only
 // Firestorm's changes to these sources: Copyright (C) The Phoenix Firestorm
 // Project, Inc. Translated to Rust and modified by the Aurora Viewer
 // contributors from October 2026 on (dates in the Git history). LGPL 2.1 code
@@ -12,6 +15,7 @@
 //! LLScriptEdCore::loadScriptText / writeToFile / openInExternalEditor and
 //! LLLiveLSLFile (Firestorm, LGPL 2.1). Dialogs and file IO run off the UI thread.
 
+use super::private_dir::create_user_only_dir;
 use aurora_net::scripts::MAX_SOURCE;
 use std::{
     collections::HashMap,
@@ -25,6 +29,7 @@ use std::{
     },
     time::Duration,
 };
+use uuid::Uuid;
 
 pub(super) enum Done {
     Opened(String),
@@ -176,24 +181,11 @@ fn command(text: &str, path: &Path) -> Result<(String, Vec<String>), String> {
 /// the viewer, created new in the temp folder and readable by its owner
 /// only (the shared temp folder of Linux and macOS is open to every
 /// account, and a script can hold a key or a private URL). The scripts
-/// share it, each under the name the editors of the editor sync recognise
-/// (`crate::editor_sync`), and `script.list` names it as the Legacy Viewer
-/// names its temp folder. The folder's 0700 is what keeps a file private
+/// share it, each under its own name ([`file_name`]). The folder's 0700 is what keeps a file private
 /// once an editor saves by writing a new file (with the umask's 0644) and
 /// renaming it over ours. Windows: a protected DACL for the user, which the
 /// files inherit, as a temp folder may be shared (a `C:\Temp` policy).
 static LIVE: Mutex<Option<PathBuf>> = Mutex::new(None);
-
-/// The folder [`LIVE`] holds, if a script was sent to the editor this run.
-pub(crate) fn live_folder() -> Option<PathBuf> {
-    LIVE.lock().unwrap_or_else(|e| e.into_inner()).clone()
-}
-
-/// A folder that did not exist, readable by its owner only: one already
-/// there (planted by another account) is refused.
-fn create_private_dir(directory: &Path) -> std::io::Result<()> {
-    aurora_editor_sync::challenge::create_user_only_dir(directory)
-}
 
 /// Writes a script into the run's folder ([`LIVE`]), created on first use
 /// and again, under a new name, if something removed it. The file is
@@ -206,7 +198,7 @@ fn write_live(file_name: &str, source: &str) -> std::io::Result<(PathBuf, u64)> 
             Some(directory) => directory.clone(),
             None => {
                 let directory = std::env::temp_dir().join(format!("AuroraScripts-{}", uuid::Uuid::new_v4()));
-                create_private_dir(&directory)?;
+                create_user_only_dir(&directory)?;
                 *live = Some(directory.clone());
                 directory
             }
@@ -281,14 +273,32 @@ impl Drop for Watch {
     }
 }
 
+/// The id of a script in its file's name (buildScriptSubscriptionId): the
+/// MD5 of `<object id>_<item id>` (LLUUID::asString, lowercase), as hex. The
+/// object id is nil for a script of the agent's inventory.
+pub(super) fn script_id(object: Uuid, item: Uuid) -> String {
+    format!("{:x}", md5::compute(format!("{}_{}", object.hyphenated(), item.hyphenated())))
+}
+
+/// The exported file's name (LLScriptEdContainer::getTmpFileName):
+/// `sl_script_<name>_<script id>.<lsl|luau>`, or without the name when it is
+/// empty. `name` must already be safe for a file name.
+fn file_name(name: &str, script_id: &str, lua: bool) -> String {
+    let extension = if lua { "luau" } else { "lsl" };
+    if name.is_empty() {
+        format!("sl_script_{script_id}.{extension}")
+    } else {
+        format!("sl_script_{name}_{script_id}.{extension}")
+    }
+}
+
 /// LLScriptEdCore::openInExternalEditor: the script goes to the run's
 /// folder as `sl_script_<name>_<script id>.<lsl|luau>`
-/// (LLScriptEdContainer::getTmpFileName), the name the editor sync's
-/// editors read the script's id from, and the editor opens it.
+/// (LLScriptEdContainer::getTmpFileName), and the editor opens it.
 pub(super) fn external(name: String, script_id: String, source: String, command_line: String, convert_tabs: bool, lua: bool) -> Job {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let file_name = aurora_editor_sync::subscriptions::file_name(&safe_name(&name), &script_id, lua);
+        let file_name = file_name(&safe_name(&name), &script_id, lua);
         let command_line = if command_line.trim().is_empty() {
             std::env::var("LL_SCRIPT_EDITOR").unwrap_or_default()
         } else {
@@ -389,7 +399,7 @@ mod tests {
     #[test]
     fn external_export_is_private_and_its_folder_never_reused() {
         let directory = std::env::temp_dir().join(format!("aurora-script-export-test-{}", uuid::Uuid::new_v4()));
-        create_private_dir(&directory).unwrap();
+        create_user_only_dir(&directory).unwrap();
         let path = directory.join("source.lsl");
         write_owner_only(&path, "default {}").unwrap();
         write_owner_only(&path, "x").unwrap();
@@ -402,9 +412,22 @@ mod tests {
             assert_eq!(mode(&path), 0o600);
         }
         // A folder already there (planted by another account) is refused.
-        assert!(create_private_dir(&directory).is_err());
+        assert!(create_user_only_dir(&directory).is_err());
         fs::remove_file(path).unwrap();
         fs::remove_dir(directory).unwrap();
+    }
+    #[test]
+    fn exported_files_are_named_by_the_legacy_md5() {
+        let id = Uuid::from_u128;
+        // LLMD5 of "00000000-0000-0000-0000-000000000001_00000000-0000-0000-0000-000000000002"
+        let expected = format!(
+            "{:x}",
+            md5::compute("00000000-0000-0000-0000-000000000001_00000000-0000-0000-0000-000000000002")
+        );
+        assert_eq!(script_id(id(1), id(2)), expected);
+        assert_ne!(script_id(id(1), id(2)), script_id(id(2), id(1)));
+        assert_eq!(file_name("door", &expected, false), format!("sl_script_door_{expected}.lsl"));
+        assert_eq!(file_name("", &expected, true), format!("sl_script_{expected}.luau"));
     }
     #[test]
     fn a_script_sent_again_keeps_its_file_from_the_watch_it_replaces() {

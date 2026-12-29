@@ -6153,19 +6153,6 @@ script-preferences-owner-say = 将 llOwnerSay 路由到脚本调试
 script-preferences-recompile = 允许源码未变时重新编译
 script-preferences-external = 外部编辑器命令
 script-preferences-external-hint = 用 %s 表示文件；含空格的路径请加引号。
-script-preferences-websocket = 启用 WebSocket 同步
-script-preferences-websocket-port = WebSocket 监听端口
-script-preferences-websocket-debug = 将脚本错误与调试信息转发到 WebSocket 客户端
-script-preferences-websocket-hint = 仅本机上的编辑器（例如 VS Code 的 Second Life 扩展）可随之跟踪您在外部编辑器中打开的脚本，并获得其编译结果。
-script-sync-started = 外部编辑器服务器已启动，端口 { $port }。
-script-sync-failed = 无法在端口 { $port } 启动外部编辑器服务器。
-script-sync-stopped = 外部编辑器服务器已停止。
-script-sync-upload-failed = 文件上传失败：{ $reason }
-script-sync-demo-followed = 演示编辑器：正在跟踪脚本。
-script-sync-demo-compiled = 演示编辑器：已收到编译结果，{ $count ->
-    [one] { $count } 个错误，第 { $row } 行
-   *[other] { $count } 个错误，首个在第 { $row } 行
-    }。
 script-color-text = 文本
 script-color-cursor = 光标
 script-color-background = 背景
