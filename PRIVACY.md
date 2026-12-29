@@ -21,8 +21,8 @@ To log in and to be in Second Life, like any viewer:
 - the statistics Linden Lab asks of every viewer, every five minutes: frame
   rate, memory, network, processor, graphics card and its driver.
 
-The search, the map, the destinations, the grid status, the marketplace and
-the profiles are Linden Lab's too.
+The search, the map, the destinations, the marketplace and the profiles are
+Linden Lab's too.
 [Its privacy policy](https://www.lindenlab.com/privacy) applies to all of this.
 
 ## What it asks of others
