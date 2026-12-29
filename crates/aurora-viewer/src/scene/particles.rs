@@ -13,9 +13,6 @@
 //   newview/llworld.cpp, newview/llworld.h, newview/pipeline.h
 //     Copyright (C) 2010-2013, Linden Research, Inc.
 //     originally LGPL 2.1 only
-//   newview/particleeditor.cpp
-//     Copyright (C) 2011, Zi Ree @ Second Life
-//     originally LGPL 2.1 only
 //   newview/llviewerpartsource.cpp
 //     Copyright (C) 2010, Linden Research, Inc.
 //     originally LGPL 2.1 only
@@ -46,21 +43,11 @@ struct Source {
     cloud: bool,
     owner: Uuid,
     object: Uuid,
-    /// The object (or avatar) whose place it follows: its own key, except for
-    /// the particle editor's preview (`ParticleManager::set_preview`).
-    emitter: Uuid,
 }
 
 struct ParticleImage {
     slot: u32,
     drawn_slot: Option<u32>,
-}
-
-/// Key of the particle editor's preview source of `object`, beside the
-/// object's own source (ParticleEditor::updateParticles adds a separate
-/// LLViewerPartSourceScript to the prim).
-fn preview_key(object: Uuid) -> Uuid {
-    Uuid::from_u128(object.as_u128() ^ 0x5041_5254_4943_4c45_5f50_5245_5649_4557)
 }
 
 /// Captured at the press, before asynchronous object-depth readback. Retain
@@ -150,9 +137,6 @@ pub struct ParticleManager {
     order_tmp: Vec<u64>,
     /// Objects whose update carried a particle system change (reused).
     changed_tmp: Vec<usize>,
-    /// The prim the particle editor previews on: its own system is hidden
-    /// meanwhile, so that what shows is what the editor sets.
-    preview: Option<Uuid>,
     pub live: usize,
     /// The world's origin the positions were last relative to, and its
     /// regions then: handle, where the region begins from that origin, its
@@ -215,7 +199,6 @@ impl ParticleManager {
                     cloud: true,
                     owner: Uuid::nil(),
                     object: *id,
-                    emitter: *id,
                 },
             );
         }
@@ -322,49 +305,6 @@ impl ParticleManager {
         hits
     }
 
-    /// Build › Edit particles: show `system` on the prim `object` (local
-    /// only, nothing is sent), or stop showing it with `None`. Called every
-    /// frame with the editor's state; a change of parameters keeps the
-    /// particles already out, as an object update would.
-    /// ParticleEditor::updateParticles / clearParticles
-    /// (indra/newview/particleeditor.cpp, originally LGPL 2.1).
-    pub fn set_preview(&mut self, wanted: Option<(Uuid, ps::PartSysData)>) {
-        let object = wanted.map(|(object, _)| object);
-        let previous = self.preview;
-        if let Some(old) = previous.filter(|old| Some(*old) != object)
-            && let Some(s) = self.sources.get_mut(&preview_key(old))
-        {
-            // closed or moved to another prim: its particles go at once
-            s.ps.stop();
-            s.ps.clear_particles();
-        }
-        self.preview = object;
-        let Some((object, data)) = wanted else { return };
-        let key = preview_key(object);
-        if let Some(s) = self.sources.get_mut(&key) {
-            // the Legacy editor makes a fresh source on every change and on
-            // opening: the source clock starts again, and a source max age
-            // then runs out once and stays out, as the injected script's
-            // does. An expired preview is never restarted on its own.
-            if s.ps.data() != &data || previous != Some(object) {
-                s.ps.stop();
-                s.ps.set_data(data);
-            }
-            return;
-        }
-        self.seed = self.seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        self.sources.insert(
-            key,
-            Source {
-                ps: ParticleSource::new(data, self.seed ^ key.as_u128() as u64),
-                cloud: false,
-                owner: Uuid::nil(),
-                object,
-                emitter: object,
-            },
-        );
-    }
-
     /// The particles follow the world from a frame to the next. Their
     /// positions are relative to the agent's region: when that region
     /// changes (a border crossed, a teleport), they are moved to keep their
@@ -427,7 +367,6 @@ impl ParticleManager {
         }
         self.live = 0;
         self.property_owners.clear();
-        self.preview = None;
         self.origin = None;
         self.regions.clear();
     }
@@ -499,7 +438,6 @@ impl ParticleManager {
                             cloud: false,
                             owner: o.owner_id,
                             object,
-                            emitter: o.full_id,
                         },
                     );
                 }
@@ -524,7 +462,6 @@ impl ParticleManager {
         let live: usize = self.sources.values().map(|s| s.ps.particles().len()).sum();
         let mut budget = max_particles.saturating_sub(live);
         let mut dead = Vec::new();
-        let previewed = self.preview;
         // the limit is shared as LLViewerPartSim::updateSimulation shares it
         // (ParticleSim): the walk starts at a random source, in a random
         // direction, and every source makes the same share of its bursts.
@@ -542,7 +479,7 @@ impl ParticleManager {
             let Some(s) = self.sources.get_mut(id) else {
                 continue;
             };
-            let idx = world.objects.index_of_uuid(&s.emitter);
+            let idx = world.objects.index_of_uuid(id);
             if let Some(object) = idx
                 .and_then(|i| world.objects.get(crate::build::root_of(world, i)))
                 .map(|o| o.full_id)
@@ -551,11 +488,10 @@ impl ParticleManager {
             }
             if let Some(owner) = idx.and_then(|i| world.objects.get(i)).map(|o| o.owner_id).filter(|id| !id.is_nil()) {
                 s.owner = owner;
-            } else if let Some(owner) = self.property_owners.get(&s.emitter).or_else(|| self.property_owners.get(&s.object)) {
+            } else if let Some(owner) = self.property_owners.get(id).or_else(|| self.property_owners.get(&s.object)) {
                 s.owner = *owner;
             }
             let blocked = (!s.cloud && filters.hides(s.object, s.owner))
-                || previewed == Some(*id)
                 || world.particles_blocked(&s.owner)
                 // RenderAttachedParticles off: what avatars wear emits
                 // nothing (LLViewerPartSim::updateSimulation, isAttachment)
@@ -866,7 +802,6 @@ mod tests {
             cloud: false,
             owner: Uuid::from_u128(71),
             object: Uuid::from_u128(72),
-            emitter: Uuid::from_u128(72),
         };
         source.ps.update_with_wind(
             0.0,
@@ -978,82 +913,6 @@ mod tests {
     }
 
     #[test]
-    fn the_particle_editor_preview_follows_its_prim_and_goes_on_close() {
-        let object = Uuid::from_u128(5);
-        let mut manager = ParticleManager::default();
-        let data = ps::PartSysData {
-            burst_part_count: 3,
-            ..Default::default()
-        };
-        manager.set_preview(Some((object, data)));
-        let key = preview_key(object);
-        assert_ne!(key, object);
-        let s = &manager.sources[&key];
-        assert_eq!((s.emitter, s.object, s.cloud), (object, object, false));
-        assert_eq!(manager.preview, Some(object));
-        // a change of parameters updates the same source
-        let changed = ps::PartSysData {
-            burst_part_count: 7,
-            ..data
-        };
-        manager.set_preview(Some((object, changed)));
-        assert_eq!(manager.sources.len(), 1);
-        assert_eq!(manager.sources[&key].ps.data().burst_part_count, 7);
-        // another prim: the first preview stops, the new one starts
-        let other = Uuid::from_u128(6);
-        manager.set_preview(Some((other, changed)));
-        assert!(!manager.sources[&key].ps.is_emitting());
-        assert!(manager.sources[&preview_key(other)].ps.is_emitting());
-        // closed: nothing emits any more
-        manager.set_preview(None);
-        assert_eq!(manager.preview, None);
-        assert!(manager.sources.values().all(|s| !s.ps.is_emitting() && s.ps.particles().is_empty()));
-    }
-
-    #[test]
-    fn the_particle_editor_preview_runs_out_like_the_script() {
-        let object = Uuid::from_u128(5);
-        let mut manager = ParticleManager::default();
-        let data = ps::PartSysData {
-            crc: 1,
-            max_age: 0.3,
-            burst_rate: 0.1,
-            burst_part_count: 2,
-            ..Default::default()
-        };
-        let key = preview_key(object);
-        let mut budget = usize::MAX;
-        let mut run_out = |manager: &mut ParticleManager| {
-            for _ in 0..20 {
-                manager.set_preview(Some((object, data)));
-                if let Some(s) = manager.sources.get_mut(&key) {
-                    s.ps.update(0.05, &SourceContext::default(), &mut budget);
-                }
-            }
-        };
-        // the same settings every frame: past its max age it stays out
-        run_out(&mut manager);
-        assert!(!manager.sources[&key].ps.is_emitting());
-        manager.set_preview(Some((object, data)));
-        assert!(!manager.sources[&key].ps.is_emitting());
-        // a changed value starts it again, the particles already out stay
-        let out = manager.sources[&key].ps.particles().len();
-        assert!(out > 0);
-        let changed = ps::PartSysData {
-            burst_part_count: 3,
-            ..data
-        };
-        manager.set_preview(Some((object, changed)));
-        assert!(manager.sources[&key].ps.is_emitting());
-        assert_eq!(manager.sources[&key].ps.particles().len(), out);
-        // closed and opened again with the same settings: it starts again
-        run_out(&mut manager);
-        manager.set_preview(None);
-        manager.set_preview(Some((object, data)));
-        assert!(manager.sources[&key].ps.is_emitting());
-    }
-
-    #[test]
     fn particle_beacons_exclude_clouds_and_expired_sources_with_live_particles() {
         let id = Uuid::from_u128(682);
         let mut manager = ParticleManager::default();
@@ -1072,7 +931,6 @@ mod tests {
                 cloud: false,
                 owner: Uuid::nil(),
                 object: Uuid::from_u128(72),
-                emitter: id,
             },
         );
         let mut budget = 1;
@@ -1132,7 +990,6 @@ mod tests {
             cloud: false,
             owner: Uuid::nil(),
             object: Uuid::from_u128(72),
-            emitter: Uuid::from_u128(72),
         };
         let ctx = SourceContext {
             pos: Vec3::new(24.0, 8.0, 20.0),

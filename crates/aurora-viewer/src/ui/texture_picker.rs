@@ -104,7 +104,7 @@ fn row_locked(inv: &Inventory, agent: Uuid, id: Uuid, required: u32) -> bool {
         .is_some_and(|item| lacks_rights(item, agent, required))
 }
 
-/// A drop that needs copy and transfer (`drop_target_copy_transfer`): a
+/// A drop that needs copy and transfer (`drop_target_slot_copy_transfer`): a
 /// library texture, or one whose owner may copy and transfer it.
 fn copy_and_transfer(inv: &Inventory, item: &aurora_net::inventory::InvItem) -> bool {
     let both = actions::COPY | actions::TRANSFER;
@@ -231,12 +231,6 @@ impl TexturePicker {
     /// drop must not redirect that picker's next choice or Cancel.
     pub(crate) fn drop_target_slot(&mut self, ui: &egui::Ui, rect: egui::Rect, materials: bool, enabled: bool, slot: usize) {
         self.register_drop(ui, rect, materials, enabled, slot, false);
-    }
-
-    /// `drop_target` for a texture that leaves this viewer in what it makes
-    /// (the particle editor's script): copy and transfer textures only.
-    pub(crate) fn drop_target_copy_transfer(&mut self, ui: &egui::Ui, rect: egui::Rect, enabled: bool) {
-        self.drop_target_slot_copy_transfer(ui, rect, enabled, 0);
     }
 
     /// `drop_target_slot` for a control whose DnD filter is copy and transfer
@@ -2117,7 +2111,7 @@ pub(crate) mod tests {
                 .fixed_pos(rect.min)
                 .show(ctx, |ui| {
                     let (rect, _) = ui.allocate_exact_size(rect.size(), egui::Sense::click());
-                    picker.drop_target_copy_transfer(ui, rect, true);
+                    picker.drop_target_slot_copy_transfer(ui, rect, true, 0);
                 });
             if let Some(asset) = picker.show_live(ctx, p, world, &HashMap::new()) {
                 choices.push(asset);

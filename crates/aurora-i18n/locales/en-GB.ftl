@@ -463,19 +463,12 @@ about-tab-licences = Licences
 about-licence-title = Heartcore Viewer’s licence
 about-credits-authors-intro = Heartcore Viewer holds code ported from the Second Life viewer, Firestorm and Alchemy. Those who wrote or changed that code, as its licences credit them (the Licences tab has the details):
 
-particle-editor-start-color = Start colour
 
-particle-editor-end-color = End colour
 
-particle-editor-blend-dest-color = Destination colour
 
-particle-editor-blend-src-color = Source colour
 
-particle-editor-blend-one-minus-dest-color = 1 − destination colour
 
-particle-editor-blend-one-minus-src-color = 1 − source colour
 
-particle-editor-flag-interpolate-color = Interpolate colour
 
 inventory-favorites-show-parent-folders = Show parent folders in Favourites
 

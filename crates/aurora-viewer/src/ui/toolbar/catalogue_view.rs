@@ -85,7 +85,6 @@ pub(super) fn category(command: &str) -> Category {
         | "phototools"
         | "build_edit"
         | "build_land"
-        | "edit_particles"
         | "import" => Creation,
         "preferences"
         | "graphics_preferences"
@@ -134,7 +133,6 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:common-build/entry-box" => "build",
         "menu:common-build/entry-pencil-filled" => "build_edit",
         "menu:common-build/entry-mountain-filled" => "build_land",
-        "menu:common-build/ui-bars-edit-particles" => "edit_particles",
         // an entry of earlier versions, kept for the bars that saved it
         "menu:common-build/import-menu" => "import",
         "menu:common-me/picks" => "picks",

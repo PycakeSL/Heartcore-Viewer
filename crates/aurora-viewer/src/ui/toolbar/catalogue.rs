@@ -87,7 +87,6 @@ pub const COMMANDS: &[Command] = commands![
     // the window's icons (build/ui/layout.rs)
     "build_edit", "pointer-filled", "toolbar-command-build-tool-edit";
     "build_land", "mountain-filled", "toolbar-command-build-tool-land";
-    "edit_particles", "sparkles-filled", "ui-bars-edit-particles";
     "import", "file-upload-filled", "import-menu";
     "buy_currency", "coin-filled", "currency-menu";
     "experiences", "flask-filled", "ui-experiences-title";
@@ -137,6 +136,8 @@ impl Command {
 const RETIRED: &[&str] = &[
     "howto",
     "edit_interface",
+    "edit_particles",
+    "menu:common-build/ui-bars-edit-particles",
     "menu:toolbar-interface-edit",
     "menu:toolbar-title",
     "menu:common-me/toolbar-title",

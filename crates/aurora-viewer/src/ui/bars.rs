@@ -63,8 +63,6 @@ use egui::{Color32, RichText, Vec2};
 
 #[derive(Default)]
 pub enum BarAction {
-    /// Build › Edit particles (Object.EditParticles).
-    EditParticles,
     /// Build › Save back to object contents (Tools.SaveToObjectInventory).
     SaveToObjectContents,
     /// Build › Options: the switches as the menu left them.
@@ -365,9 +363,6 @@ pub struct StatusInfo<'a> {
     /// keys of its shortcut.
     pub interface_hidden: bool,
     pub interface_keys: String,
-    /// Build › Edit particles applies: an object we own is selected
-    /// (Object.EnableEditParticles).
-    pub edit_particles: bool,
     /// Build › Save back to object contents applies: the selection was
     /// rezzed from an object's contents (Tools.EnableSaveToObjectInventory).
     pub save_to_contents: bool,
@@ -1381,7 +1376,7 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         }
     });
     menu::command(ui, p, "common-build").submenu("box", aurora_i18n::tr!("common-build"), true, |ui| {
-        build_menu(ui, p, action, st.edit_particles, st.save_to_contents, st.build_options);
+        build_menu(ui, p, action, st.save_to_contents, st.build_options);
     });
     if advanced {
         menu::command(ui, p, "common-advanced").submenu("adjustments-filled", aurora_i18n::tr!("common-advanced"), true, |ui| {
@@ -1505,14 +1500,7 @@ fn health_menu(ui: &mut egui::Ui, p: &Palette, h: &HealthMenu) {
     });
 }
 
-fn build_menu(
-    ui: &mut egui::Ui,
-    p: &Palette,
-    action: &mut BarAction,
-    edit_particles: bool,
-    save_to_contents: bool,
-    options: crate::build::MenuOptions,
-) {
+fn build_menu(ui: &mut egui::Ui, p: &Palette, action: &mut BarAction, save_to_contents: bool, options: crate::build::MenuOptions) {
     let locked = ui.ctx().data(|d| d.get_temp::<bool>(rlva_build_locked_id())).unwrap_or(false);
     if menu::command(ui, p, "entry-box").item_if("box", aurora_i18n::tr!("ui-bars-build-ctrl-b"), !locked) {
         *action = BarAction::Build(0);
@@ -1541,21 +1529,7 @@ fn build_menu(
             *action = BarAction::Build(mode);
         }
     }
-    // menu_viewer.xml: Build › Object › Edit Particles, greyed out until an
-    // object we own is selected (LLEnableEditParticleSource)
-    if menu::command(ui, p, "ui-bars-edit-particles").toolbar_command_tip(
-        "edit_particles",
-        edit_particles,
-        if edit_particles {
-            ""
-        } else {
-            aurora_i18n::tr!("particle-editor-menu-tip")
-        },
-    ) {
-        *action = BarAction::EditParticles;
-    }
-    // menu_viewer.xml: Build › Object › Save Back to Object Contents, right
-    // after Edit Particles
+    // menu_viewer.xml: Build › Object › Save Back to Object Contents
     if menu::command(ui, p, "ui-bars-save-to-object-contents").item_tip(
         "package-import",
         aurora_i18n::tr!("ui-bars-save-to-object-contents"),
@@ -1910,7 +1884,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "build" => return BarAction::Build(0),
         "build_edit" => return BarAction::BuildButton(1),
         "build_land" => return BarAction::BuildButton(3),
-        "edit_particles" => return BarAction::EditParticles,
         "import" => return BarAction::Import,
         "buy_currency" => return BarAction::BuyCurrency,
         "experiences" => toggle(super::experiences::WINDOW, &mut panels.experiences),
@@ -2584,14 +2557,11 @@ pub(crate) fn toolbar_row(
         let count = if badge { row.unread } else { 0 };
         // the Destination Guide's button is dimmed on a grid without one
         // (GridFeatureCheck), the pose stand's, dimmed while we sit (Agent.IsActionAllowed
-        // fs_when_not_sitting), its own ground lock included; Edit
-        // particles' without an object of ours selected
-        // (LLEnableEditParticleSource), and Stand up's while standing
-        // (enable_standup_self)
+        // fs_when_not_sitting), its own ground lock included, and Stand
+        // up's while standing (enable_standup_self)
         let no_guide = b.command == "destinations" && !toolbar.destinations;
         let usable = !no_guide
             && !(b.command == "pose_stand" && row.seated)
-            && !(b.command == "edit_particles" && !toolbar.edit_particles)
             && !(b.command == "stand_up" && !row.seated)
             && (!b.command.starts_with(super::toolbar::commands::PREFIX) || super::toolbar::commands::available(ui.ctx(), &b.command));
         // an inventory item's button whose item this account does not have
@@ -2633,11 +2603,6 @@ pub(crate) fn toolbar_row(
                 super::toolbar::label(b),
                 super::toolbar::items::reason(settings, &b.command, found)
             )
-        } else if !usable {
-            match b.command.as_str() {
-                "edit_particles" => format!("{}\n{}", super::toolbar::label(b), aurora_i18n::tr!("particle-editor-menu-tip")),
-                _ => super::toolbar::label(b).to_owned(),
-            }
         } else {
             super::toolbar::label(b).to_owned()
         };

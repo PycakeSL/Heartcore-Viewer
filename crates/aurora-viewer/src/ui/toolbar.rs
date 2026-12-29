@@ -169,10 +169,6 @@ pub struct ToolbarUi {
     pub movelock_active: bool,
     /// Our profile is shown on its Picks tab (Avatar.IsPicksTabOpen).
     pub picks_active: bool,
-    /// An object we own is selected (given by the app before any bar is
-    /// drawn): the Edit particles button runs (LLEnableEditParticleSource),
-    /// otherwise it is dimmed.
-    pub edit_particles: bool,
     /// Fly override (FSAlwaysFly) and Quickjump are on (given by the app
     /// before any bar is drawn): their buttons are lit.
     pub fly_override_active: bool,

@@ -59,7 +59,6 @@ mod layout;
 mod mesh;
 mod name_focus;
 mod object;
-pub(crate) mod particles;
 mod second_tab;
 mod shape_preview;
 pub(in crate::build) mod texture;

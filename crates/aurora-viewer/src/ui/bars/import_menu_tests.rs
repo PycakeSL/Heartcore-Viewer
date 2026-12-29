@@ -53,7 +53,7 @@ fn import_menu_is_in_build_and_lists_the_imports_in_its_submenu() {
             |ui| {
                 egui::MenuBar::new().ui(ui, |ui| {
                     ui.menu_button(aurora_i18n::tr!("common-build"), |ui| {
-                        build_menu(ui, &p, &mut action, false, false, Default::default())
+                        build_menu(ui, &p, &mut action, false, Default::default())
                     });
                 });
             },
@@ -142,7 +142,6 @@ fn menu_toolbar_first_batch_dispatches_the_existing_actions_and_windows() {
     for (id, expected) in [
         ("build_edit", BarAction::BuildButton(1)),
         ("build_land", BarAction::BuildButton(3)),
-        ("edit_particles", BarAction::EditParticles),
         ("import", BarAction::Import),
         ("buy_currency", BarAction::BuyCurrency),
         ("stand_up", BarAction::StandUp),

@@ -154,7 +154,6 @@ fn status() -> StatusInfo<'static> {
         camera_preset: Default::default(),
         interface_hidden: false,
         interface_keys: String::new(),
-        edit_particles: false,
         save_to_contents: false,
         build_options: Default::default(),
         health: Default::default(),

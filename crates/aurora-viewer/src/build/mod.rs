@@ -124,7 +124,6 @@ pub mod materials;
 mod new_defaults;
 pub use new_defaults::{FrameMove, created_fits, follow_origin};
 mod object_snap;
-pub mod particle_editor;
 pub mod place;
 pub mod planar_align;
 mod property_query;

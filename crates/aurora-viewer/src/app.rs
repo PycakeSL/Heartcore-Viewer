@@ -259,7 +259,6 @@ mod legacy_lists;
 mod movelock;
 mod object_export;
 mod partial_blocks;
-mod particle_editor;
 mod power_saving;
 mod sound_explorer;
 mod texture_picker;
@@ -735,11 +734,8 @@ pub struct App {
     /// The stock stand variants of a standing avatar without an AO
     /// (LLAgent::fidget, app/stand_fidget.rs).
     stand_fidget: stand_fidget::Fidget,
-    /// Build › Edit particles (ParticleEditor).
     object_export: crate::build::ui::export::ExportWindow,
     object_export_job: object_export::Job,
-    particle_editor: crate::build::ui::particles::ParticleEditor,
-    particle_inject: particle_editor::Inject,
     /// The control flags the walk asks for this frame.
     autopilot_flags: u32,
     autopilot_stop_pending: bool,
@@ -2246,8 +2242,6 @@ impl App {
             first_arrival_done: false,
             object_export: Default::default(),
             object_export_job: Default::default(),
-            particle_editor: Default::default(),
-            particle_inject: Default::default(),
             report_abuse: Default::default(),
             dof_focus: Default::default(),
             snapshots: Default::default(),
@@ -3749,8 +3743,6 @@ impl App {
         self.scene.jobs.discard(std::mem::take(&mut self.object_export_job));
         self.object_export = Default::default();
         self.cancel_unused_originals();
-        self.particle_editor = Default::default();
-        self.particle_inject = Default::default();
         // a question left open belongs to its session: a yes in the next one
         // would act on another session's objects
         self.delete_confirm = None;
@@ -4026,9 +4018,6 @@ impl App {
             if self.physics_created(&item) {
                 return;
             }
-            let Some(item) = self.particle_script_created(item) else {
-                return;
-            };
             let gesture = item.asset_type == 21;
             let id = item.id;
             if self.create_landmark_ui.created(id, item.parent, item.asset_type) {
@@ -4125,10 +4114,6 @@ impl App {
                 return;
             }
             if self.texture_library_result(request, &result) {
-                return;
-            }
-            if self.particle_inject.owns(request) {
-                self.particle_folder_created(request, result);
                 return;
             }
             if self.gesture_metadata_result(request, &result) {
@@ -4243,10 +4228,6 @@ impl App {
             return;
         }
         if let NetEvent::ScriptSaved { request, target, result } = ev {
-            if self.particle_inject.owns(request) {
-                self.particle_script_uploaded(request, result);
-                return;
-            }
             self.script_saved(request, target, result);
             return;
         }
@@ -8193,11 +8174,6 @@ impl App {
             self.sample_build_color();
             return true;
         }
-        if self.particle_editor.picking {
-            self.left_down = true;
-            self.particle_target_pick();
-            return true;
-        }
         if self.build.capturing_shape() {
             self.left_down = true;
             self.capture_shape_pick();
@@ -9448,10 +9424,8 @@ impl App {
         images.extend(self.texture_library.wanted_images.drain());
         images.extend(self.worldmap_ui.wanted_images.drain());
         images.extend(self.env_editor.wanted_images.drain());
-        images.extend(self.particle_editor.wanted_images.drain());
         images.extend(self.object_export.wanted_images.drain());
         images.extend(self.object_export_job.wanted_images());
-        images.extend(self.particle_editor.picker.wanted_images.drain());
         images.extend(self.wearable_ui.wanted_images.drain());
         images.extend(self.day_editor.wanted_images.drain());
         images.extend(self.favorite_images.drain());
@@ -11928,7 +11902,6 @@ impl App {
             let pixel_meter_ratio = crate::scene::particles::pixel_meter_ratio(gfx.renderer.size().1 as f32, self.settings.camera.fov);
             let mut out = std::mem::take(&mut self.scene.lists.particles);
             let scene = &mut self.scene;
-            scene.particles.set_preview(self.particle_editor.preview());
             scene.particles.update(
                 &mut gfx.renderer,
                 &mut scene.textures,
@@ -12750,11 +12723,7 @@ impl App {
             full.platform_output.cursor_icon = cursor;
             full.platform_output.cursor_image = self.cursors.inventory_drag(cursor);
         }
-        if (self.color_pipette()
-            || self.texture_pipette()
-            || self.report_abuse.picking
-            || self.particle_editor.picking
-            || self.build.capturing_shape())
+        if (self.color_pipette() || self.texture_pipette() || self.report_abuse.picking || self.build.capturing_shape())
             && !self.interface_under_cursor()
         {
             full.platform_output.cursor_icon = egui::CursorIcon::Crosshair;
@@ -14499,9 +14468,6 @@ impl App {
                 self.panels.time_of_day
             );
         }
-        if self.demo {
-            self.particle_editor_demo();
-        }
         // AURORA_DEMO_BUILD="mode,x,y[,part,dx,dy]": build tools script (build/demo.rs)
         if self.demo
             && let Ok(v) = std::env::var("AURORA_DEMO_BUILD")
@@ -15538,7 +15504,6 @@ impl App {
                 self.imports.open_import_settings(&self.egui_ctx);
                 self.egui_ctx.request_repaint();
             }
-            BarAction::EditParticles => self.open_particle_editor(),
             BarAction::SaveToObjectContents => self.build.save_to_contents(&mut self.world),
             BarAction::BuildOptions(options) => {
                 options.apply(&mut self.settings.build);
@@ -17744,7 +17709,6 @@ impl App {
                     camera_preset: self.settings.camera.shown_view(),
                     interface_hidden: self.interface.hidden,
                     interface_keys: self.interface_keys(),
-                    edit_particles: self.particle_editor_target().is_some(),
                     save_to_contents: self.build.save_to_contents_target(&self.world).is_some(),
                     build_options: crate::build::MenuOptions::of(&self.settings.build),
                     health: self.health_menu(),
@@ -17785,7 +17749,6 @@ impl App {
                 // any bar is drawn: the bottom bar also shows without the top
                 // one (hidden interface, mouselook chat)
                 tb = crate::frame_profile::step("bars_status", tb);
-                self.toolbar_ui.edit_particles = status.edit_particles;
                 self.toolbar_ui.fly_override_active = status.fly_override;
                 self.toolbar_ui.quickjump_active = status.quickjump;
                 self.audio_ui.media_button = None;
@@ -19207,7 +19170,6 @@ impl App {
                 self.controls_window(&ctx, &p);
                 self.movelock_window(&ctx, &p);
                 self.report_abuse_ui(&ctx, &p);
-                self.particle_editor_window(&ctx, &p);
                 self.object_export_window(&ctx, &p);
                 ui::avatar_marks::show(&ctx, &p, &mut self.world, &mut self.avatar_mark_ui);
                 if let Some(mark) = &self.avatar_mark_ui {

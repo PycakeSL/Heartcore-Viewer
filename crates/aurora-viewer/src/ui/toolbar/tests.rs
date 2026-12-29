@@ -693,20 +693,16 @@ fn lit(bench: &Bench, output: &egui::FullOutput, command: &str) -> bool {
 }
 
 /// The bench draws the toolbar and never the top bar, as with the interface
-/// hidden or chatting in mouselook: the buttons still follow the selection,
-/// Fly override and Quickjump given by the app.
+/// hidden or chatting in mouselook: the buttons still follow Fly override and
+/// Quickjump given by the app.
 #[test]
 fn toolbar_buttons_follow_the_app_state_without_the_top_bar() {
-    let mut bench = Bench::with(&["edit_particles", "fly_override", "quickjump"]);
+    let mut bench = Bench::with(&["fly_override", "quickjump"]);
     bench.frames(2);
-    let particles = bench.pos("edit_particles");
-    assert!(matches!(bench.click(particles), bars::BarAction::None));
     let output = bench.frame(vec![]);
     assert!(!lit(&bench, &output, "fly_override") && !lit(&bench, &output, "quickjump"));
-    bench.state.edit_particles = true;
     bench.state.fly_override_active = true;
     bench.frames(1);
-    assert!(matches!(bench.click(particles), bars::BarAction::EditParticles));
     let output = bench.frame(vec![]);
     assert!(lit(&bench, &output, "fly_override"), "Fly override lights while on");
     assert!(!lit(&bench, &output, "quickjump"));
