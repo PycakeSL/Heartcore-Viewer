@@ -76,6 +76,10 @@ means seven commits later. Without a tag the build calls itself `0.0.0`.
 version (a zip and its SHA-256, in `.scratch/release/`): it leaves the folders
 of your computer out of the executable, and publishes nothing.
 
+To publish a version: commit everything, tag the commit (`git tag v0.1.0`), run
+that script, unzip the result and try it, push `main` and the tag, then make a
+release of the tag on GitHub with the zip and its `.sha256` file.
+
 ## Working on it
 
 - [AGENTS.md](AGENTS.md): the rules for AI agents

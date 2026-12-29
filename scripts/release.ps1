@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
     Builds the Windows download of a version: a zip and its SHA-256, in
-    .scratch/release/<version>. It publishes nothing and makes no Git tag.
+    .scratch/release/<version>. It publishes nothing and makes no Git tag: the
+    commit must carry the tag of the version already (git tag v0.1.0).
 
 .DESCRIPTION
     What it does more than `cargo build --release` and package.ps1:
@@ -31,6 +32,7 @@ $folder = Join-Path $out $name
 $zip = Join-Path $out "$name.zip"
 
 if (git -C $root status --porcelain) { throw 'Commit the changes first: the source of a download must be in the repository.' }
+if ((git -C $root tag --points-at HEAD) -notcontains "v$Version") { throw "This commit has no tag v$Version. Make it first: git tag v$Version" }
 if (Test-Path -LiteralPath $out) { throw "There is already a build in $out." }
 
 # This computer's folders, and the short names old tools give them. rustc
