@@ -31,10 +31,7 @@ impl Simulator {
             world,
             bridge: Bridge::default(),
             demo: demo::Demo::default(),
-            prefs: Preferences {
-                enabled: true,
-                ..Default::default()
-            },
+            prefs: Preferences { enabled: true },
             now: Instant::now(),
             copies: 0,
             uploads: 0,
@@ -1359,86 +1356,15 @@ fn provisioning_times_out_and_retry_keeps_existing_inventory_objects() {
 
 #[test]
 fn account_preferences_roundtrip_and_old_settings_default_to_unlocked() {
-    let prefs = Preferences {
-        enabled: true,
-        ..Default::default()
-    };
+    let prefs = Preferences { enabled: true };
     let saved = serde_json::to_string(&prefs).expect("save");
     assert_eq!(serde_json::from_str::<Preferences>(&saved).expect("load"), prefs);
     let old: crate::settings::Settings = serde_json::from_str("{}").expect("old settings");
     assert!(old.bridge.is_empty());
     assert!(!Preferences::default().enabled);
-    assert_eq!(Preferences::default().mode, LockMode::Bridge);
-    assert!(!Preferences::default().indicator, "the lock indicator is opt-in");
-    let old: Preferences = serde_json::from_str(r#"{"enabled":true,"indicator":false}"#).expect("old account");
+    // (what the former options window saved besides is left unread)
+    let old: Preferences = serde_json::from_str(r#"{"enabled":true,"indicator":false,"mode":"native_sit"}"#).expect("old account");
     assert!(old.enabled);
-    assert_eq!(old.mode, LockMode::Bridge);
-    let native = Preferences {
-        mode: LockMode::NativeSit,
-        ..prefs
-    };
-    assert_eq!(
-        serde_json::from_str::<Preferences>(&serde_json::to_string(&native).expect("save")).expect("load"),
-        native
-    );
-}
-
-#[test]
-fn native_movelock_disables_the_bridge_anchor() {
-    let mut sim = Simulator::new();
-    sim.ready();
-    assert!(sim.bridge.locked());
-    sim.prefs.mode = LockMode::NativeSit;
-    sim.step();
-    assert!(sim.prefs.enabled, "the user selection remains enabled");
-    assert!(!sim.bridge.ack.enabled);
-    assert!(!sim.bridge.locked());
-    sim.prefs.mode = LockMode::Bridge;
-    sim.step();
-    assert!(sim.bridge.ack.enabled);
-}
-
-#[test]
-fn native_movelock_ao_fallback_routes_real_bridge_commands_and_recovers() {
-    use crate::movement::movelock::{Controller, Frame, Travel};
-    let mut sim = Simulator::new();
-    sim.ready();
-    let selected = Preferences {
-        mode: LockMode::NativeSit,
-        ..sim.prefs
-    };
-    let mut native = Controller::default();
-    let mut frame = Frame {
-        requested: true,
-        region: sim.world.main_region,
-        available: true,
-        voluntary: false,
-        moving: false,
-        travel: Travel::Ready,
-        pose_ready: false,
-        pose_warm: false,
-        ground_sit: false,
-        on_object: false,
-    };
-    for ready in [false, true, false, true] {
-        frame.pose_ready = ready;
-        assert!(native.update(frame, sim.now).is_none());
-        sim.prefs = native.bridge_preferences(selected);
-        sim.step();
-        assert_eq!(sim.bridge.ack.enabled, !ready);
-        assert_eq!(sim.bridge.locked(), !ready);
-        assert!(sim.bridge.available(), "the bridge is reused without reinstallation");
-        assert_eq!(selected.mode, LockMode::NativeSit);
-    }
-    frame.requested = false;
-    frame.pose_ready = false;
-    native.update(frame, sim.now);
-    sim.prefs = native.bridge_preferences(Preferences {
-        enabled: false,
-        ..selected
-    });
-    sim.step();
-    assert!(!sim.bridge.ack.enabled && !sim.bridge.locked());
 }
 
 #[test]
@@ -1612,7 +1538,7 @@ fn a_moved_bridge_that_never_says_hello_is_reinstalled_not_failed() {
     for _ in 0..32 * 4 {
         sim.step();
     }
-    // The Repair path restarts from the inventory; this synthetic region has
+    // The reinstall path restarts from the inventory; this synthetic region has
     // no inventory capabilities, so it waits there instead of failing.
     assert_eq!(sim.bridge.reinstalls.len(), 1);
     assert_eq!(sim.bridge.phase, Phase::Inventory);
@@ -1833,7 +1759,7 @@ fn turning_the_bridge_off_unlocks_and_detaches_it_and_turning_it_on_wears_it_aga
     let before = sim.world.chat.len();
     assert!(sim.bridge.receive(&mut sim.world, hello, sim.now, sim.now).is_none());
     assert_eq!(sim.world.chat.len(), before, "a late hello stays out of chat");
-    // Repair and the features that retry a failed bridge leave it off.
+    // Movelock and the features that retry a failed bridge leave it off.
     sim.bridge.retry(sim.now);
     let attaches = sim.attaches;
     for _ in 0..40 {

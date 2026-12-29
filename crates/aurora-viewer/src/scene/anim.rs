@@ -1787,12 +1787,12 @@ impl Controller {
         let mut states = BLEND_STATES.take();
         states.resize_with(n, Vec::new);
         let editing = self.control || self.preview_start.is_some();
-        let native_frame = self.ground.filter(|frame| {
+        let native_frame = self.ground.filter(|_| {
             !editing
                 && !self
                     .motions
                     .iter()
-                    .any(|motion| motion.stop.is_none() && grounding::unplanted(motion.id, frame.standing_anchor))
+                    .any(|motion| motion.stop.is_none() && grounding::unplanted(motion.id))
         });
         let blend_native = native_frame.is_some()
             && if hold_pose {
@@ -3191,7 +3191,6 @@ mod tests {
                 to_world: Mat4::IDENTITY,
                 contact: None,
                 velocity_z: 0.0,
-                standing_anchor: false,
             }),
             ..Default::default()
         };

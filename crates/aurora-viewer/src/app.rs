@@ -256,7 +256,6 @@ mod folders;
 mod gaming_mode;
 mod hover_pick;
 mod legacy_lists;
-mod movelock;
 mod object_export;
 mod partial_blocks;
 mod power_saving;
@@ -571,13 +570,8 @@ pub struct App {
     window_icon: Option<winit::window::Icon>,
     world: World,
     bridge_runtime: crate::world::bridge::Bridge,
-    native_anchor: crate::movement::movelock::Controller,
-    anchor_stands: crate::ao::anchor::StandCheck,
-    /// Keep the verified standing set through an asynchronous stand-up reply.
-    anchor_pose: Option<(u64, crate::ao::Set)>,
     bridge_services: crate::world::bridge::services::Services,
     bridge_demo: crate::world::bridge::demo::Demo,
-    movelock_ui: ui::movelock::MoveLockUi,
     /// The fly override's first-use caution is up (ui::fly_override).
     fly_override_caution: bool,
     scene: Scene,
@@ -2021,12 +2015,8 @@ impl App {
                 w
             },
             bridge_runtime: Default::default(),
-            native_anchor: Default::default(),
-            anchor_stands: Default::default(),
-            anchor_pose: None,
             bridge_services: Default::default(),
             bridge_demo: Default::default(),
-            movelock_ui: Default::default(),
             fly_override_caution: false,
             scene,
             probes: Default::default(),
@@ -2571,17 +2561,11 @@ impl App {
         } else {
             cmd
         };
-        if let Some(flags) = self.native_anchor.observe(&cmd, self.world.agent.seated, Instant::now()) {
-            let release = self.native_anchor.command(flags);
-            self.send(release);
-        }
         if self.bridge_runtime.observe_command(&cmd, Instant::now()) {
             let prefs = self.settings.bridge.entry(self.world.agent_id).or_default();
-            if prefs.mode == crate::world::bridge::LockMode::Bridge {
-                prefs.enabled = false;
-                if !self.demo {
-                    self.settings.save();
-                }
+            prefs.enabled = false;
+            if !self.demo {
+                self.settings.save();
             }
         }
         if self.demo && self.bridge_demo_command(&cmd) {
@@ -4504,9 +4488,6 @@ impl App {
                     self.settings.save();
                 }
                 self.bridge_runtime = Default::default();
-                self.native_anchor = Default::default();
-                self.anchor_stands = Default::default();
-                self.anchor_pose = None;
                 self.world.notification_history = if self.demo {
                     Default::default()
                 } else {
@@ -8787,7 +8768,6 @@ impl App {
         }
         self.world.cancel_friend_join_flight();
         self.stop_autopilot(true);
-        self.release_native_movelock();
         self.world.agent.flying = !self.world.agent.flying;
     }
 
@@ -10677,7 +10657,6 @@ impl App {
         if self.in_world() && self.settings.automatic_land {
             self.world.auto_land(&self.input);
         }
-        self.update_native_movelock();
         self.update_audio();
         self.update_wind_sound(dt);
         let mut late_camera_frame = None;
@@ -15740,7 +15719,6 @@ impl App {
                 log::info!("slow motion animations: {}", self.scene.slow_motion_animations);
             }
             BarAction::ReleaseKeys => self.release_keys(),
-            BarAction::MoveLockOptions => ui::widgets::open_floater(&self.egui_ctx, ui::movelock::WINDOW, &mut self.movelock_ui.open),
             BarAction::CustomizeBars => ui::widgets::open_floater(&self.egui_ctx, ui::toolbar::EDITOR_WINDOW, &mut self.toolbar_ui.open),
             BarAction::StopAnimations => self.stop_current_animations(),
             BarAction::ResyncAnimations => self.scene.resync_animations(Instant::now()),
@@ -19142,7 +19120,7 @@ impl App {
                 ui::remote_object::show(&ctx, &p, &self.world, &mut self.remote_object);
                 self.photo_ui(&ctx, &p, renderer);
                 self.controls_window(&ctx, &p);
-                self.movelock_window(&ctx, &p);
+                self.show_movelock_state();
                 self.report_abuse_ui(&ctx, &p);
                 self.object_export_window(&ctx, &p);
                 ui::avatar_marks::show(&ctx, &p, &mut self.world, &mut self.avatar_mark_ui);

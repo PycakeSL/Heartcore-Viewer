@@ -34,7 +34,6 @@ pub(super) fn frame(raw: &[PlayingAnimation]) -> Frame<'_> {
     Frame {
         raw,
         moving: false,
-        anchor_hold: None,
         enabled: true,
         mouselook: false,
         on_object: false,
@@ -51,8 +50,7 @@ pub(super) fn step(set: &Set, state: State, index: usize) -> Uuid {
 }
 
 #[test]
-fn movement_defaults_stay_running_on_region_except_for_special_pose_owners() {
-    let now = Instant::now();
+fn movement_defaults_stay_running_on_region() {
     let movement = [
         State::Walking,
         State::Running,
@@ -67,20 +65,11 @@ fn movement_defaults_stay_running_on_region_except_for_special_pose_owners() {
         State::TurningLeft,
         State::TurningRight,
     ];
-    let raw = [];
-    let ordinary = frame(&raw);
     for state in movement {
-        assert!(!runtime::stop_region_signal(state, &ordinary), "{state:?}");
+        assert!(!runtime::stop_region_signal(state), "{state:?}");
     }
     for state in [State::Standing, State::Sitting, State::GroundSit, State::Jumping] {
-        assert!(runtime::stop_region_signal(state, &ordinary), "{state:?}");
-    }
-
-    // the anchor hold owns the whole pose
-    let mut anchor = frame(&raw);
-    anchor.anchor_hold = Some(signal(State::Walking, now));
-    for state in movement {
-        assert!(runtime::stop_region_signal(state, &anchor), "{state:?}");
+        assert!(runtime::stop_region_signal(state), "{state:?}");
     }
 }
 
@@ -226,203 +215,6 @@ fn stock_jump_covers_the_pose_until_the_ao_jump_is_loaded() {
     assert!(pose.iter().any(|a| a.id == asset));
     assert!(!pose.contains(&raw[0]));
     assert!(!commands.iter().any(|(id, _)| *id == raw[0].id));
-}
-
-#[test]
-fn native_movelock_uses_standing_cycles_without_stopping_the_constrained_sit() {
-    let (_, set) = fixture();
-    let mut r = Runtime::default();
-    let now = Instant::now();
-    let raw = [signal(State::GroundSit, now)];
-    for elapsed in [0, 7, 14] {
-        let mut f = frame(&raw);
-        f.anchor_hold = Some(signal(State::Standing, now));
-        let (pose, changes) = r.update(Some(&set), f, now + Duration::from_secs(elapsed), |_| true, |_| 0);
-        assert_eq!(r.current, Some(State::Standing));
-        assert!(pose.iter().any(|a| {
-            set.states[&State::Standing]
-                .steps
-                .iter()
-                .any(|s| s.members.iter().any(|m| m.asset == a.id))
-        }));
-        assert!(!pose.contains(&raw[0]));
-        assert!(!changes.iter().any(|(id, _)| *id == State::GroundSit.motion()));
-    }
-    let raw = [signal(State::Walking, now + Duration::from_secs(15))];
-    let (_, changes) = r.update(Some(&set), frame(&raw), now + Duration::from_secs(15), |_| true, |_| 0);
-    assert_eq!(r.current, Some(State::Walking));
-    assert!(changes.contains(&(step(&set, State::Walking, 0), true)));
-}
-
-#[test]
-fn native_movelock_idle_waits_for_coasting_then_prepares_before_sitting() {
-    use crate::movement::movelock::{Controller, Frame as LockFrame};
-    for state in [State::Walking, State::Running] {
-        let (_, set) = fixture();
-        let t = Instant::now();
-        let mut lock = Controller::default();
-        let mut ao = Runtime::default();
-        let mut echoes: Vec<PlayingAnimation> = Vec::new();
-        let mut seated = false;
-        for ms in [0, 100, 300, 700, 950, 1000, 1100, 1400, 1600, 1800, 2000] {
-            let now = t + Duration::from_millis(ms);
-            let moving = ms < 1000;
-            let command = lock.update(
-                LockFrame {
-                    requested: true,
-                    region: Some(1),
-                    available: true,
-                    voluntary: ms == 0,
-                    moving,
-                    travel: crate::movement::movelock::Travel::Ready,
-                    pose_ready: true,
-                    pose_warm: ao.anchor_prepared(Some(1)),
-                    ground_sit: seated,
-                    on_object: false,
-                },
-                now,
-            );
-            if command == Some(aurora_net::control::SIT_ON_GROUND) {
-                assert!(ms >= 1800, "sitting still waits for echoed/eased standing coverage");
-                seated = true;
-            }
-            // Even a late locomotion signal cannot preempt the prepared sit.
-            let mut raw = vec![signal(if seated { State::GroundSit } else { state }, t)];
-            raw.extend_from_slice(&echoes);
-            let mut f = frame(&raw);
-            f.anchor_hold = lock.standing_since(seated).map(|since| signal(State::Standing, since));
-            let (pose, changes) = ao.update_with_easing(Some(&set), f, now, |_| true, |_| Some(Duration::from_millis(400)), |_| 0);
-            if moving {
-                assert_eq!(ao.current, Some(state), "retain locomotion after key release at {ms} ms");
-                assert!(pose.iter().any(|a| a.id == step(&set, state, 0)));
-                assert!(
-                    !set.states[&State::Standing]
-                        .steps
-                        .iter()
-                        .any(|s| { s.members.iter().any(|m| changes.contains(&(m.asset, true))) }),
-                    "no premature standing broadcast to observers"
-                );
-                assert!(!seated);
-            } else {
-                assert_eq!(ao.current, Some(State::Standing));
-            }
-            for (id, start) in changes {
-                if State::from_motion(id).is_some() {
-                    continue;
-                }
-                if start && !echoes.iter().any(|a| a.id == id) {
-                    echoes.push(PlayingAnimation::from_signal(id, 1, now, None));
-                } else if !start {
-                    echoes.retain(|a| a.id != id);
-                }
-            }
-        }
-        assert!(seated);
-    }
-}
-
-#[test]
-fn native_movelock_keeps_verified_standing_until_stand_up_is_acknowledged() {
-    let (_, mut set) = fixture();
-    set.mouselook = true;
-    let now = Instant::now();
-    let raw = [signal(State::GroundSit, now)];
-    let mut r = Runtime::default();
-    let mut f = frame(&raw);
-    f.anchor_hold = Some(signal(State::Standing, now));
-    r.update(Some(&set), f, now, |_| true, |_| 0);
-    r.paused = true;
-    r.stands = false;
-    let mut f = frame(&raw);
-    f.anchor_hold = Some(signal(State::Standing, now));
-    f.enabled = false;
-    f.mouselook = true;
-    let (pose, changes) = r.update(Some(&set), f, now + Duration::from_millis(50), |_| true, |_| 0);
-    assert!(pose.iter().any(|a| {
-        set.states[&State::Standing]
-            .steps
-            .iter()
-            .any(|s| s.members.iter().any(|m| m.asset == a.id))
-    }));
-    assert!(!pose.contains(&raw[0]));
-    assert!(changes.is_empty(), "no restart or system sit stop while waiting for stand-up");
-    let mut f = frame(&[]);
-    f.enabled = false;
-    let (pose, changes) = r.update(Some(&set), f, now + Duration::from_millis(100), |_| true, |_| 0);
-    assert!(pose.is_empty());
-    assert!(changes.iter().any(|(_, start)| !start));
-}
-
-#[test]
-fn native_movelock_preserves_the_stand_cycle_and_broadcasts_walk_before_stopping_its_cover() {
-    let (_, set) = fixture();
-    let t = Instant::now();
-    let at = |ms| t + Duration::from_millis(ms);
-    let mut r = Runtime::default();
-    let stock = signal(State::Standing, t);
-    let (_, changes) = r.update_with_easing(
-        Some(&set),
-        frame(&[stock]),
-        t,
-        |_| true,
-        |_| Some(Duration::from_millis(400)),
-        |_| 0,
-    );
-    let stand = changes.iter().find(|(_, start)| *start).expect("stand start").0;
-    let echo = PlayingAnimation::from_signal(stand, 1, at(100), None);
-    let raw = [stock, echo];
-    let mut f = frame(&raw);
-    f.anchor_hold = Some(signal(State::Standing, at(1000)));
-    let (_, changes) = r.update_with_easing(Some(&set), f, at(1000), |_| true, |_| Some(Duration::from_millis(400)), |_| 0);
-    assert!(r.anchor_prepared(Some(1)));
-    assert!(!r.anchor_prepared(Some(2)), "a different region cannot reuse the old preparation");
-    assert!(changes.is_empty(), "taking ownership must not cycle or restart the existing stand");
-    let sit = signal(State::GroundSit, at(1250));
-    let raw = [sit, echo];
-    let mut f = frame(&raw);
-    f.anchor_hold = Some(signal(State::Standing, at(1000)));
-    let (_, changes) = r.update_with_easing(Some(&set), f, at(1250), |_| true, |_| Some(Duration::from_millis(400)), |_| 0);
-    assert!(changes.is_empty(), "the native sit echo must not change the standing group");
-    let walking = signal(State::Walking, at(2000));
-    let (pose, changes) = r.update_with_easing(
-        Some(&set),
-        frame(&[walking, echo]),
-        at(2000),
-        |_| true,
-        |_| Some(Duration::from_millis(800)),
-        |_| 0,
-    );
-    let walk = step(&set, State::Walking, 0);
-    assert!(changes.contains(&(walk, true)));
-    assert!(!changes.contains(&(stand, false)));
-    assert!(
-        pose.iter().any(|a| a.id == stand),
-        "the observer and owner retain the same full cover"
-    );
-    let walk_echo = PlayingAnimation::from_signal(walk, 1, at(2100), None);
-    let (_, changes) = r.update_with_easing(
-        Some(&set),
-        frame(&[walking, echo, walk_echo]),
-        at(3049),
-        |_| true,
-        |_| Some(Duration::from_millis(800)),
-        |_| 0,
-    );
-    assert!(
-        !changes.contains(&(stand, false)),
-        "wait for the incoming clip's complete easing after its echo"
-    );
-    let (pose, changes) = r.update_with_easing(
-        Some(&set),
-        frame(&[walking, echo, walk_echo]),
-        at(3050),
-        |_| true,
-        |_| Some(Duration::from_millis(800)),
-        |_| 0,
-    );
-    assert!(changes.contains(&(stand, false)));
-    assert!(!pose.iter().any(|a| a.id == stand));
-    assert!(pose.iter().any(|a| a.id == walk));
 }
 
 fn fetched_folder(inv: &mut Inventory, parent: Uuid, id: Uuid, name: &str) {
@@ -1851,7 +1643,7 @@ fn an_empty_group_beside_a_populated_one_still_counts() {
         // whether a replaced turn is stopped at all is `stop_region_signal`'s rule
         assert_eq!(
             sent.contains(&(State::TurningLeft.motion(), false)),
-            plays && runtime::stop_region_signal(State::TurningLeft, &frame(&[])),
+            plays && runtime::stop_region_signal(State::TurningLeft),
             "{case}: the stock turn is stopped where the AO plays its own: {sent:?}"
         );
     }
@@ -1886,7 +1678,7 @@ fn an_empty_turn_step_whose_turn_it_is_does_not_stop_the_stock_turn() {
         assert_eq!(state, Some(State::Walking), "{case}: the walk is held");
         let turn: Vec<_> = sent.into_iter().filter(|(id, _)| *id == State::TurningLeft.motion()).collect();
         // whether a replaced turn is stopped at all is `stop_region_signal`'s rule
-        let stopped = stopped && runtime::stop_region_signal(State::TurningLeft, &frame(&[]));
+        let stopped = stopped && runtime::stop_region_signal(State::TurningLeft);
         let expected = if stopped {
             vec![(State::TurningLeft.motion(), false)]
         } else {

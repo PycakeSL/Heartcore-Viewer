@@ -26,7 +26,6 @@ impl Fixture {
                 to_world: Mat4::IDENTITY,
                 contact: None,
                 velocity_z: 0.0,
-                standing_anchor: false,
             },
         }
     }

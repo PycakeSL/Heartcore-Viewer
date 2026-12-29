@@ -159,7 +159,6 @@ pub struct ToolbarUi {
     pub open: bool,
     pub ao_quick: super::ao::quick::Quick,
     pub voice_options: bool,
-    pub movelock_options: bool,
     pub movelock_active: bool,
     /// Our profile is shown on its Picks tab (Avatar.IsPicksTabOpen).
     pub picks_active: bool,
@@ -328,11 +327,6 @@ impl ToolbarUi {
             "speak" => {
                 if menu::item(ui, p, "microphone-filled", aurora_i18n::tr!("ui-bars-microphone-options")) {
                     self.voice_options = true;
-                }
-            }
-            "movelock" | "move_lock" => {
-                if menu::item(ui, p, "lock-cog", aurora_i18n::tr!("movelock-options")) {
-                    self.movelock_options = true;
                 }
             }
             // open the window, leave nearby chat out of its flash

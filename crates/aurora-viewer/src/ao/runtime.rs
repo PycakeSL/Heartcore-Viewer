@@ -42,8 +42,6 @@ pub struct Frame<'a> {
     /// Our avatar still moves over the ground, on the simulator or on this
     /// screen (`World::own_motion_moving`).
     pub moving: bool,
-    /// Our native Movelock owns a real ground sit, with a verified standing AO.
-    pub anchor_hold: Option<PlayingAnimation>,
     pub enabled: bool,
     pub mouselook: bool,
     pub on_object: bool,
@@ -108,14 +106,11 @@ pub struct Runtime {
     raw_hold: Option<(State, PlayingAnimation)>,
     suppressed: HashMap<Uuid, PlayingAnimation>,
     restoring: Option<(State, PlayingAnimation, Instant)>,
-    anchor_blend: super::anchor_blend::Blend,
-    anchor_signal: Option<PlayingAnimation>,
     hold_since: Option<Instant>,
     gait: Option<Gait>,
 }
 
-/// Whether a replaced stock signal is stopped on the simulator, decided for
-/// each special hold. The Legacy Viewer stops no default motion on the region
+/// Whether a replaced stock signal is stopped on the simulator. The Legacy Viewer stops no default motion on the region
 /// while it plays an override (`LLVOAvatar::startMotion`,
 /// indra/newview/llvoavatar.cpp), except once at `AOEngine::enable`
 /// (aoengine.cpp). Aurora keeps that for ordinary movement, which also avoids
@@ -123,12 +118,10 @@ pub struct Runtime {
 /// turns: once their stock turn was stopped, Second Life could end the turn
 /// without sending STAND, and the AO kept playing its turn until the avatar
 /// moved. A turn that ends without STAND goes back to the stand the AO
-/// stopped (see `update`). Its own choices on top: a replaced stand is
-/// stopped (the stock sit is not, see `steady` in `update`), and so is the
-/// movement under the anchored ground sit of Movelock, which owns the whole
-/// pose.
-pub(super) fn stop_region_signal(state: State, frame: &Frame<'_>) -> bool {
-    let movement = matches!(
+/// stopped (see `update`). Its own choice on top: a replaced stand is
+/// stopped (the stock sit is not, see `steady` in `update`).
+pub(super) fn stop_region_signal(state: State) -> bool {
+    !matches!(
         state,
         State::Walking
             | State::Running
@@ -142,8 +135,7 @@ pub(super) fn stop_region_signal(state: State, frame: &Frame<'_>) -> bool {
             | State::Hovering
             | State::TurningLeft
             | State::TurningRight
-    );
-    !movement || frame.anchor_hold.is_some()
+    )
 }
 
 /// Whether the set has an animation for a state. The catalogue keeps empty
@@ -177,8 +169,6 @@ impl Default for Runtime {
             raw_hold: None,
             suppressed: HashMap::new(),
             restoring: None,
-            anchor_blend: Default::default(),
-            anchor_signal: None,
             hold_since: None,
             gait: None,
         }
@@ -187,7 +177,7 @@ impl Default for Runtime {
 
 /// Folds this frame's animation changes into the ones held back while
 /// `World::awaiting_own_animations`: the last change of each animation wins,
-/// stops before starts as `Runtime::update_with_easing` orders them.
+/// stops before starts as `Runtime::update` orders them.
 pub fn hold_changes(held: &mut Vec<(Uuid, bool)>, changes: Vec<(Uuid, bool)>) {
     for (id, start) in changes {
         held.retain(|(other, _)| *other != id);
@@ -267,9 +257,6 @@ impl Runtime {
         }
     }
 
-    pub fn anchor_prepared(&self, region: Option<u64>) -> bool {
-        self.region == region && self.anchor_blend.prepared()
-    }
     /// Bound speculative asset requests per frame. The catalogue's inventory
     /// revision rebuilds the queue only when assignments may have changed.
     pub fn prefetch(&mut self, set: Option<&Set>, revision: u64, mut load: impl FnMut(&Uuid)) {
@@ -515,25 +502,12 @@ impl Runtime {
             .copied()
     }
 
-    #[cfg(test)]
     pub fn update(
         &mut self,
         set: Option<&Set>,
         frame: Frame<'_>,
         now: Instant,
-        ready: impl FnMut(&Uuid) -> bool,
-        roll: impl FnMut(usize) -> usize,
-    ) -> (Vec<PlayingAnimation>, Vec<(Uuid, bool)>) {
-        self.update_with_easing(set, frame, now, ready, |_| Some(Duration::ZERO), roll)
-    }
-
-    pub fn update_with_easing(
-        &mut self,
-        set: Option<&Set>,
-        frame: Frame<'_>,
-        now: Instant,
         mut ready: impl FnMut(&Uuid) -> bool,
-        mut ease_in: impl FnMut(&Uuid) -> Option<Duration>,
         mut roll: impl FnMut(usize) -> usize,
     ) -> (Vec<PlayingAnimation>, Vec<(Uuid, bool)>) {
         let previous_state = self.current;
@@ -550,8 +524,6 @@ impl Runtime {
         let reassert = frame.region != self.region;
         self.region = frame.region;
         if reassert {
-            self.anchor_blend = Default::default();
-            self.anchor_signal = None;
             self.gait = None;
             self.raw_hold = None;
             self.suppressed.clear();
@@ -622,27 +594,11 @@ impl Runtime {
             .zip(primary)
             .map(|((turn, _), (walk, _))| (turn, walk))
             .filter(|(turn, walk)| turn != walk);
-        if let Some(signal) = frame.anchor_hold {
-            let signal = *self.anchor_signal.get_or_insert_with(|| {
-                // Keep an existing stand's cycle/phase when the anchor takes
-                // over. A new clock here used to cycle it at each sit echo.
-                let start = set
-                    .and_then(|s| s.states.get(&State::Standing))
-                    .and_then(|c| self.cursors.get(&(State::Standing, c.folder)))
-                    .and_then(|c| c.signal)
-                    .filter(|_| previous_state == Some(State::Standing))
-                    .unwrap_or(signal.continuous_start);
-                PlayingAnimation::from_signal(State::Standing.motion(), 0, start, None)
-            });
-            primary = Some((State::Standing, signal));
-        } else {
-            self.anchor_signal = None;
-        }
         self.current = primary.map(|(state, _)| state);
         let mut desired = Vec::new();
         let mut remap = Vec::new();
         let mut states = HashSet::new();
-        let running = frame.anchor_hold.is_some() || (frame.enabled && !self.paused);
+        let running = frame.enabled && !self.paused;
         if let Some(set) = set.filter(|_| running) {
             if let Some((base, a)) = primary {
                 let state = if frame.underwater {
@@ -661,7 +617,7 @@ impl Runtime {
                 };
                 self.current = Some(state);
                 let allowed = match base {
-                    State::Standing => frame.anchor_hold.is_some() || (self.stands && !(set.mouselook && frame.mouselook)),
+                    State::Standing => self.stands && !(set.mouselook && frame.mouselook),
                     State::TurningRight | State::TurningLeft => self.stands,
                     State::Sitting => set.sits && !(set.smart && frame.seat_animations),
                     State::GroundSit => !frame.on_object,
@@ -731,26 +687,6 @@ impl Runtime {
             let state = remap.iter().filter(|(base, _)| *base != State::Typing);
             self.selection = state.flat_map(|(_, assets)| assets).copied().collect();
         }
-        let manual_seat = frame.on_object || (frame.anchor_hold.is_none() && frame.raw.iter().any(|a| a.id == State::GroundSit.motion()));
-        let protect = frame.anchor_hold.is_some() || (running && !manual_seat);
-        if protect {
-            let candidate = remap.first().map(|(_, ids)| ids.as_slice()).unwrap_or_default();
-            let phase = if frame.anchor_hold.is_some() {
-                super::anchor_blend::Pose::Anchored
-            } else if self.current == Some(State::Standing) {
-                super::anchor_blend::Pose::Standing
-            } else {
-                super::anchor_blend::Pose::Moving
-            };
-            desired.extend(
-                self.anchor_blend
-                    .update(phase, candidate, &self.active, frame.raw, now, &mut ease_in),
-            );
-        } else {
-            self.anchor_blend = Default::default();
-        }
-        seen.clear();
-        desired.retain(|id| seen.insert(*id));
         let mut commands = Vec::new();
         for a in &self.active {
             if !desired.contains(&a.id) {
@@ -800,16 +736,6 @@ impl Runtime {
                 if self.owned.contains_key(&a.id) {
                     return false;
                 }
-                if frame.anchor_hold.is_some()
-                    && a.id == State::GroundSit.motion()
-                    && remap
-                        .iter()
-                        .any(|(state, assets)| *state == State::Standing && loaded.iter().any(|a| assets.contains(&a.id)))
-                {
-                    // Mask only the local pose. Keep the original system signal
-                    // on the simulator and other viewers for actual sitting.
-                    return false;
-                }
                 let state = State::from_motion(a.id);
                 // Preserve LL transition motions and their finish control flags.
                 // Retain the stock pose while the replacement is downloading.
@@ -833,7 +759,7 @@ impl Runtime {
         // Stop a replaced stand on the region for observers too (an Aurora
         // choice: Firestorm leaves it running), rather than depending
         // on upload priorities; ordinary movement defaults and the turns stay
-        // on the region unless a special hold owns them (`stop_region_signal`).
+        // on the region (`stop_region_signal`).
         // Keep jump/landing control motions intact (requestStopMotion finish
         // flags).
         // The stock sit stays to the simulator too, as with the Legacy AO:
@@ -869,7 +795,7 @@ impl Runtime {
         let mut suppressed = HashMap::new();
         if let Some((state, signal)) = self.raw_hold {
             if overrides(state) && !self.active.iter().any(|a| a.id == signal.id) {
-                if stop_region_signal(state, &frame) {
+                if stop_region_signal(state) {
                     let old = self.suppressed.get(&signal.id).copied().unwrap_or_else(|| {
                         commands.push((signal.id, false));
                         signal
@@ -877,10 +803,6 @@ impl Runtime {
                     suppressed.insert(signal.id, old);
                     self.restoring = None;
                 } else {
-                    // Left out of `suppressed`: a signal a special hold stopped
-                    // earlier is forgotten without a START of the stock motion,
-                    // as AOEngine::enable (aoengine.cpp) only ever stops them.
-                    // A hold that flickers must not send START / STOP pairs.
                     self.restoring = None;
                 }
             } else if self.suppressed.contains_key(&signal.id) {
@@ -892,7 +814,7 @@ impl Runtime {
             if let Some(state) = State::from_motion(signal.id)
                 && overrides(state)
                 && !self.active.iter().any(|a| a.id == signal.id)
-                && stop_region_signal(state, &frame)
+                && stop_region_signal(state)
             {
                 if self
                     .suppressed

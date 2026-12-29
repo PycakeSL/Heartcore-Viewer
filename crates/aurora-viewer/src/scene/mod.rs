@@ -1023,8 +1023,6 @@ pub struct Scene {
     pub animation_speed: f32,
     /// Session-only slow motion on our avatar (the Legacy Viewer's 0.2 factor).
     pub slow_motion_animations: bool,
-    /// Verified native Movelock standing pose, not a manually requested seat.
-    pub(crate) ground_feet_native_stand: bool,
     /// Avatar rendering complexity by avatar id (complexity.rs).
     pub avatar_complexity: HashMap<Uuid, u32>,
     /// Avatars over RenderAvatarMaxComplexity: grey silhouettes, no attachments.
@@ -2141,7 +2139,6 @@ impl Scene {
             synchronize_animations: false,
             animation_speed: 1.0,
             slow_motion_animations: false,
-            ground_feet_native_stand: false,
             avatar_complexity: HashMap::new(),
             too_complex: Default::default(),
             water_clock: 0.0,

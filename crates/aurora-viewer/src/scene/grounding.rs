@@ -19,10 +19,9 @@ impl Scene {
     pub(super) fn grounding_frame(&self, world: &World, idx: usize, now: Instant) -> Option<Frame> {
         let object = world.objects.get(idx)?;
         let own = object.full_id == world.agent_id;
-        let standing_anchor = own && self.ground_feet_native_stand && world.agent.ground_sit && !world.agent.seated;
         if !object.is_avatar()
             || object.parent_id != 0
-            || (own && (world.agent.flying || (world.agent.is_sitting() && !standing_anchor) || world.animation_preview_clock.is_some()))
+            || (own && (world.agent.flying || world.agent.is_sitting() || world.animation_preview_clock.is_some()))
         {
             return None;
         }
@@ -42,7 +41,6 @@ impl Scene {
             to_world,
             contact,
             velocity_z,
-            standing_anchor,
         })
     }
 
@@ -95,7 +93,6 @@ mod tests {
             to_world: Mat4::IDENTITY,
             contact: Some(Vec4::new(0.0, 0.0, 1.0, 50.9)),
             velocity_z: 0.0,
-            standing_anchor: false,
         };
         let ankle = Vec3::new(3.0, 0.0, 50.7);
         let ground = scene.ground_surface(&world, frame, ankle).expect("contact");
@@ -111,23 +108,16 @@ mod tests {
     }
 
     #[test]
-    fn grounding_native_standing_anchor_is_not_a_manual_or_object_seat() {
-        let (mut world, mut scene, _, _) = super::super::picking::tests::scene_with_two_objects();
+    fn grounding_leaves_seats_flights_and_previews_alone() {
+        let (mut world, scene, _, _) = super::super::picking::tests::scene_with_two_objects();
         let idx = world.objects.index_of_uuid(&world.agent_id).expect("own avatar");
         let now = Instant::now();
         world.agent.flying = false;
         world.agent.ground_sit = true;
-        assert!(scene.grounding_frame(&world, idx, now).is_none(), "manual ground sit");
-        scene.ground_feet_native_stand = true;
-        world.agent.velocity = Vec3::new(0.2, 0.0, -2.0);
-        assert!(
-            scene
-                .grounding_frame(&world, idx, now)
-                .expect("owned standing anchor")
-                .standing_anchor
-        );
+        assert!(scene.grounding_frame(&world, idx, now).is_none(), "a ground sit");
+        world.agent.ground_sit = false;
         world.agent.seated = true;
-        assert!(scene.grounding_frame(&world, idx, now).is_none(), "an actual seat always wins");
+        assert!(scene.grounding_frame(&world, idx, now).is_none(), "a seat");
         world.agent.seated = false;
         world.objects.get_mut(idx).expect("own").parent_id = 970;
         assert!(scene.grounding_frame(&world, idx, now).is_none());
@@ -135,12 +125,8 @@ mod tests {
         world.agent.flying = true;
         assert!(scene.grounding_frame(&world, idx, now).is_none());
         world.agent.flying = false;
-        world.agent.ground_sit = false;
         world.agent.velocity = Vec3::ZERO;
-        assert!(
-            !scene.grounding_frame(&world, idx, now).expect("standing normally").standing_anchor,
-            "stale anchor flag must not escape ground sit"
-        );
+        assert!(scene.grounding_frame(&world, idx, now).is_some(), "standing");
         world.animation_preview_clock = Some((Uuid::nil(), now, now));
         assert!(
             scene.grounding_frame(&world, idx, now).is_none(),

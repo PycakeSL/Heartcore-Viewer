@@ -123,11 +123,10 @@ impl App {
         })
     }
 
-    /// walkToClickedLocation: not while flying or manually sitting. Our own
-    /// idle anchor releases before the walk and does not cancel its handover.
+    /// walkToClickedLocation: not while flying or sitting.
     pub(super) fn walk_to(&mut self, point: Vec3, run: bool) {
         let agent = &self.world.agent;
-        if agent.flying || self.native_anchor.blocks_walk(agent.seated, agent.ground_sit) || !point.is_finite() {
+        if agent.flying || agent.is_sitting() || !point.is_finite() {
             return;
         }
         // the target stays its centre's height above the ground
@@ -137,7 +136,6 @@ impl App {
         self.autopilot = Some(AutoPilot::start(agent.position, target, run, Instant::now()));
         self.autopilot_stop_pending = false;
         self.autopilot_flags = 0;
-        self.release_native_movelock();
         if run != was_running {
             self.sync_run();
         }
@@ -145,11 +143,7 @@ impl App {
 
     /// LLLandSit::handleEvent: approach within 0.7 m, then near_sit_down_point.
     pub(super) fn sit_at(&mut self, point: Vec3) {
-        if !point.is_finite()
-            || self.world.agent.is_sitting()
-            || self.world.agent.flying
-            || self.native_anchor.blocks_walk(self.world.agent.seated, self.world.agent.ground_sit)
-        {
+        if !point.is_finite() || self.world.agent.is_sitting() || self.world.agent.flying {
             return;
         }
         self.walk_to(point, false);
@@ -217,7 +211,7 @@ impl App {
 
     pub(super) fn travel_to_avatar(&mut self, id: uuid::Uuid, follow: bool) {
         let agent = &self.world.agent;
-        if !self.in_world() || self.native_anchor.blocks_walk(agent.seated, agent.ground_sit) {
+        if !self.in_world() || agent.is_sitting() {
             return;
         }
         let Some(target) = autopilot::avatar_target(&self.world, id, self.pelvis_to_foot() * 2.0) else {
@@ -231,7 +225,6 @@ impl App {
         self.autopilot = Some(pilot);
         self.autopilot_stop_pending = false;
         self.autopilot_flags = 0;
-        self.release_native_movelock();
         if self.autopilot.as_ref().is_some_and(|ap| ap.run) {
             self.sync_run();
         }
@@ -313,7 +306,7 @@ impl App {
                 .autopilot
                 .as_ref()
                 .is_some_and(|ap| ap.flying != agent.flying && (!ap.landing() || agent.flying))
-            || self.native_anchor.blocks_walk(agent.seated, agent.ground_sit)
+            || agent.is_sitting()
             || (!self.in_world() && !self.world.teleporting);
         if cancelled {
             self.stop_autopilot(true);
@@ -339,7 +332,6 @@ impl App {
                 self.stop_autopilot(true);
                 return;
             }
-            self.release_native_movelock();
             self.world.agent.flying = true;
         }
         let Some(ap) = self.autopilot.as_mut() else {

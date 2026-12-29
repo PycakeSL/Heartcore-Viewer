@@ -92,7 +92,6 @@ pub const COMMANDS: &[Command] = commands![
     "experiences", "flask-filled", "ui-experiences-title";
     "stand_up", "man-filled", "common-stand-up";
     "fly_override", "plane-departure-filled", "ui-bars-fly-override";
-    "movelock_options", "lock-cog", "movelock-options";
     "quickjump", "arrow-big-up-lines-filled", "ui-bars-quickjump";
     // Aurora's own: the viewer steps back for a game (app/gaming_mode.rs)
     "gaming_mode", "device-gamepad-2-filled", "toolbar-command-gaming-mode";
@@ -137,6 +136,8 @@ const RETIRED: &[&str] = &[
     "howto",
     "edit_interface",
     "edit_particles",
+    "movelock_options",
+    "menu:common-me/movelock-options",
     "menu:common-build/ui-bars-edit-particles",
     "menu:toolbar-interface-edit",
     "menu:toolbar-title",

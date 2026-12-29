@@ -438,8 +438,7 @@ impl App {
                 }
             }
             Some(Target::Avatar { id, .. }) => {
-                f.avatar_travel = !self.native_anchor.blocks_walk(w.agent.seated, w.agent.ground_sit)
-                    && crate::autopilot::avatar_position(w, *id).is_some();
+                f.avatar_travel = !w.agent.is_sitting() && crate::autopilot::avatar_position(w, *id).is_some();
                 f.following = w.following_avatar == Some(*id);
                 f.complexity = w
                     .objects

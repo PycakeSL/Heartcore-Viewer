@@ -129,7 +129,6 @@ pub enum BarAction {
     ToggleSlowMotionAnimations,
     /// Advanced › Release Keys (Tools.ReleaseKeys).
     ReleaseKeys,
-    MoveLockOptions,
     ToggleMouselook,
     SitGround,
     StandUp,
@@ -912,9 +911,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
             .unwrap_or(false);
         if menu::command(ui, p, "movelock-title").check("lock-filled", aurora_i18n::tr!("movelock-title"), locked, true) {
             *action = BarAction::ToggleMoveLock;
-        }
-        if menu::command(ui, p, "movelock-options").toolbar_command("movelock_options") {
-            *action = BarAction::MoveLockOptions;
         }
         // menu_viewer.xml: Avatar › Movement › Quickjump, after Movelock
         if menu::command(ui, p, "quickjump").toolbar_command_check("quickjump", st.quickjump) {
@@ -1886,7 +1882,6 @@ pub fn run_command(ctx: &egui::Context, cmd: &str, panels: &mut Panels) -> BarAc
         "experiences" => toggle(super::experiences::WINDOW, &mut panels.experiences),
         "stand_up" => return BarAction::StandUp,
         "fly_override" => return BarAction::ToggleFlyOverride,
-        "movelock_options" => return BarAction::MoveLockOptions,
         "quickjump" => return BarAction::ToggleQuickjump,
         "profile" => return BarAction::ToggleMyProfile,
         "reporter" => return BarAction::ToggleReportAbuse,

@@ -203,29 +203,6 @@ pub fn ray_box(origin: Vec3, dir: Vec3, min: Vec3, max: Vec3) -> Option<f32> {
 }
 
 impl Scene {
-    fn movement_solid(&self, world: &World, idx: usize) -> bool {
-        let Some(o) = world.objects.get(idx) else { return false };
-        o.pcode == aurora_prim::params::LL_PCODE_VOLUME
-            && o.update_flags & crate::build::edits::FLAGS_PHANTOM == 0
-            && self.gpu.get(idx).is_some_and(|g| !g.hud && !g.rigged && g.owner_avatar.is_none())
-    }
-    /// Independent support check for water exits when Falling/foot-plane
-    /// messages lag. Only a nearby upward-facing solid top counts as land.
-    pub fn movement_support(&self, world: &World, position: Vec3, height: f32) -> bool {
-        if !position.is_finite() || !height.is_finite() {
-            return false;
-        }
-        let ray = (position, -Vec3::Z);
-        let now = Instant::now();
-        let mut candidates = Vec::new();
-        self.pick.ray_candidates(ray, &mut candidates);
-        candidates.iter().any(|&idx| {
-            self.movement_solid(world, idx)
-                && self
-                    .geometry_hit(world, idx, ray, now)
-                    .is_some_and(|hit| hit.normal.z > 0.7 && (height * 0.35..=height * 0.6 + 0.12).contains(&hit.t))
-        })
-    }
     /// LLToolPie::handleRightMouseDown / LLToolSelectRect::handleMouseDown:
     /// pick_transparent includes every volume surface, without requiring a
     /// touch handler or click action. The displayed depth still bounds the

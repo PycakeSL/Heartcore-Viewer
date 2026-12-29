@@ -94,7 +94,6 @@ pub mod media_filter;
 pub mod media_pack;
 pub mod menu;
 pub mod minimap;
-pub mod movelock;
 pub mod nameplate;
 pub mod nearby_media;
 pub mod notification_center;

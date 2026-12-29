@@ -146,7 +146,6 @@ fn menu_toolbar_first_batch_dispatches_the_existing_actions_and_windows() {
         ("buy_currency", BarAction::BuyCurrency),
         ("stand_up", BarAction::StandUp),
         ("fly_override", BarAction::ToggleFlyOverride),
-        ("movelock_options", BarAction::MoveLockOptions),
         ("quickjump", BarAction::ToggleQuickjump),
     ] {
         assert!(crate::ui::toolbar::command(id).is_some(), "{id}");

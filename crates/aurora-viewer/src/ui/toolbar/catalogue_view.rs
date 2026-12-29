@@ -70,8 +70,8 @@ pub(super) fn category(command: &str) -> Category {
     }
     match command {
         "move" | "mouselook" | "fly" | "sit" | "ao" | "movelock" | "move_lock" | "resync_animations" | "stop_animations" | "appearance"
-        | "profile" | "picks" | "pose_stand" | "wearable_favorites" | "stand_up" | "fly_override" | "quickjump" | "movelock_options"
-        | "buy_currency" | "experiences" | "gestures" => Avatar,
+        | "profile" | "picks" | "pose_stand" | "wearable_favorites" | "stand_up" | "fly_override" | "quickjump" | "buy_currency"
+        | "experiences" | "gestures" => Avatar,
         "conversations" | "speak" | "people" | "friends" | "contact_sets" | "block_list" | "radar" | "group_titles" | "voice"
         | "conversation_log" => Communication,
         "home" | "places" | "worldmap" | "minimap" | "aboutland" | "regioninfo" | "teleport_history" | "landmark_here" | "search"
@@ -128,7 +128,6 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:common-me/ui-experiences-title" => "experiences",
         "menu:common-me/common-stand-up" => "stand_up",
         "menu:common-me/fly_override" => "fly_override",
-        "menu:common-me/movelock-options" => "movelock_options",
         "menu:common-me/quickjump" => "quickjump",
         "menu:common-build/entry-box" => "build",
         "menu:common-build/entry-pencil-filled" => "build_edit",

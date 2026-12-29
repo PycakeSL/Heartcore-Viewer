@@ -86,7 +86,7 @@ const STORE_DELAY: Duration = Duration::from_secs(5);
 // it still runs; past the limit, reinstall it even if it claims to.
 const SILENCE_CHECK: Duration = Duration::from_secs(10);
 const SILENCE_LIMIT: Duration = Duration::from_secs(90);
-// Automatic reinstalls are bounded; Repair stays available after that.
+// Automatic reinstalls are bounded; turning Movelock on again retries after that.
 const REINSTALL_WINDOW: Duration = Duration::from_secs(600);
 const REINSTALL_LIMIT: usize = 3;
 pub mod demo;
@@ -169,36 +169,13 @@ pub(crate) fn private_channel(key: Uuid) -> i32 {
     -0x1000_0000 - (key.as_u128() >> 100) as i32
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum LockMode {
-    Bridge,
-    NativeSit,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+/// An account's Movelock, as saved.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct Preferences {
     pub enabled: bool,
-    pub indicator: bool,
-    pub mode: LockMode,
-}
-impl Default for Preferences {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            // The bottom-left indicator is opt-in; the toolbar button
-            // already shows the lock state.
-            indicator: false,
-            mode: LockMode::Bridge,
-        }
-    }
 }
 impl Preferences {
-    fn bridge_lock(&self) -> bool {
-        self.enabled && self.mode == LockMode::Bridge
-    }
-
     pub fn state(&self) -> &'static str {
         if self.enabled {
             aurora_i18n::tr!("movelock-on")
@@ -305,7 +282,7 @@ pub struct Bridge {
     poll: Option<Instant>,
     probe: Option<(Uuid, Instant)>,
     refresh_inventory: bool,
-    /// Explicit Repair or a set of uploads not fully acknowledged yet.
+    /// An asked reinstall or a set of uploads not fully acknowledged yet.
     force_update: bool,
     /// At least one confirmed script write still needs an inventory save.
     save_pending: bool,
@@ -403,7 +380,7 @@ impl Bridge {
                 self.pending.is_none() && self.last_send.is_some_and(|last| now.duration_since(last) >= MODE_RETRY_INTERVAL)
             }
         };
-        if self.ready() && release_due && !prefs.bridge_lock() {
+        if self.ready() && release_due && !prefs.enabled {
             self.queue_mode(false, world.agent.is_sitting(), now);
         }
     }
@@ -450,7 +427,7 @@ impl Bridge {
         self.commands.extend(checks.into_iter().flatten());
         false
     }
-    /// Recompile and restart the worn bridge through the Repair path: the
+    /// Recompile and restart the worn bridge through the reinstall path: the
     /// upload resets a halted script, then it is saved by detach/reattach.
     /// Only the controller's silence alone counts; the query service is
     /// reinstalled once the simulator says it stopped, never at Movelock's cost.
@@ -543,7 +520,7 @@ impl Bridge {
         self.pending = None;
     }
     pub fn retry(&mut self, now: Instant) {
-        // Repair and the features that retry a failed bridge must not bring
+        // Movelock and the features that retry a failed bridge must not bring
         // back one the wearer turned off.
         if self.disabled {
             return;
@@ -968,7 +945,7 @@ impl Bridge {
         self.region = world.main_region;
         if self.refresh_inventory {
             // A timed-out mutation may have succeeded. Refetch before any
-            // creation so Repair cannot duplicate an unacknowledged copy.
+            // creation so a retry cannot duplicate an unacknowledged copy.
             let ids = [world.inventory.root, self.container, self.folder];
             world.inventory.mark_unread(ids);
             self.refresh_inventory = false;
@@ -1263,7 +1240,7 @@ impl Bridge {
         if self.error.is_some() && self.last_send.is_some_and(|last| now.duration_since(last) < MODE_RETRY_INTERVAL) {
             return;
         }
-        let enabled = prefs.bridge_lock();
+        let enabled = prefs.enabled;
         let mode = (enabled, seated);
         // Release / lock / seat transitions must not sit behind a slow HTTP
         // reply. A higher sequence supersedes the older command on the

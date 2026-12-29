@@ -2338,9 +2338,8 @@ impl World {
         self.agent.constrain_prediction(clipped, clipped != end);
     }
 
-    /// Native Movelock must not force Standing while either the simulator or
-    /// the drawn avatar is still coasting. Share the ordinary walk-stop speed;
-    /// airborne anchoring also waits for vertical flight motion to settle.
+    /// Whether our avatar still moves, on the simulator or as it is drawn, by
+    /// the speed a walk stops at: the AO keeps its walk while it coasts.
     pub fn own_motion_moving(&self) -> bool {
         let speed_squared = |v: Vec3| {
             if self.agent.flying {
@@ -10908,7 +10907,7 @@ mod motion_tests {
     }
 
     #[test]
-    fn native_movelock_motion_includes_server_travel_and_visual_settling() {
+    fn own_motion_includes_server_travel_and_visual_settling() {
         let (mut world, _, _) = arrived_fixture();
         world.agent.reset_motion();
         for speed in [3.2, 5.13, 15.0] {
@@ -10925,7 +10924,7 @@ mod motion_tests {
         world.agent.velocity = Vec3::Z * 2.0;
         assert!(!world.own_motion_moving(), "ground vertical corrections are not walking");
         world.agent.flying = true;
-        assert!(world.own_motion_moving(), "vertical flight must settle before airborne anchoring");
+        assert!(world.own_motion_moving(), "vertical flight counts");
         world.agent.velocity = Vec3::ZERO;
         assert!(!world.own_motion_moving());
     }

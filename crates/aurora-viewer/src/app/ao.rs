@@ -204,7 +204,6 @@ impl App {
     }
 
     pub(super) fn update_ao(&mut self, now: Instant) {
-        self.scene.ground_feet_native_stand = false;
         if self.world.teleporting || !self.world.movement_complete {
             return;
         }
@@ -216,13 +215,7 @@ impl App {
             .map_or((false, Uuid::nil()), |a| (a.enabled, a.selected));
         // (with Aurora's movement, the walk or the stop of the keys first)
         let raw = self.world.own_signals();
-        let anchor_hold = self.native_anchor.standing_since(self.world.agent.ground_sit);
-        // Preference/set changes release physics first. Retain the verified
-        // set until stand-up is acknowledged, including with the AO disabled.
-        let set = anchor_hold
-            .filter(|_| self.native_anchor.owns_sit())
-            .and(self.anchor_pose.as_ref().map(|(_, set)| set))
-            .or_else(|| self.ao_catalog.selected(selected));
+        let set = self.ao_catalog.selected(selected);
         let on_object = self
             .world
             .objects
@@ -234,8 +227,6 @@ impl App {
             raw,
             moving: self.world.own_motion_moving(),
             enabled,
-            anchor_hold: anchor_hold
-                .map(|start| crate::world::PlayingAnimation::from_signal(crate::ao::State::Standing.motion(), 0, start, None)),
             mouselook: self.camera.mouselook(),
             on_object,
             seat_animations: self.world.seat_has_animations(),
@@ -247,37 +238,17 @@ impl App {
             .prefetch(set.filter(|_| enabled), self.world.inventory.generation, |id| {
                 anims.get(id);
             });
-        let (pose, mut commands) = {
-            // The callbacks run sequentially. Borrow only around each streamer
-            // lookup; easing is queried only while an anchor handover is active.
-            let stream = std::cell::RefCell::new(&mut *anims);
-            self.ao_runtime.update_with_easing(
-                set,
-                frame,
-                now,
-                |id| stream.borrow_mut().get(id).is_some(),
-                |id| {
-                    stream
-                        .borrow_mut()
-                        .get(id)
-                        .and_then(|a| std::time::Duration::try_from_secs_f32(a.anim.ease_in.clamp(0.0, 60.0)).ok())
-                },
-                |len| ((Uuid::new_v4().as_u128() >> 64) as usize) % len.max(1),
-            )
-        };
+        let (pose, mut commands) = self.ao_runtime.update(
+            set,
+            frame,
+            now,
+            |id| anims.get(id).is_some(),
+            |len| ((Uuid::new_v4().as_u128() >> 64) as usize) % len.max(1),
+        );
         commands.extend(
             self.ao_runtime
                 .reconcile_loops(raw, now, |id| anims.get(id).is_some_and(|a| a.anim.loop_range().is_some())),
         );
-        // A simulator ground sit can render as the verified standing group.
-        // Only our owned anchor with its system sit actually masked qualifies;
-        // manual ground sits and chairs keep their ordinary seated treatment.
-        self.scene.ground_feet_native_stand = anchor_hold.is_some()
-            && self.native_anchor.owns_sit()
-            && self.world.agent.ground_sit
-            && !on_object
-            && self.ao_runtime.current == Some(crate::ao::State::Standing)
-            && !pose.iter().any(|a| a.id == crate::ao::State::GroundSit.motion());
         self.world.ao_pose = Some(pose);
         // After a teleport to another region the pose follows the AO at once,
         // but what it sends waits for that region's first list of our

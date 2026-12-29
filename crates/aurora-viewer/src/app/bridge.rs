@@ -44,7 +44,6 @@ impl App {
     }
 
     pub(super) fn release_bridge(&mut self) {
-        self.release_native_movelock();
         if let Some(command) = self.bridge_runtime.release() {
             self.send(command);
         }
@@ -63,7 +62,6 @@ impl App {
         if !self.demo {
             self.settings.save();
         }
-        self.update_native_movelock();
         self.update_bridge();
     }
     pub(super) fn update_bridge(&mut self) {
@@ -78,7 +76,6 @@ impl App {
             if self.ao_demo.is_none() {
                 crate::ao::demo::inventory_services(&mut self.world, true);
             }
-            self.movelock_ui.open = std::env::var_os("AURORA_DEMO_BRIDGE_QUERY").is_none();
             if std::env::var("AURORA_DEMO_BRIDGE_QUERY").is_ok_and(|m| m == "radar") {
                 crate::world::bridge::demo::seed_queries(&mut self.world);
                 self.panels.people = true;
@@ -86,29 +83,6 @@ impl App {
             }
             self.settings.bridge.entry(self.world.agent_id).or_default().enabled =
                 std::env::var("AURORA_DEMO_MOVELOCK").is_ok_and(|mode| mode != "off");
-            if std::env::var("AURORA_DEMO_MOVELOCK").is_ok_and(|mode| mode.starts_with("native")) {
-                self.settings.bridge.entry(self.world.agent_id).or_default().mode = crate::world::bridge::LockMode::NativeSit;
-                crate::ao::demo::assets(&mut self.scene);
-                crate::ao::demo::native_anchor_assets(&mut self.scene);
-                self.panels.chat = false;
-                self.panels.inventory = false;
-                self.panels.people = false;
-                crate::ui::widgets::place_floater(
-                    &self.egui_ctx,
-                    crate::ui::movelock::WINDOW,
-                    egui::pos2(60.0, 90.0),
-                    egui::vec2(470.0, 450.0),
-                );
-                let selected = crate::ao::demo::seed(&mut self.world.inventory, self.world.agent_id);
-                self.settings.ao.accounts.insert(
-                    self.world.agent_id,
-                    crate::ao::Account {
-                        selected,
-                        enabled: std::env::var("AURORA_DEMO_MOVELOCK").is_ok_and(|mode| mode != "native-missing"),
-                        ..Default::default()
-                    },
-                );
-            }
         }
         let online = self.in_world()
             && (!self.demo || std::env::var_os("AURORA_DEMO_MOVELOCK").is_some() || std::env::var_os("AURORA_DEMO_BRIDGE_QUERY").is_some());
@@ -117,10 +91,9 @@ impl App {
         }
         self.bridge_runtime.set_enabled(self.settings.use_bridge, Instant::now());
         let prefs = self.settings.bridge.entry(self.world.agent_id).or_default();
-        let effective = self.native_anchor.bridge_preferences(*prefs);
         let interrupted = self.net.stats.connectivity.interrupted();
         self.bridge_runtime
-            .update_in_world(&mut self.world, &effective, interrupted, Instant::now());
+            .update_in_world(&mut self.world, prefs, interrupted, Instant::now());
         self.egui_ctx
             .data_mut(|d| d.insert_temp(egui::Id::unique("movelock_requested"), prefs.enabled));
         if self.demo {
@@ -269,22 +242,10 @@ impl App {
         }
         true
     }
-    pub(super) fn movelock_window(&mut self, ctx: &egui::Context, p: &Palette) {
-        if std::mem::take(&mut self.toolbar_ui.movelock_options) {
-            ui::widgets::open_floater(ctx, ui::movelock::WINDOW, &mut self.movelock_ui.open);
-        }
-        let prefs = self.settings.bridge.entry(self.world.agent_id).or_default();
-        let fallback = prefs.enabled && prefs.mode == crate::world::bridge::LockMode::NativeSit && self.native_anchor.bridge_fallback();
-        let status = if prefs.enabled && prefs.mode == crate::world::bridge::LockMode::NativeSit {
-            if fallback {
-                aurora_i18n::tr!("movelock-sit-needs-stand")
-            } else {
-                self.native_anchor.status.label()
-            }
-        } else {
-            prefs.state()
-        };
-        let was_enabled = prefs.enabled;
+    /// What Movelock's toolbar button shows: lit while it is on, its tip with
+    /// the shortcut, the state and what keeps the bridge from working.
+    pub(super) fn show_movelock_state(&mut self) {
+        let prefs = self.settings.bridge.get(&self.world.agent_id).copied().unwrap_or_default();
         let shortcut = self
             .settings
             .keybinds
@@ -294,28 +255,12 @@ impl App {
             .map(|b| b.label())
             .collect::<Vec<_>>()
             .join(" / ");
+        let mut tip = format!("{} ({shortcut})\n{}", aurora_i18n::tr!("movelock-title"), prefs.state());
+        if let Some(reason) = self.bridge_runtime.error.as_deref().or(self.bridge_runtime.progress()) {
+            tip.push('\n');
+            tip.push_str(reason);
+        }
         self.toolbar_ui.movelock_active = prefs.enabled;
-        self.toolbar_ui.movelock_status = format!("{} ({shortcut})\n{status}", aurora_i18n::tr!("movelock-title"));
-        if prefs.enabled && prefs.indicator {
-            let label = if fallback {
-                aurora_i18n::tr!("movelock-short-ao")
-            } else if prefs.mode == crate::world::bridge::LockMode::NativeSit {
-                self.native_anchor.status.short_label()
-            } else {
-                aurora_i18n::tr!("movelock-short-on")
-            };
-            self.movelock_ui.indicator(ctx, p, label, status);
-        }
-        let diagnostic = (prefs.mode == crate::world::bridge::LockMode::Bridge || fallback)
-            .then(|| self.bridge_runtime.error.as_deref().or(self.bridge_runtime.progress()))
-            .flatten();
-        let (changed, repair) = self.movelock_ui.show(ctx, p, prefs, status, diagnostic, &shortcut);
-        if repair || (prefs.enabled && !was_enabled && self.bridge_runtime.error.is_some()) {
-            // Repair preserves the requested mode.
-            self.bridge_runtime.retry(Instant::now());
-        }
-        if changed && !self.demo {
-            self.settings.save();
-        }
+        self.toolbar_ui.movelock_status = tip;
     }
 }

@@ -31,11 +31,9 @@ pub(crate) struct Frame {
     pub to_world: Mat4,
     pub contact: Option<Vec4>,
     pub velocity_z: f32,
-    /// Our confirmed native ground-sit anchor is drawn with a verified stand.
-    pub standing_anchor: bool,
 }
 
-pub(super) fn unplanted(id: Uuid, standing_anchor: bool) -> bool {
+pub(super) fn unplanted(id: Uuid) -> bool {
     [
         State::Sitting,
         State::GroundSit,
@@ -48,7 +46,7 @@ pub(super) fn unplanted(id: Uuid, standing_anchor: bool) -> bool {
         State::Hovering,
     ]
     .iter()
-    .any(|state| state.motion() == id && (!standing_anchor || matches!(*state, State::Sitting | State::GroundSit)))
+    .any(|state| state.motion() == id)
 }
 
 pub(super) fn supported(id: Uuid) -> bool {

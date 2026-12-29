@@ -305,11 +305,13 @@ fn toolbar_build_buttons_have_short_labels() {
 /// command's of the catalogue.
 #[test]
 fn toolbar_menu_commands_have_icons_of_their_own() {
-    for id in ["movelock_options", "build_land"] {
-        let icon = catalogue::find(id).expect("menu command").icon;
-        let others: Vec<_> = COMMANDS.iter().filter(|c| c.id != id && c.icon == icon).map(|c| c.id).collect();
-        assert!(others.is_empty(), "{id}'s {icon} is also {others:?}'s");
-    }
+    let icon = catalogue::find("build_land").expect("menu command").icon;
+    let others: Vec<_> = COMMANDS
+        .iter()
+        .filter(|c| c.id != "build_land" && c.icon == icon)
+        .map(|c| c.id)
+        .collect();
+    assert!(others.is_empty(), "build_land's {icon} is also {others:?}'s");
 }
 
 /// Build - Edit saved with its former icon takes the build window's

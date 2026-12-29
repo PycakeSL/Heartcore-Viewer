@@ -18,8 +18,6 @@
 //! AOEngine / AOSet (Firestorm indra/newview/aoengine.cpp, aoset.cpp,
 //! originally LGPL 2.1). Inventory links keep the original animations intact.
 
-pub mod anchor;
-mod anchor_blend;
 pub mod bootstrap;
 pub mod demo;
 pub mod inventory;
