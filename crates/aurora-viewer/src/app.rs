@@ -1755,14 +1755,6 @@ fn apply_test_overrides(settings: &mut Settings) {
     if let Ok(v) = std::env::var("AURORA_CAMERA_LIMITS") {
         settings.camera.disable_constraints = v == "0";
     }
-    if let Ok(v) = std::env::var("AURORA_NORMAL_PRECISION") {
-        match v.as_str() {
-            "auto" => settings.normal_precision = crate::settings::NORMAL_PRECISION_AUTO,
-            "standard" => settings.normal_precision = crate::settings::NORMAL_PRECISION_STANDARD,
-            "high" => settings.normal_precision = crate::settings::NORMAL_PRECISION_HIGH,
-            other => log::warn!("AURORA_NORMAL_PRECISION: unknown value {other:?} (auto, standard or high)"),
-        }
-    }
     if let Ok(v) = std::env::var("AURORA_OCCLUSION") {
         settings.occlusion_culling = v != "0";
     }
@@ -1978,9 +1970,6 @@ impl App {
         scene.draw_distance = settings.draw_distance;
         scene.lod_factor = settings.lod_factor;
         scene.pbr_enabled = settings.pbr_enabled;
-        scene.lod_repair = settings.lod_repair;
-        scene.lod_lighten = settings.lod_lighten;
-        scene.worn_near = settings.lod_worn_near();
         scene.tree_lod_factor = settings.tree_lod_factor;
         scene.surface_protection = settings.surface_protection();
         Ok(Box::new(App {
@@ -10464,7 +10453,6 @@ impl App {
             // outfit restore at login (queues the COF fetch below)
             self.world.update_outfit(Instant::now());
             // copies of the worn objects on their way (world/avatar_cache)
-            self.world.avatar_cache.set_enabled(self.settings.avatar_cache);
             self.world.update_avatar_cache(Instant::now());
             // a new account's outfit
             if let Some(outfit) = self.world.outfit.take_initial_outfit() {
@@ -10903,7 +10891,7 @@ impl App {
             self.step_draw_distance();
             let wanted = self.settings.draw_stepping.map_or(self.settings.draw_distance, |s| s.user);
             self.world.set_reach_for_draw_distance(wanted);
-            self.scene.edge_fade.on = crate::scene::edge_fade::on(self.settings.object_fade);
+            self.scene.edge_fade.on = crate::scene::edge_fade::on();
             self.scene.draw_distance = if self.demo {
                 crate::demo::edge_fade::distance(self.settings.draw_distance)
             } else {
@@ -10917,10 +10905,9 @@ impl App {
             };
             self.scene.lod_factor = self.settings.lod_factor;
             self.scene.set_pbr_enabled(&mut self.world, self.settings.pbr_enabled);
-            let (repair, lighten) =
-                crate::demo::lod_repair::options(self.frame_count).unwrap_or((self.settings.lod_repair, self.settings.lod_lighten));
+            let (repair, lighten) = crate::demo::lod_repair::options(self.frame_count).unwrap_or((false, true));
             self.scene
-                .set_lod_options(&mut self.world, repair, lighten, self.settings.lod_worn_near());
+                .set_lod_options(&mut self.world, repair, lighten, Some(crate::scene::WORN_NEAR));
             self.scene.screen_height = lod_height as f32;
             self.scene.tree_lod_factor = self.settings.tree_lod_factor;
             self.scene.surface_protection = self.settings.surface_protection();
@@ -10964,11 +10951,7 @@ impl App {
             // behind a loading or teleport screen, whose frames show nothing
             let covered = matches!(self.screen, Screen::Loading { .. }) || self.tp_overlay.as_ref().is_some_and(|o| o.end.is_none());
             self.scene.sync_budget = if covered { Duration::from_millis(8) } else { results_budget };
-            let adaptive = crate::scene::texture_loading::enabled(
-                self.settings.adaptive_texture_loading,
-                self.modest_texture_hardware,
-                self.settings.max_texture_resolution,
-            );
+            let adaptive = crate::scene::texture_loading::enabled(self.modest_texture_hardware, self.settings.max_texture_resolution);
             self.scene.held_at = hold.map(|h| h.at);
             let focus = self.camera.focus_object_id().and_then(|id| self.world.objects.index_of_uuid(&id));
             self.scene.set_geometry_policy(
@@ -11019,7 +11002,6 @@ impl App {
                 log::info!("demo animation edit: {} frozen skeletons", self.scene.paused_skeletons.len());
             }
             // poses first: attachments follow their bone in the same frame
-            self.scene.textures.set_scene_priority(self.settings.prioritize_world_textures);
             let completed = self.scene.update_poses(&mut self.world, self.camera.position, world_frame);
             self.scene.update_auto_hover(
                 &mut self.world,
@@ -11361,12 +11343,11 @@ impl App {
             let covered = matches!(self.screen, Screen::Loading { .. }) || self.tp_overlay.as_ref().is_some_and(|o| o.end.is_none());
             self.scene.update_rez(&mut gfx.renderer, &self.world, &cull, covered, effects_now());
             let t_part = self.scene.parts.lap(Part::ExtrasRez, t_part);
-            // smooth changes of level of detail (Preferences › Graphics;
-            // AURORA_LOD_FADE=0|1 overrides it): the fades that are over
+            // smooth changes of level of detail (none with
+            // AURORA_LOD_FADE=0): the fades that are over
             // give their old level back, on the shaders' clock
-            static LOD_FADE_ENV: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
-            let lod_fade_env = *LOD_FADE_ENV.get_or_init(|| std::env::var("AURORA_LOD_FADE").ok().map(|v| v.trim() != "0"));
-            self.scene.lod_fade.enabled = lod_fade_env.unwrap_or(self.settings.smooth_lod);
+            static LOD_FADE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            self.scene.lod_fade.enabled = *LOD_FADE.get_or_init(|| std::env::var("AURORA_LOD_FADE").map_or(true, |v| v.trim() != "0"));
             self.scene.update_lod_fades(&mut gfx.renderer, effects_now());
             let t_part = self.scene.parts.lap(Part::ExtrasLodFades, t_part);
             // the demo avatars have no real bakes: no clouds offline unless
@@ -11754,11 +11735,7 @@ impl App {
             self.world.cloud_scroll.x.rem_euclid(1024.0),
             self.world.cloud_scroll.y.rem_euclid(1024.0),
         );
-        let mut env = Environment::from_eep(&sky_frame, &water_frame, self.world.cloud_scroll, self.settings.draw_distance)
-            .with_colored_ambient(
-                &sky_frame,
-                crate::world::env::colored_ambient_now(self.settings.colored_sky_ambient),
-            );
+        let mut env = Environment::from_eep(&sky_frame, &water_frame, self.world.cloud_scroll, self.settings.draw_distance);
         if let Some(sun) = self.demo.then(crate::demo::sun_override).flatten() {
             env.sun_dir = sun;
         }
@@ -12440,7 +12417,7 @@ impl App {
                 .refresh_selection_face_counts(&self.world, |id| self.scene.meshes.face_count(id));
         }
         let mut actions = UiActions::default();
-        let presentation = gfx.renderer.presentation();
+        let vsync = gfx.renderer.vsync();
         self.frame_profile.lap(Lap::UiPrep);
         self.report_abuse_capture(&mut gfx.renderer);
         // Control is Command for key events on macOS. Leave pointer
@@ -12792,8 +12769,8 @@ impl App {
             crate::crash::update(&self.skin.theme, &self.settings);
             self.net
                 .set_agent_language(aurora_i18n::grid_language(), self.settings.language_is_public);
-            if self.settings.presentation() != presentation {
-                gfx.renderer.set_presentation(self.settings.presentation());
+            if self.settings.vsync != vsync {
+                gfx.renderer.set_vsync(self.settings.vsync);
             }
             // a new colour blindness, contrast, glass or interface colour:
             // the palette again, at once
@@ -15015,10 +14992,9 @@ impl App {
         let screen_hz = self.screen_rate.hz();
         self.frame_profile.settings(|| {
             format!(
-                "{width}x{height} vsync={} direct={} present={present} screen_hz={screen_hz:.0} fps_cap={} draw_distance={:.0} lod_factor={:.2} \
+                "{width}x{height} vsync={} present={present} screen_hz={screen_hz:.0} fps_cap={} draw_distance={:.0} lod_factor={:.2} \
                  max_avatars={} shadows={} shadow_quality={} probes={} probe_refresh={} mirrors={} pbr_enabled={} {:?}",
                 s.vsync,
-                s.direct_present,
                 if s.fps_cap { s.fps_limit } else { 0 },
                 s.draw_distance,
                 s.lod_factor,

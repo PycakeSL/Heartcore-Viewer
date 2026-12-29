@@ -75,10 +75,9 @@ impl App {
         // (the device takes a second queue for frame generation's presents
         // only while it is on)
         aurora_render::set_fsr_fg_wanted(self.settings.fsr_fg);
-        let presentation = self.settings.presentation();
         // AURORA_DEMO_CRASH=start-hang: a start that never shows its window
         crate::crash::demo_start_hang();
-        let renderer = Renderer::new(window.clone(), size.width, size.height, presentation, &gpu, |info| {
+        let renderer = Renderer::new(window.clone(), size.width, size.height, self.settings.vsync, &gpu, |info| {
             self.first_graphics_level(info);
             self.photo_render_settings()
         })?;
@@ -149,7 +148,6 @@ impl App {
         self.options_ui.ray_tracing = renderer.info.ray_tracing;
         self.options_ui.metalfx = renderer.info.metalfx;
         self.options_ui.metalfx_fg = renderer.info.metalfx_fg;
-        self.options_ui.direct_present = renderer.info.direct_present;
     }
 
     pub(super) fn egui_state_for(&self, window: &Window, renderer: &Renderer) -> egui_winit::State {

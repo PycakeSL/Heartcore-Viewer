@@ -490,12 +490,11 @@ enum DecodeAttempt {
 
 /// The same asset can cover an attachment and a wall. Keep the last complete
 /// visibility pass alongside the current one so their order in the parallel
-/// cull cannot make a shared texture wait behind the scenery.
+/// cull cannot make a shared texture pass for the resident's alone.
 #[derive(Default)]
 struct TextureUsers {
     current: u8,
     previous: u8,
-    waiting: Option<Instant>,
 }
 
 impl TextureUsers {
@@ -503,7 +502,6 @@ impl TextureUsers {
     const REMOTE: u8 = 2;
     const SCENERY_FACE: u8 = 4;
     const PREVIEW: u8 = 8;
-    const AGE: Duration = Duration::from_secs(5);
 
     fn finish_pass(&mut self) {
         self.previous = std::mem::take(&mut self.current);
@@ -723,7 +721,7 @@ impl Entry {
     /// The reference viewers bias ordinary textures. Aurora also budgets
     /// the other residents' bakes, which can fill a small card on their own.
     /// A shared map follows the scenery, even if a resident needs it too.
-    fn apply_recovery(&mut self, stage: Recovery, reserve: bool) {
+    fn apply_recovery(&mut self, stage: Recovery) {
         if stage == Recovery::Normal || !self.allows_recovery_limit() {
             return;
         }
@@ -731,9 +729,6 @@ impl Entry {
         let remote = self.users.remote_only(matches!(self.source, TexSource::Bake { .. }));
         let mut side = if stage == Recovery::Reclaim { 128 } else { 256 };
         if remote || visible == 0 {
-            side /= 2;
-        }
-        if reserve && remote {
             side /= 2;
         }
         self.loading_limit = Some(self.loading_limit.unwrap_or(side).min(side));
@@ -751,41 +746,6 @@ impl Entry {
             return want;
         };
         texture_cache::limited_discard(want, w, h, self.info.map_or(5, |i| i.levels), limit)
-    }
-
-    /// Weight only the queue rank. Never change which levels to fetch or
-    /// keep. Missing pixels still outrank refinements, and waiting avatars
-    /// regain part of their rank even in a long arrival.
-    fn update_priority(&mut self, enabled: bool, now: Instant) {
-        if enabled
-            && self.refs > 0
-            && !self.urgent
-            && !self.boosted
-            && !self.keep_pixels
-            && self.fixed_px == 0.0
-            && self.users.remote_only(matches!(self.source, TexSource::Bake { .. }))
-            && self.needs_decode(self.want)
-        {
-            self.users.waiting.get_or_insert(now);
-        } else {
-            self.users.waiting = None;
-        }
-    }
-
-    fn priority_pixels(&self, px: f32, now: Instant) -> f32 {
-        match self.users.waiting {
-            None => px,
-            Some(start) if now.saturating_duration_since(start) >= TextureUsers::AGE => px * 0.5,
-            Some(_) => px * 0.25,
-        }
-    }
-
-    fn cache_rank(&self) -> f32 {
-        if self.users.waiting.is_some() {
-            self.priority_pixels(self.px_now(), Instant::now())
-        } else {
-            self.px_now()
-        }
     }
 
     fn needs_sculpt_pixels(&self) -> bool {
@@ -1003,9 +963,6 @@ struct PendingUpload {
     alpha_channel: bool,
     pick_mask: Option<PickMask>,
     priority: UploadPriority,
-    /// Original rank, so changing the option or ageing a queued upload
-    /// does not apply the discount a second time.
-    original_pixels: f32,
     /// `Entry::epoch` when it was decoded: one decoded before a refresh is
     /// dropped.
     epoch: u32,
@@ -1099,7 +1056,7 @@ impl CacheRead {
             blocks,
             ordinary,
             first: e.decoded.is_none(),
-            pixels: if ordinary { e.cache_rank() } else { 0.0 },
+            pixels: if ordinary { e.px_now() } else { 0.0 },
         }
     }
 
@@ -1217,7 +1174,7 @@ impl WaitingReads {
                 r.ordinary = false;
                 continue;
             }
-            let pixels = if e.refs == 0 { 0.0 } else { e.cache_rank() };
+            let pixels = if e.refs == 0 { 0.0 } else { e.px_now() };
             if allow_upgrade && pixels > 0.0 && (pixels > r.pixels || relaxed || e.want < r.want) {
                 // Use exactly the first-read level we would have selected
                 // had the object been placed before the batch was queued.
@@ -1375,19 +1332,6 @@ struct PendingUploads {
 }
 
 impl PendingUploads {
-    fn rerank(&mut self, entries: &HashMap<Uuid, Entry>, now: Instant) {
-        if self.heap.is_empty() && self.unready.is_empty() {
-            return;
-        }
-        let mut queued = std::mem::take(&mut self.heap).into_vec();
-        for upload in queued.iter_mut().chain(&mut self.unready) {
-            if let Some(e) = entries.get(&upload.id) {
-                upload.priority.pixels = e.priority_pixels(upload.original_pixels, now);
-            }
-        }
-        self.heap = BinaryHeap::from(queued);
-    }
-
     fn len(&self) -> usize {
         self.heap.len() + self.unready.len()
     }
@@ -1836,10 +1780,6 @@ pub struct TextureStreamer {
     max_resolution: u32,
     pub(super) adaptive: super::texture_loading::Adaptive,
     foreground: Foreground,
-    /// Visible scenery still waiting for its first pixels at the last pass.
-    pending_scenery: usize,
-    reserve: u64,
-    scene_priority: bool,
     /// Textures in view still loading, from the last pass.
     pending_in_view: usize,
     /// Passes of `recompute_wants` so far (a photo waits for one after the
@@ -2321,9 +2261,6 @@ impl TextureStreamer {
             max_resolution: crate::settings::MAX_TEXTURE_RESOLUTION,
             adaptive: Default::default(),
             foreground: Foreground::default(),
-            pending_scenery: 0,
-            reserve: 0,
-            scene_priority: false,
             pending_in_view: 0,
             wants_passes: 0,
             wants_dropped: false,
@@ -2576,9 +2513,6 @@ impl TextureStreamer {
     /// After any change to an entry: its states in the counters, and its
     /// place on the list of `update` when it has work.
     fn settle(todo: &mut Vec<Uuid>, counts: &mut Counts, id: Uuid, e: &mut Entry) {
-        if e.users.waiting.is_some() && (e.refs == 0 || !e.needs_decode(e.want)) {
-            e.users.waiting = None;
-        }
         let bits = e.count_bits();
         if bits != e.counted {
             counts.change(e.counted, bits);
@@ -2706,36 +2640,16 @@ impl TextureStreamer {
     }
 
     /// Rank of a texture's download: its lane, then its size on screen.
-    fn rank(e: &Entry, now: Instant) -> (Lane, f32) {
+    fn rank(e: &Entry) -> (Lane, f32) {
         if e.urgent {
             (Lane::Urgent, fetch_priority::urgent::OWN)
         } else {
-            (
-                Lane::Bulk,
-                fetch_priority::texture(e.priority_pixels(e.px_now(), now), e.decoded.is_some()),
-            )
+            (Lane::Bulk, fetch_priority::texture(e.px_now(), e.decoded.is_some()))
         }
     }
 
-    /// Reorder work already waiting, without restarting a request or
-    /// changing the size or contents of an upload.
-    pub fn set_scene_priority(&mut self, enabled: bool) {
-        if self.scene_priority == enabled {
-            return;
-        }
-        self.scene_priority = enabled;
-        let now = Instant::now();
-        for e in self.entries.values_mut() {
-            e.update_priority(enabled, now);
-            if e.fetching && !e.urgent && e.fetch_key != 0 && !e.cancelled && e.refs > 0 {
-                Self::rerank_fetch(e, now, &mut self.moved);
-            }
-        }
-        self.uploads.rerank(&self.entries, now);
-    }
-
-    fn rerank_fetch(e: &mut Entry, now: Instant, moved: &mut Vec<(u64, f32)>) {
-        let (_, rank) = Self::rank(e, now);
+    fn rerank_fetch(e: &mut Entry, moved: &mut Vec<(u64, f32)>) {
+        let (_, rank) = Self::rank(e);
         if fetch_priority::changed(e.sent, rank) {
             e.sent = rank;
             moved.push((e.fetch_key, rank));
@@ -2784,8 +2698,6 @@ impl TextureStreamer {
         // their staged data is in the old device's pool
         self.uploads = Default::default();
         self.foreground = Foreground::default();
-        self.reserve = 0;
-        self.pending_scenery = 0;
         self.alpha_by_slot = builtin_alpha();
         self.alpha_channel_by_slot.clear();
         self.alpha_changes.clear();
@@ -3317,7 +3229,6 @@ impl TextureStreamer {
     pub fn want_sculpt(&mut self, id: &Uuid) {
         if let Some(e) = self.entries.get_mut(id) {
             e.keep_pixels = true;
-            e.users.waiting = None;
             e.loading_limit = None;
             e.want = 0;
             e.need_px = e.need_px.max(4096.0);
@@ -3435,7 +3346,6 @@ impl TextureStreamer {
         let _ = self.acquire(renderer, id, TexSource::Asset);
         if let Some(e) = self.entries.get_mut(&id) {
             e.urgent = true;
-            e.users.waiting = None;
         }
         false
     }
@@ -3586,19 +3496,14 @@ impl TextureStreamer {
     #[inline]
     fn note_visible_usage(&mut self, id: &Uuid, px: f32, user: u8) {
         let Some(e) = self.entries.get_mut(id) else { return };
-        let first = e.users.current == 0;
         e.users.current |= user;
-        let shared = user != TextureUsers::REMOTE && e.users.waiting.take().is_some();
-        if first && user == TextureUsers::REMOTE && self.scene_priority && e.users.waiting.is_none() {
-            e.update_priority(true, Instant::now());
-        }
-        if px <= e.need_px && !shared {
+        if px <= e.need_px {
             return;
         }
-        e.need_px = e.need_px.max(px);
+        e.need_px = px;
         // A turn can reveal a grey face whose first request is still
         // waiting at the back of the HTTP queue. Raise its rank with
-        // the new size or shared use without waiting another 30 frames.
+        // the new size without waiting another 30 frames.
         // Drops still need the complete usage pass over all its faces.
         if e.fetching
             && self.promote_visible
@@ -3609,7 +3514,7 @@ impl TextureStreamer {
             && e.refs > 0
             && !e.keep_pixels
         {
-            let (_, rank) = Self::rank(e, Instant::now());
+            let (_, rank) = Self::rank(e);
             if rank > e.sent && fetch_priority::changed(e.sent, rank) {
                 e.sent = rank;
                 self.moved.push((e.fetch_key, rank));
@@ -3635,10 +3540,7 @@ impl TextureStreamer {
 
     pub(super) fn log_loading_sample(&self) {
         let [[world, all_world], [remote, all_remote]] = self.loading_sample();
-        log::info!(
-            "first pixels: scenery={world}/{all_world} other_avatars={remote}/{all_remote} scenery_priority={}",
-            self.scene_priority,
-        );
+        log::info!("first pixels: scenery={world}/{all_world} other_avatars={remote}/{all_remote}");
     }
 
     /// A face of another resident or what they wear, including a texture
@@ -3656,7 +3558,6 @@ impl TextureStreamer {
         if let Some(e) = self.entries.get_mut(id) {
             e.boosted = true;
             e.users.current |= TextureUsers::SCENE | TextureUsers::PREVIEW;
-            e.users.waiting = None;
             e.loading_limit = None;
             if px > e.need_px {
                 e.need_px = px;
@@ -3686,7 +3587,6 @@ impl TextureStreamer {
             && px > e.fixed_px
         {
             e.fixed_px = px;
-            e.users.waiting = None;
             e.loading_limit = None;
         }
     }
@@ -3733,7 +3633,6 @@ impl TextureStreamer {
     }
 
     fn recompute_wants_with(&mut self, decay: bool) {
-        let now = Instant::now();
         let step = self.pressure.step();
         // (the 3D drawing paused behind, or gaming mode: nothing is drawn,
         // every texture down to its last level at once rather than as its
@@ -3767,7 +3666,6 @@ impl TextureStreamer {
         reductions.clear();
         let mut bytes_below = 0;
         let mut pending = 0;
-        let mut pending_scenery = 0;
         let stage = self.foreground.stage;
         for (id, e) in entries.iter_mut() {
             if decay {
@@ -3789,12 +3687,9 @@ impl TextureStreamer {
             let in_view = e.need_px > 0.0 || e.fixed_px > 0.0;
             e.set_loading_limit(self.adaptive.limit_for(id).filter(|_| !ui_wanted.contains(id)));
             if !ui_wanted.contains(id) && !legacy_bump_entries.contains_key(id) {
-                e.apply_recovery(stage, self.reserve > 0);
+                e.apply_recovery(stage);
             }
             e.want = e.loading_discard(want);
-            if self.scene_priority {
-                e.update_priority(true, now);
-            }
             // (still on its way: there is somewhere to download it from, or
             // what is held of it has more to give)
             let reachable =
@@ -3810,9 +3705,6 @@ impl TextureStreamer {
                 && reachable
             {
                 pending += 1;
-                if e.decoded.is_none() && (e.users.current | e.users.previous) & TextureUsers::SCENERY_FACE != 0 {
-                    pending_scenery += 1;
-                }
             }
             e.seen_px = e.fixed_px.max(e.capped(e.need_px / dropped.0));
             // Lowered to the maximum resolution, under memory pressure or
@@ -3888,7 +3780,7 @@ impl TextureStreamer {
                     dropped_fetches.push(e.fetch_key);
                     e.cancelled = true;
                 } else {
-                    Self::rerank_fetch(e, now, moved);
+                    Self::rerank_fetch(e, moved);
                 }
             }
             // decay so textures that shrank on screen can be lowered later
@@ -3902,20 +3794,16 @@ impl TextureStreamer {
             // (a finer level wanted: `update` hears of it)
             Self::settle(todo, counts, *id, e);
         }
-        if self.scene_priority {
-            self.uploads.rerank(entries, now);
-        }
         // (memory comes back soonest from the largest; the id settles ties,
         // the table has no order of its own)
         if stage == Recovery::Normal {
             reductions.make_contiguous().sort_unstable_by_key(|r| (r.held, r.id));
         } else {
-            // Pop the least visible layers first. Among visible ones keep
-            // the scenery longest while it still needs its first pixels.
+            // Pop the least visible layers first.
             reductions.make_contiguous().sort_by_cached_key(|r| {
                 let users = &entries[&r.id].users;
                 let seen = users.current | users.previous;
-                (seen == 0, self.reserve > 0 && seen & TextureUsers::SCENERY_FACE == 0, r.held, r.id)
+                (seen == 0, r.held, r.id)
             });
         }
         // Keep smaller fallbacks until enough copies actually have a layer.
@@ -3930,7 +3818,6 @@ impl TextureStreamer {
         }
         self.bytes_below = bytes_below;
         self.pending_in_view = pending;
-        self.pending_scenery = pending_scenery;
         self.wants_passes += 1;
         self.passes_at_step = self.passes_at_step.saturating_add(1);
     }
@@ -4038,8 +3925,6 @@ impl TextureStreamer {
             demo_source,
             adaptive,
             foreground,
-            reserve,
-            scene_priority,
             todo,
             counts,
             forgotten,
@@ -4083,9 +3968,6 @@ impl TextureStreamer {
                 if e.retry_at.is_some_and(|t| now < t) {
                     return;
                 }
-                if *scene_priority {
-                    e.update_priority(true, now);
-                }
                 // 1. disk cache
                 // (a texture whose pixels are kept, or copied for the
                 // interface, needs a decode: the transcoded cache has blocks)
@@ -4093,7 +3975,7 @@ impl TextureStreamer {
                 if e.cache_state == 0 && e.seen_px <= 0.0 {
                     e.set_loading_limit(adaptive.limit_for(&id).filter(|_| !ui_wanted.contains(&id)));
                     if !ui_wanted.contains(&id) && !legacy_bump_entries.contains_key(&id) {
-                        e.apply_recovery(foreground.stage, *reserve > 0);
+                        e.apply_recovery(foreground.stage);
                     }
                 }
                 // It may have been acquired again while its old files are
@@ -4200,7 +4082,7 @@ impl TextureStreamer {
                         // (given a slot below, once every texture was seen)
                         let rank = UploadPriority {
                             first: e.decoded.is_none(),
-                            pixels: e.priority_pixels(e.px_now(), now),
+                            pixels: e.px_now(),
                             seq: to_decode.len() as u64,
                         };
                         to_decode.push((rank, id, discard));
@@ -4225,7 +4107,7 @@ impl TextureStreamer {
                     e.asked_at = Some(now);
                     load.first_blind += u64::from(e.px_now() <= 0.0);
                 }
-                let (lane, priority) = Self::rank(e, now);
+                let (lane, priority) = Self::rank(e);
                 e.sent = priority;
                 by_fetch_key.insert(key, id);
                 fetcher.request(FetchRequest {
@@ -4636,12 +4518,7 @@ impl TextureStreamer {
                     e.sculpt = sculpt;
                     self.generation += 1;
                 }
-                let original_pixels = e.capped(e.need_px).max(e.fixed_px);
-                let pixels = if self.scene_priority {
-                    e.priority_pixels(original_pixels, Instant::now())
-                } else {
-                    original_pixels
-                };
+                let pixels = e.capped(e.need_px).max(e.fixed_px);
                 self.uploads.push(
                     PendingUpload {
                         id,
@@ -4652,7 +4529,6 @@ impl TextureStreamer {
                         alpha_channel,
                         pick_mask,
                         priority: UploadPriority::default(),
-                        original_pixels,
                         epoch: e.epoch,
                         derived: self.legacy_bump_entries.contains_key(&id),
                         #[cfg(test)]
@@ -4955,7 +4831,7 @@ impl TextureStreamer {
                 && !u.derived
             {
                 e.set_loading_limit(self.adaptive.limit_for(&u.id));
-                e.apply_recovery(self.foreground.stage, self.reserve > 0);
+                e.apply_recovery(self.foreground.stage);
                 if let Some(side) = e.loading_limit {
                     u.fit_memory(
                         side,
@@ -5237,7 +5113,7 @@ impl TextureStreamer {
                 // smaller page is in flight. Drop the old cap before applying
                 // the current users' limit, preserving the original detail floor.
                 e.set_loading_limit(self.adaptive.limit_for(&id));
-                e.apply_recovery(self.foreground.stage, self.reserve > 0);
+                e.apply_recovery(self.foreground.stage);
                 let Some((w, h)) = full_size(e) else { continue };
                 let (_, current) = wanted(
                     w.max(h) as f32,
@@ -5423,8 +5299,6 @@ impl TextureStreamer {
             log::info!("texture memory: the window is in front again, textures load as before");
         }
         let enabled = self.adaptive.enabled && !away;
-        let reserve = Foreground::reserve(target, enabled && self.scene_priority && self.pending_scenery > 0);
-        let target = target.saturating_sub(reserve);
         let previous = self.foreground.stage;
         let failures = renderer.textures.page_failures();
         let below = texture_budget::below_estimate(self.bytes_below, used, live);
@@ -5441,14 +5315,10 @@ impl TextureStreamer {
                 uploads: self.uploads.len(),
             },
         );
-        let changed = stage != previous || (reserve > 0) != (self.reserve > 0);
-        self.reserve = reserve;
         renderer.textures.set_recovery_target((stage != Recovery::Normal).then_some(target));
-        if changed {
+        if stage != previous {
             log::info!(
-                "texture recovery: stage={stage:?} reserve_mb={} scenery_wait={} pending={} page_failures={failures} pages_mb={} target_mb={}",
-                reserve >> 20,
-                self.pending_scenery,
+                "texture recovery: stage={stage:?} pending={} page_failures={failures} pages_mb={} target_mb={}",
                 self.uploads.len(),
                 used >> 20,
                 target >> 20
@@ -5494,10 +5364,10 @@ impl TextureStreamer {
         // until the window is in front, and a game starting under gaming
         // mode can push the viewer past the budget for a moment)
         self.stats.stepped_back = texture_budget::stepped_back(self.pressure.held(), crowded, self.stepped_back, self.minimized);
-        if step != before || changed {
+        if step != before || stage != previous {
             renderer.textures.set_eager_compaction(step > 0 || stage != Recovery::Normal);
         }
-        if changed && !away {
+        if stage != previous && !away {
             // A whole visibility pass takes 30 frames. Reuse its sizes
             // immediately without ageing them or losing shared-map usage.
             self.recompute_wants_frozen();
@@ -8129,17 +7999,6 @@ mod tests {
         assert_eq!(s.moved[1], (1, fetch_priority::texture(256.0, false)));
         s.note_usage(&id(1), 16.0);
         assert_eq!(s.moved.len(), 2);
-        let mut s = pressed(0, vec![(1, waiting(1))]);
-        s.promote_visible = true;
-        s.set_scene_priority(true);
-        s.note_remote_usage(&id(1), 2048.0);
-        assert_eq!(s.moved, [(1, fetch_priority::texture(512.0, false))]);
-        assert_eq!(CacheRead::new(id(1), 0, true, &s.entries[&id(1)]).pixels, 512.0);
-        // A smaller wall shares the map. Promote it even though the
-        // resident was already asking for more pixels.
-        s.note_scenery_usage(&id(1), 128.0);
-        assert_eq!(s.moved[1], (1, fetch_priority::texture(2048.0, false)));
-        assert_eq!(CacheRead::new(id(1), 0, true, &s.entries[&id(1)]).pixels, 2048.0);
     }
 
     #[test]
@@ -8153,82 +8012,6 @@ mod tests {
         s.note_remote_usage(&id(2), 64.0);
         s.note_usage(&id(3), 64.0);
         assert_eq!(s.loading_sample(), [[1, 1], [0, 1]]);
-    }
-
-    #[test]
-    fn scene_priority_reorders_queued_bakes_and_uploads_without_changing_demand() {
-        let mut bake = entry(None, 800.0);
-        bake.source = TexSource::Bake { url: String::new() };
-        bake.fetching = true;
-        bake.fetch_key = 19;
-        bake.sent = fetch_priority::texture(800.0, false);
-        let mut s = pressed(0, vec![(1, entry(None, 0.0)), (2, entry(None, 0.0)), (3, bake)]);
-        let decoded = |n| texture_result(id(n), 0, vec![(1, 1, vec![255; 4])], (AlphaKind::Opaque, false), None, None);
-        // A larger worn texture is already waiting when the wall arrives.
-        s.note_remote_usage(&id(1), 800.0);
-        s.on_job(decoded(1));
-        s.note_scenery_usage(&id(2), 600.0);
-        s.on_job(decoded(2));
-        let first = |s: &TextureStreamer| s.uploads.heap.peek().unwrap().id;
-        assert_eq!(first(&s), id(1));
-        let bytes = TextureStreamer::bytes_needed(&s.entries[&id(1)]);
-        s.set_scene_priority(true);
-        assert_eq!(first(&s), id(2));
-        assert_eq!(s.moved, [(19, fetch_priority::texture(200.0, false))]);
-        let worn = &s.entries[&id(1)];
-        assert_eq!(TextureStreamer::bytes_needed(worn), bytes);
-        let start = worn.users.waiting.unwrap();
-        let later = start + TextureUsers::AGE;
-        assert_eq!(worn.priority_pixels(worn.px_now(), start), 200.0);
-        assert_eq!(worn.priority_pixels(worn.px_now(), later), 400.0);
-        assert!(TextureStreamer::rank(worn, start).1 > fetch_priority::texture(2048.0, true));
-        s.uploads.rerank(&s.entries, later);
-        assert_eq!(first(&s), id(2));
-        assert_eq!(s.uploads.heap.iter().find(|u| u.id == id(1)).unwrap().priority.pixels, 400.0);
-        s.set_scene_priority(false);
-        assert_eq!(first(&s), id(1));
-        assert_eq!(s.moved.last(), Some(&(19, fetch_priority::texture(800.0, false))));
-        assert_eq!(s.uploads.heap.peek().unwrap().priority.pixels, 800.0);
-    }
-
-    #[test]
-    fn scene_priority_protects_shared_maps_our_bakes_and_fixed_or_boosted_uses() {
-        let mut s = pressed(0, (1..=7).map(|n| (n, entry(None, 0.0))).collect());
-        s.set_scene_priority(true);
-        s.note_usage(&id(1), 10.0);
-        for n in 1..=7 {
-            s.note_remote_usage(&id(n), 800.0);
-        }
-        s.note_usage(&id(2), 10.0);
-        let own = s.entries.get_mut(&id(3)).unwrap();
-        own.source = TexSource::Bake { url: String::new() };
-        own.urgent = true;
-        s.note_usage_fixed(&id(4), 2048.0);
-        s.note_usage_boosted(&id(5), 1024.0);
-        s.want_sculpt(&id(6));
-        s.recompute_wants();
-        for n in 1..=6 {
-            assert!(s.entries[&id(n)].users.waiting.is_none(), "special use {n}");
-        }
-        let now = Instant::now();
-        assert_eq!(
-            TextureStreamer::rank(&s.entries[&id(3)], now),
-            (Lane::Urgent, fetch_priority::urgent::OWN)
-        );
-        assert_eq!(
-            TextureStreamer::rank(&s.entries[&id(7)], now).1,
-            fetch_priority::texture(200.0, false)
-        );
-        assert_eq!(s.entries[&id(7)].want, s.entries[&id(1)].want);
-        // The second pass has not reached the wall yet. Its earlier use
-        // still protects the map until a full pass sees only the wearer.
-        s.note_remote_usage(&id(1), 800.0);
-        s.entries.get_mut(&id(1)).unwrap().update_priority(true, now);
-        assert!(s.entries[&id(1)].users.waiting.is_none());
-        s.recompute_wants();
-        assert!(s.entries[&id(1)].users.waiting.is_some());
-        s.release(&id(1));
-        assert!(s.entries[&id(1)].users.waiting.is_none());
     }
 
     #[test]
@@ -8610,16 +8393,15 @@ mod tests {
     }
 
     #[test]
-    fn waiting_recovery_uses_the_current_scenery_limit_for_a_newly_shared_map() {
+    fn waiting_recovery_uses_the_scenery_limit_for_a_newly_shared_map() {
         let mut s = pressed(0, (1..=2).map(|n| (n, entry(Some(0), 1024.0))).collect());
         s.foreground.stage = Recovery::Guard;
-        s.reserve = 1;
         for n in 1..=2 {
             s.note_remote_usage(&id(n), 1024.0);
         }
         s.recompute_wants();
         s.reduce(Duration::ZERO, |_, levels, _| {
-            assert_eq!(levels, 4);
+            assert_eq!(levels, 3);
             ShrinkResult::Wait(42)
         });
         s.note_scenery_usage(&id(1), 1024.0);
@@ -8628,7 +8410,7 @@ mod tests {
             ShrinkResult::Applied(levels)
         });
         assert_eq!(s.entries[&id(1)].gpu_size, (256, 256));
-        assert_eq!(s.entries[&id(2)].gpu_size, (64, 64));
+        assert_eq!(s.entries[&id(2)].gpu_size, (128, 128));
     }
 
     fn pending(id: u128, discard: u8) -> PendingUpload {
@@ -8641,7 +8423,6 @@ mod tests {
             alpha_channel: false,
             pick_mask: None,
             priority: UploadPriority::default(),
-            original_pixels: 0.0,
             epoch: 0,
             derived: false,
             held: false,
@@ -8653,7 +8434,6 @@ mod tests {
         let mut s = pressed(0, (1..=8).map(|id| (id, entry((id != 8).then_some(0), 1024.0))).collect());
         s.can_fetch = true;
         s.foreground.stage = Recovery::Reclaim;
-        s.reserve = 32 << 20;
         for n in [1, 2] {
             s.entries.get_mut(&id(n)).unwrap().source = TexSource::Bake { url: String::new() };
         }
@@ -8669,8 +8449,7 @@ mod tests {
         s.recompute_wants();
         s.recompute_wants_frozen();
         assert!(s.in_crisis());
-        assert_eq!(s.pending_scenery, 1);
-        assert_eq!(s.entries[&id(1)].want, 5);
+        assert_eq!(s.entries[&id(1)].want, 4);
         assert_eq!(s.entries[&id(3)].want, 3);
         assert_eq!(s.entries[&id(8)].loading_limit, Some(128));
         for n in [2, 4, 5, 6] {
@@ -8678,10 +8457,9 @@ mod tests {
         }
         assert_eq!(
             s.reductions.iter().rev().map(|r| r.id).collect::<Vec<_>>(),
-            vec![id(7), id(1), id(3)]
+            vec![id(7), id(3), id(1)]
         );
         s.foreground.stage = Recovery::Normal;
-        s.reserve = 0;
         s.note_remote_usage(&id(1), 1024.0);
         s.recompute_wants();
         assert_eq!(s.entries[&id(1)].want, 0);

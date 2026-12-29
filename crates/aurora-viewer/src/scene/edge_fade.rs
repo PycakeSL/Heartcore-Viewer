@@ -1,5 +1,4 @@
-//! Objects fading at the draw distance (Preferences › Graphics, Aurora's own,
-//! on by default): an object that comes within it, or goes past it, does so
+//! Objects fading at the draw distance (Aurora's own): an object that comes within it, or goes past it, does so
 //! over a moment. Firestorm draws it whole or not at all.
 //!
 //! The GPU's culling keeps how much of each face is gone
@@ -18,19 +17,10 @@ use std::time::{Duration, Instant};
 /// appears at once when it does.
 const SHAPE_WAIT: Duration = Duration::from_secs(30);
 
-/// Whether the objects fade: `AURORA_OBJECT_FADE` (1 or 0) over the setting.
-pub fn on(setting: bool) -> bool {
-    static FORCED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
-    let forced = *FORCED.get_or_init(|| forced(std::env::var("AURORA_OBJECT_FADE").ok().as_deref()));
-    forced.unwrap_or(setting)
-}
-
-fn forced(value: Option<&str>) -> Option<bool> {
-    match value.map(str::trim) {
-        Some("1") => Some(true),
-        Some("0") => Some(false),
-        _ => None,
-    }
+/// Whether the objects fade: always, but with `AURORA_OBJECT_FADE=0`.
+pub fn on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("AURORA_OBJECT_FADE").map_or(true, |v| v.trim() != "0"))
 }
 
 #[derive(Default)]
@@ -136,14 +126,6 @@ mod tests {
         a.arrived(3, start);
         a.forget(3);
         assert!(a.step(true, start, |_| true).is_empty());
-    }
-
-    #[test]
-    fn the_variable_wins_over_the_setting() {
-        assert_eq!(forced(None), None);
-        assert_eq!(forced(Some(" 1 ")), Some(true));
-        assert_eq!(forced(Some("0")), Some(false));
-        assert_eq!(forced(Some("maybe")), None);
     }
 
     #[test]

@@ -74,7 +74,7 @@ drops its changes to them.
 | Movement enhancer, swimming, water walk | walking, running and flying are the server's, as in Firestorm |
 | Instant movement | the drawn avatar no longer runs ahead of the simulator; it moves as in Firestorm |
 | Aurora's foot placement and dynamic ground sit | feet stand as in Firestorm; "Automatic" for the on-ground height went with their solver, its slider stays |
-| Mesh optimization test bar | the optimizations and their settings stay |
+| Mesh optimization test bar | the optimizations stay |
 | Aurora's gradients | Heartcore's own goes from red to black, everywhere a brand gradient is drawn |
 | RLVa's switch, and its "restricted" lines in the chat | RLVa cannot be turned off; a refused action simply does not happen |
 | The "Remember password" switch | the password is always remembered once a login works, as a hash in the system's credential store; a refused login keeps it, and "Forget password" in Manage accounts removes it |
@@ -170,6 +170,7 @@ drops its changes to them.
 | Landmarks and skies as toolbar buttons | Favorites and Places for the landmarks, "Personal lighting" and the inventory for the skies; a saved button of this kind leaves the toolbar |
 | Movelock options: locking by sitting on the ground, and the indicator over the world | Movelock always holds through the bridge; its toolbar button shows its state and what keeps the bridge from working, and turning Movelock off and on again repairs the bridge |
 | "View as" in About Land and Region / Estate | Both windows always show the parcel and the region with your own rights |
+| Extra graphics settings: colored sky ambient, reflection precision, direct display, smooth detail changes, fading of objects, the mesh optimization, adaptive texture loading, scenery textures first, avatars from the cache | the viewer decides: detail changes and objects fade, heavy meshes are lightened from afar, the texture loading adapts by itself and avatars come from the cache |
 | RLVa self-test | the test of development builds that wore its own objects on the grid and wrote a report, with its menu entry; the automatic tests of the RLVa rules stay |
 | Region console of estate managers | the estate and region tools of Region / Estate |
 | Rendering types (switches that stop drawing the water, the sky, the avatars…) | "Hide particles" in World › Show more, and derender |
@@ -209,7 +210,6 @@ Present today, and not needed by everyone. The human decides.
 
 | Feature | Why it could go |
 |---|---|
-| Sounds muffled behind walls | |
 | Avatar cache tools | rarely opened |
 
 Offered for removal in December 2026 and kept: gaming mode, link previews, the destination guide,

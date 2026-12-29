@@ -1,6 +1,5 @@
 //! The levels of detail the viewer made for a mesh, kept in the disk cache
-//! (`MeshStreamer`, "Repair poor levels of detail" and "Lighten dense
-//! meshes seen from a distance"): a mesh seen again, after a teleport, a
+//! (`MeshStreamer`: the lighter versions of dense meshes): a mesh seen again, after a teleport, a
 //! relog or in a later session, takes its generated levels back instead of
 //! simplifying it again. Aurora's own: the reference viewers draw the
 //! levels as uploaded.

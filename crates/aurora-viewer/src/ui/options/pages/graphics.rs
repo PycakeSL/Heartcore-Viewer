@@ -93,12 +93,6 @@ fn environment(cx: &mut Cx) {
                 ],
             );
         }
-        // an Aurora difference
-        cx.experimental().toggle(
-            tr!("ui-options-colored-sky-ambient"),
-            tr!("ui-options-colored-sky-ambient-help"),
-            &field!(colored_sky_ambient),
-        );
         // the Legacy Viewer's flat layer until tried on modest GPUs
         let help = format!(
             "{}\n\n{}",
@@ -429,16 +423,6 @@ fn frames_per_second(cx: &mut Cx) {
             tr!("ui-options-synchronizes-frames-with-the-monitor-refresh-rate-no-tearing"),
             &field!(vsync),
         );
-        // (only where the driver has the slow path it leaves: elsewhere it
-        // would tear for nothing. Greyed with vsync, which wins)
-        cx.where_supported(cx.st.direct_present, |cx| {
-            cx.also_greyed(cx.s.vsync);
-            cx.experimental().wide().toggle(
-                tr!("ui-options-direct-present"),
-                tr!("ui-options-direct-present-tip"),
-                &field!(direct_present),
-            );
-        });
         cx.wide().toggle(
             tr!("ui-options-borderless-fullscreen"),
             tr!("ui-options-borderless-fullscreen-help"),
@@ -591,18 +575,6 @@ fn quality(cx: &mut Cx) {
                 .changed()
             },
         );
-        // Aurora's own (scene/lod_fade.rs): the Second Life viewer, Firestorm
-        // and Alchemy swap an object's level of detail at once
-        cx.keywords("LOD fade transition pop")
-            .toggle(tr!("ui-options-smooth-lod"), tr!("ui-options-smooth-lod-hint"), &field!(smooth_lod));
-        // Aurora's own, apart from the smooth detail changes, on by default
-        // (2026-12-08): the Second Life viewer, Firestorm and Alchemy draw
-        // an object whole or not at all (scene/edge_fade.rs)
-        cx.keywords("draw distance fade in out dither pop").toggle(
-            tr!("ui-options-object-fade"),
-            tr!("ui-options-object-fade-help"),
-            &field!(object_fade),
-        );
         // TreeMeshDetail (panel_preferences_graphics1.xml). From 0, where the
         // Legacy slider starts at 0.125: 0 turns trees and grass off, as the
         // Potato level and Debug Settings do (the human's decision,
@@ -711,53 +683,6 @@ fn quality(cx: &mut Cx) {
             &field!(max_texture_resolution),
             &choices,
         );
-        cx.combo(
-            tr!("ui-options-adaptive-texture-loading"),
-            tr!("ui-options-adaptive-texture-loading-hint"),
-            &field!(adaptive_texture_loading),
-            &[
-                (0, tr!("ui-options-adaptive-texture-loading-auto")),
-                (1, tr!("common-always")),
-                (2, tr!("common-disabled")),
-            ],
-        );
-        cx.toggle(
-            tr!("ui-options-world-texture-priority"),
-            tr!("ui-options-world-texture-priority-hint"),
-            &field!(prioritize_world_textures),
-        );
-    });
-    // Aurora's own (scene/meshes.rs): the Second Life viewer, Firestorm and
-    // Alchemy draw every level of a mesh as uploaded. Both are marked
-    // experimental (the human's request, 2026-12-09); the repair is off by
-    // default, the lighter versions are on (their request, 2026-12-22)
-    cx.group(tr!("ui-options-mesh-optimization"), |cx| {
-        cx.keywords("LOD mesh decimate simplify collapse optimization")
-            .experimental()
-            .toggle(tr!("ui-options-lod-repair"), tr!("ui-options-lod-repair-hint"), &field!(lod_repair));
-        cx.keywords("LOD mesh decimate simplify triangles performance optimization high")
-            .experimental()
-            .toggle(
-                tr!("ui-options-lod-lighten"),
-                tr!("ui-options-lod-lighten-hint"),
-                &field!(lod_lighten),
-            );
-        let as_uploaded = !cx.s.lod_lighten;
-        cx.subs(as_uploaded, |cx| {
-            cx.keywords("LOD mesh avatar rigged attachment close-up original optimization")
-                .toggle(
-                    tr!("ui-options-lod-worn-original"),
-                    tr!("ui-options-lod-worn-original-hint"),
-                    &field!(lod_worn_original),
-                );
-            cx.keywords("LOD mesh avatar rigged attachment close-up optimization").slider(
-                tr!("ui-options-lod-worn-distance"),
-                tr!("ui-options-lod-worn-distance-hint"),
-                &field!(lod_worn_distance),
-                crate::scene::WORN_NEAR_BOUNDS,
-                " m",
-            );
-        });
     });
     cx.group(tr!("ui-options-avatars"), |cx| {
         cx.slider(
@@ -824,11 +749,6 @@ fn quality(cx: &mut Cx) {
             &field!(complexity_notice_seconds),
             0..=60,
             " s",
-        );
-        cx.toggle(
-            tr!("ui-options-avatar-cache"),
-            tr!("ui-options-avatar-cache-help"),
-            &field!(avatar_cache),
         );
         cx.stepped(
             tr!("ui-options-limit-applied"),
@@ -1105,23 +1025,6 @@ fn reflections_and_water(cx: &mut Cx) {
             tr!("ui-options-shiny-surfaces-expensive-disabled-by-default"),
             &field!(ssr),
         );
-        // (Aurora's own: the Legacy Viewer keeps its deferred normals in 16
-        // bits whatever is drawn, LLPipeline::addDeferredAttachments; here
-        // Automatic keeps them so for the traced reflections, which show
-        // the steps of 8, and the user decides otherwise)
-        cx.subs(!cx.s.ssr, |cx| {
-            use crate::settings::{NORMAL_PRECISION_AUTO, NORMAL_PRECISION_HIGH, NORMAL_PRECISION_STANDARD};
-            cx.keywords("normals G-buffer 8-bit 16-bit banding").choice(
-                tr!("ui-options-normal-precision"),
-                tr!("ui-options-normal-precision-help"),
-                &field!(normal_precision),
-                &[
-                    (NORMAL_PRECISION_AUTO, tr!("ui-options-normal-precision-automatic"), false),
-                    (NORMAL_PRECISION_STANDARD, tr!("ui-options-normal-precision-standard"), false),
-                    (NORMAL_PRECISION_HIGH, tr!("ui-options-normal-precision-high"), false),
-                ],
-            );
-        });
         cx.stepped(
             tr!("common-reflection-probes"),
             tr!("ui-options-what-shiny-surfaces-reflect-as-in-firestorm"),

@@ -14,12 +14,8 @@ pub fn modest_hardware(integrated: bool, vram_mb: Option<u64>, system_mb: Option
     integrated || vram_mb.is_some_and(|mb| mb < 2048) || system_mb.is_some_and(|mb| mb < 8192)
 }
 
-pub fn enabled(mode: u8, modest: bool, max_resolution: u32) -> bool {
-    match mode {
-        1 => true,
-        2 => false,
-        _ => modest || max_resolution <= 1024,
-    }
+pub fn enabled(modest: bool, max_resolution: u32) -> bool {
+    modest || max_resolution <= 1024
 }
 
 const BURST: usize = 64;
@@ -119,17 +115,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn adaptive_texture_loading_detects_small_machines_and_respects_the_switch() {
+    fn adaptive_texture_loading_detects_small_machines_and_small_textures() {
         assert!(modest_hardware(true, None, Some(16384)));
         assert!(modest_hardware(false, Some(2047), None));
         assert!(modest_hardware(false, None, Some(8191)));
         assert!(!modest_hardware(false, None, None));
         assert!(!modest_hardware(false, Some(2048), Some(8192)));
-        assert!(enabled(0, true, 2048));
-        assert!(enabled(0, false, 1024));
-        assert!(!enabled(0, false, 2048));
-        assert!(enabled(1, false, 2048));
-        assert!(!enabled(2, true, 512));
+        assert!(enabled(true, 2048));
+        assert!(enabled(false, 1024));
+        assert!(!enabled(false, 2048));
     }
 
     #[test]

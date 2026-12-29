@@ -44,8 +44,7 @@
 //! them, it no longer copies a whole asset nor parses it in a frame. What
 //! is held is kept in the disk cache (`mesh_bytes.rs`).
 //!
-//! **Generated levels** (`MeshStreamer::repair`, the "Repair poor levels of
-//! detail" setting): a level below the high one that its creator left
+//! **Generated levels** (`MeshStreamer::repair`, off but in the demo): a level below the high one that its creator left
 //! nearly empty, or as heavy as the high level, is replaced by one made by
 //! Aurora's simplifier (`aurora_assets::mesh_lod`), in the job that builds
 //! its geometry. The fault is suspected from the sizes in the header

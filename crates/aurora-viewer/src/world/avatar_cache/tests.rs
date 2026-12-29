@@ -14,7 +14,6 @@ const COF: u128 = 11;
 fn setup() -> (World, RegionHandle, ObjectUpdate) {
     let mut world = World::new(Arc::new(crate::scene::avatar::AvatarLibrary::load()));
     world.agent_id = ME;
-    world.avatar_cache.set_enabled(true);
     let (handle, avatar) = crate::demo::events()
         .into_iter()
         .find_map(|ev| match ev {
@@ -290,12 +289,6 @@ fn copies_wait_a_limited_time_and_go_with_the_setting() {
     // still listed, still not come: the avatar is not undressed
     world.update_avatar_cache(t0 + WINDOW * 10);
     assert_eq!(copies_of(&world, &OTHER).len(), 1, "kept as long as it is listed");
-    world.avatar_cache.set_enabled(false);
-    world.update_avatar_cache(t0);
-    assert!(copies_of(&world, &OTHER).is_empty(), "the setting off takes them away");
-    world.avatar_cache.set_enabled(true);
-    world.update_avatar_cache(t0 + WINDOW + Duration::from_secs(1));
-    assert!(copies_of(&world, &OTHER).is_empty(), "too late: never drawn again");
 }
 
 /// `OTHER` wearing a scarf (920) kept in the cache, listed, not come.
@@ -495,7 +488,7 @@ fn a_kept_look_is_drawn_until_the_region_sends_its_own() {
 }
 
 #[test]
-fn a_kept_look_goes_with_the_setting_and_an_empty_one_is_not_drawn() {
+fn a_kept_look_stays_without_parameters_and_an_empty_one_is_not_drawn() {
     let (mut world, _, _) = setup();
     let look = capture::look_of(&shaped(OTHER, 40, 0xBA4E));
     world.avatar_cache.insert_set(
@@ -509,12 +502,7 @@ fn a_kept_look_goes_with_the_setting_and_an_empty_one_is_not_drawn() {
     );
     world.update_avatar_cache(Instant::now());
     assert!(world.visual_params(&OTHER).is_some());
-    world.avatar_cache.set_enabled(false);
-    world.update_avatar_cache(Instant::now());
-    assert_eq!(world.visual_params(&OTHER), None, "the setting off: a cloud again");
     // an appearance the region sent without parameters keeps the kept look
-    world.avatar_cache.set_enabled(true);
-    world.update_avatar_cache(Instant::now());
     world.apply(NetEvent::Appearance(appearance(OTHER, Vec::new())));
     assert_eq!(world.visual_params(&OTHER), Some(&[40u8; 218][..]));
     // a kept look without parameters is none
@@ -604,8 +592,9 @@ fn the_rez_effect_knows_what_the_cache_draws() {
     // a copy goes without a derez: the region's object takes its place
     world.objects.killed.clear();
     world.apply(NetEvent::ObjectUpdates { handle, objects: real });
-    world.avatar_cache.set_enabled(false);
-    world.update_avatar_cache(Instant::now());
+    let came = Instant::now();
+    world.update_avatar_cache(came);
+    world.update_avatar_cache(came + HANDOVER);
     assert!(world.objects.killed.is_empty());
     assert!(!world.avatar_cache.draws(&ME));
 }
@@ -697,9 +686,8 @@ fn a_kept_animation_stops_with_its_copy_and_a_blocked_one_never_plays() {
     let t0 = Instant::now();
     world.update_avatar_cache(t0);
     assert!(playing(&world, WAG).is_some());
-    // the copy goes before the region lists it (the setting off here)
-    world.avatar_cache.set_enabled(false);
-    world.update_avatar_cache(t0);
+    // the copy goes before the region lists it (waited for long enough)
+    world.update_avatar_cache(t0 + WINDOW_OWN + Duration::from_secs(1));
     assert!(playing(&world, WAG).is_none());
 
     // blocked in the Asset Blacklist: never played

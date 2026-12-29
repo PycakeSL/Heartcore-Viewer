@@ -1253,19 +1253,17 @@ pub struct Scene {
     /// Keep glTF colour and coverage when its lighting and extra maps are off.
     pub pbr_enabled: bool,
     /// The poor levels of detail of meshes are replaced by generated ones
-    /// (the "Repair poor levels of detail" setting, `meshes.rs`), within
+    /// (off but in the demo, `meshes.rs`), within
     /// an error sized for a screen of `screen_height` pixels. Changed with
     /// `set_lod_options`, which has what is drawn follow.
     pub lod_repair: bool,
     /// A dense high level is drawn from lighter generated versions while
-    /// the object is small enough on screen (`high_band`; the "Lighten dense
-    /// meshes seen from a distance" setting). Changed with
+    /// the object is small enough on screen (`high_band`). Changed with
     /// `set_lod_options`.
     pub lod_lighten: bool,
     /// What an avatar wears is drawn as uploaded while the avatar stands
-    /// closer than this, in metres at a field of view of 60° (`worn_far`;
-    /// the "Keep what avatars wear as uploaded up close" setting and its
-    /// distance). None: from its lighter version at any distance. Changed
+    /// closer than this, in metres at a field of view of 60° (`worn_far`,
+    /// `WORN_NEAR`). None: from its lighter version at any distance. Changed
     /// with `set_lod_options`.
     pub worn_near: Option<f32>,
     pub screen_height: f32,
@@ -1629,15 +1627,11 @@ pub fn lod_error_budgets(lod_factor: f32, screen_height: f32) -> [f32; BUDGETS] 
 
 /// A rigged mesh worn by an avatar is drawn from the lighter version of
 /// its high level from this far from the avatar, in metres at a field of
-/// view of 60° (`worn_far`), unless the settings give another distance
-/// (`Scene::worn_near`). Closer, it is drawn as uploaded: nothing changes
+/// view of 60° (`worn_far`, `Scene::worn_near`). Closer, it is drawn as uploaded: nothing changes
 /// in a close-up. Aurora's own, as `high_band`: the level of what an avatar
 /// wears comes from the size of the avatar, so that a worn mesh stays at
 /// its high level up to some 20 m, with all its triangles.
 pub const WORN_NEAR: f32 = 2.5;
-/// The bounds of that distance in the settings
-/// (`Settings::lod_worn_distance`).
-pub const WORN_NEAR_BOUNDS: std::ops::RangeInclusive<f32> = 0.5..=20.0;
 /// How far from the centre of its avatar a worn mesh may stand: its
 /// lighter version is sized for an eye this much closer than `WORN_NEAR`.
 const WORN_REACH: f32 = 1.0;
@@ -7848,13 +7842,11 @@ mod tests {
         }
         // the last one comes before the medium level
         assert!(WORN_NEAR * f32::from(1u8 << (HIGH_BANDS - 1)) < first);
-        // the settings move that distance, or give the close-up up; the
-        // coarser versions keep theirs
+        // another distance, or no close-up: the coarser versions keep theirs
         assert_eq!(far(Some(4.0)), [0, 0, 0, 2, 2, 3, 3]);
-        assert_eq!(far(Some(*WORN_NEAR_BOUNDS.start())), [1, 1, 1, 2, 2, 3, 3]);
+        assert_eq!(far(Some(0.5)), [1, 1, 1, 2, 2, 3, 3]);
         assert_eq!(far(None), [1, 1, 1, 2, 2, 3, 3]);
         assert_eq!(far(Some(15.0)), [0, 0, 0, 0, 0, 0, 3]);
-        assert!(WORN_NEAR_BOUNDS.contains(&WORN_NEAR));
         assert_eq!(high_band(1.0, 9.0, 2.0, fov, false, None), 3);
         assert_eq!(high_band(1.0, f32::NAN, 2.0, fov, false, None), 0);
         // a zoom brings the avatar closer

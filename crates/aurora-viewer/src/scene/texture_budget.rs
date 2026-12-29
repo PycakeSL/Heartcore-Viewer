@@ -239,13 +239,6 @@ pub struct Demand {
 }
 
 impl Foreground {
-    /// Leave room for the first scenery layers while their requests are
-    /// outstanding. One large page at most. A reserve is headroom, never
-    /// a dummy allocation on an already crowded device.
-    pub fn reserve(target: u64, pending: bool) -> u64 {
-        if pending { (target / 8).min(32 * MB) } else { 0 }
-    }
-
     /// Sampled with the ordinary budget. A refused page counts immediately,
     /// including when the driver reports no budget. Mere queue length can
     /// be a normal cache hit burst, so it only counts under pressure.
@@ -537,27 +530,6 @@ mod tests {
     }
 
     #[test]
-    fn a_reserve_does_not_trigger_reclaim_or_refill_the_same_pages_in_a_loop() {
-        let t = Instant::now();
-        let mut f = Foreground::default();
-        let sample = |pages: u64, below: u64| Demand {
-            pages: pages * MB,
-            target: GB - Foreground::reserve(GB, true),
-            below: below * MB,
-            budget: 8 * GB,
-            usage: 2 * GB,
-            failures: 0,
-            uploads: 512,
-        };
-        assert_eq!(f.update(t, true, sample(1010, 0)), Recovery::Guard);
-        for i in 1..=4 {
-            assert_eq!(f.update(t + LOWER_AFTER * i, true, sample(600, 1010)), Recovery::Guard);
-        }
-        assert_eq!(f.update(t + LOWER_AFTER * 5, true, sample(600, 800)), Recovery::Guard);
-        assert_eq!(f.update(t + LOWER_AFTER * 6, true, sample(600, 800)), Recovery::Normal);
-    }
-
-    #[test]
     fn a_page_failure_without_driver_counters_counts_once_and_obeys_the_switch() {
         let t = Instant::now();
         let mut f = Foreground::default();
@@ -576,9 +548,6 @@ mod tests {
         assert_eq!(f.update(t, true, reading(2)), Recovery::Reclaim);
         assert_eq!(f.update(t + LOWER_AFTER, true, reading(2)), Recovery::Guard);
         assert_eq!(f.update(t + LOWER_AFTER, false, reading(3)), Recovery::Normal);
-        assert_eq!(Foreground::reserve(GB, false), 0);
-        assert_eq!(Foreground::reserve(GB, true), 32 * MB);
-        assert_eq!(Foreground::reserve(64 * MB, true), 8 * MB);
     }
 
     /// The driver's budget and the live resources of the process, which the

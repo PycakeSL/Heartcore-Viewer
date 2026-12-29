@@ -1,6 +1,5 @@
-//! Smooth changes of an object's level of detail (Preferences › Graphics,
-//! "Smooth detail changes"; `AURORA_LOD_FADE=0|1` overrides it; demo
-//! `AURORA_DEMO_LOD_FADE`).
+//! Smooth changes of an object's level of detail (none with
+//! `AURORA_LOD_FADE=0`; demo `AURORA_DEMO_LOD_FADE`).
 //!
 //! The Second Life viewer, Firestorm and Alchemy swap an object's geometry
 //! for that of its new level at once, with no margin (`LLVOVolume::calcLOD`
@@ -126,7 +125,7 @@ pub struct Fade {
 /// The objects whose level of detail is fading.
 #[derive(Default)]
 pub struct LodFades {
-    /// The setting (or `AURORA_LOD_FADE`); off, every change of level is
+    /// Always, but with `AURORA_LOD_FADE=0`: every change of level is then
     /// swapped at once and no margin is kept.
     pub enabled: bool,
     fading: HashMap<usize, Fade>,

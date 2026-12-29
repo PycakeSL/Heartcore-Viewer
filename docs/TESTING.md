@@ -238,7 +238,6 @@ Actual grid login and teleporting are performed by the human.
 | `AURORA_HDR=0\|1` | Overrides "HDR and Emissive" (Graphics › Image) |
 | `AURORA_SSR=0\|1` | Overrides the screen-space reflections |
 | `AURORA_CAMERA_LIMITS=0\|1` | The camera's limits lifted (`0`) or kept (`1`) for this launch, whatever "Unrestricted camera" says (Preferences › Camera › Behavior): without them the camera goes under the ground |
-| `AURORA_NORMAL_PRECISION=auto\|standard\|high` | Overrides "Reflection precision" (Graphics › Reflections) |
 | `AURORA_GRAPHICS_PRESET=potato\|low\|medium\|high\|deluxe` | Applies a graphics level before the overrides above |
 
 `AURORA_DEMO_AVATAR_RENDER_SETTINGS=1` opens World > Avatar render settings
@@ -421,31 +420,23 @@ whatever the setting. With the textures of a cache instead,
 `AURORA_DEMO_STREAM=60,60,j2k=<folder>,size=4` (2048 px files) shows the
 same on real pictures, softer under 512.
 
-To check **Adaptive texture loading** (Graphics › Quality › Distance and
-detail), use separate demo profiles on a cold cache with the same
+To check the adaptive texture loading (automatic: on a modest card, or with
+textures of 1024 px at most), use a cold cache with
 `AURORA_DEMO_STREAM=240,240,j2k=<folder>,net=150,size=4` and
 `RUST_LOG=aurora_viewer=info,aurora_viewer::scene::texture_loading=debug`.
-Compare Always and Disabled. The first wave in Always should log a 256 px
-request limit, then 512, 1024 and a return to the saved maximum. Compare
-the first pixels in `demo stream:` and the total bytes and decodes in
+Compare with and without `AURORA_MAX_TEXTURE_RES=1024`. With it, the first wave
+should log a 256 px request limit, then 512, 1024 and a return to the
+maximum. Compare the first pixels in `demo stream:` and the total bytes and decodes in
 `texture load:` after refinement. More requests can be necessary for a
 texture seen up close. Check a second visit with the BC7 cache and no
-`net=` too. Automatic should engage even on a large GPU with
-`AURORA_MAX_TEXTURE_RES=1024`. Check that already sharp objects stay
+`net=` too. Check that already sharp objects stay
 sharp when turning quickly, that focusing a new object allows it to
 refine, and that HUDs, previews and the wearer's bakes are unchanged.
 
-The two other loading controls in Graphics › Quality work independently
-of adaptive texture loading. For scenery priority under Distance and
-detail, repeat a busy arrival with the same view and cache conditions.
-Compare how soon the ground and walls are textured and how long other
-residents take to appear. Repeat in reverse order. A texture used both
-on a wall and on clothing should retain its scenery priority.
 With `AURORA_PROFILE=1`, the `first pixels` line every ten seconds gives
 loaded and total active textures for scenery faces and other residents.
 It counts shared maps once with the scenery and skips unavailable assets.
-The denominator can grow as objects arrive. The line also records
-`scenery_priority`.
+The denominator can grow as objects arrive.
 
 Search Graphics for PBR. Apply Potato and check that PBR rendering is
 off. Switch it back on without changing the other controls, restart and
@@ -540,20 +531,17 @@ loading and full-resolution photos use ordinary geometry settings.
   the ordinary left button to verify the interaction path is unchanged.
 
 On a constrained device, test the foreground recovery separately from
-the arrival timer. Enable adaptive loading and scenery priority, and keep
-the window in front. Try `AURORA_DEMO_TEXTURES=3000` with
+the arrival timer. Set `AURORA_MAX_TEXTURE_RES=1024` and keep the window
+in front. Try `AURORA_DEMO_TEXTURES=3000` with
 `AURORA_GPU_OOM=4,20,3` to refuse large allocations for twenty seconds.
 Use `AURORA_VRAM_BUDGET_MB` to lower the reported budget if needed.
-Compare with adaptive loading disabled in another disposable profile.
 Look for these signals with `AURORA_PROFILE=1` and viewer logging at info.
 
 - `texture recovery:` reports Guard near the budget and Reclaim on a
   failed page or severe shortage. New pages start small (at least one
   layer). Once half the page bindings are in use, common sizes can grow
   within the remaining memory budget. The foreground window must keep drawing.
-- A nonzero `reserve_mb` leaves room in the budget for the first visible
-  scenery textures. It goes away when those requests clear. Shared maps
-  keep their scenery rank. Inspect HUDs and our own bakes as well.
+- Inspect HUDs and our own bakes as well.
 - Compare `upload_wait` in the asset summaries with the first-pixel
   counts. Check that transfers resume without a window switch, and that
   finer levels return in steps once the budget has room. The saved
@@ -1441,7 +1429,7 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | Variable | Effect |
 |---|---|
 | `AURORA_OCCLUSION=0` or `1` | Overrides the "Occlusion" setting (Graphics › Quality) |
-| `AURORA_LOD_FADE=0` or `1` | Overrides the "Smooth detail changes" setting (Graphics › Quality): 0 swaps the levels of detail at once, as the other viewers do |
+| `AURORA_LOD_FADE=0` | The levels of detail swap at once, as the other viewers do, instead of fading |
 | `AURORA_NO_OCCLUSION=1` | Turns off GPU occlusion |
 | `AURORA_MSAA_PREPASS=0` or `alt` | MSAA without the prepass of its depth, or both alternately |
 | `AURORA_MASK_DEPTH=write` or `test` | Without MSAA, the masked faces of the scene pass test the prepass depth with `GreaterEqual` and write it again (as before), or only test it, instead of passing only its surface (A/B) |
@@ -1449,10 +1437,9 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_REFL_GATE=0` or `alt` | The planar water reflection drawn in every frame, as before, even when no water shows; `alt`: one second in three |
 | `AURORA_NOVSYNC=1` | Turns off vertical sync |
 | `AURORA_PRESENT_MODE=<mode>` | Forces the present mode of the swapchain |
-| `AURORA_DIRECT_PRESENT=0` or `1` | Forces the "Direct display" setting (Graphics › Smoothness) for the launch, on any card |
 | `AURORA_WINDOW_HOLD=0` | No frames while a mouse button is held on the window frame or the system menu is open, as before (Windows) |
 | `AURORA_CPU_CULL=1` | Draw lists built on the CPU |
-| `AURORA_OBJECT_FADE=1` or `0` | Objects fade at the draw distance and when they arrive, or do not, over Preferences' switch |
+| `AURORA_OBJECT_FADE=0` | Objects neither fade at the draw distance nor when they arrive |
 | `AURORA_LIST_INDEX=0` or `check` | Draw lists that walk all the objects as before, or check of their index |
 | `AURORA_TEXTURE_TODO=0` or `check` | Texture streaming that walks every texture as before, or check of its to-do list |
 | `AURORA_CPU_ATTACH=1` | Worn objects and rigged meshes placed by the sync, without the GPU anchors |
@@ -1614,7 +1601,6 @@ before (`amis`, `groupes`, `repere`, `historique`…) are still accepted.
 | `AURORA_CLOUDS=aurora` or `legacy` | Volumetric clouds or the Legacy Viewer's flat layer for this launch, over the setting (and over `AURORA_DEMO_CLOUDS`) |
 | `AURORA_CLOUD_NOISE=<file>` | Cloud noise file to read instead of the built-in one (a missing or damaged file tests the GPU fallback) |
 | `AURORA_CLOUDS_DEBUG=weather` or `slice` | Measurement view of the volumetric clouds (the weather map, or vertical slices of the density) |
-| `AURORA_COLORED_AMBIENT=0`, `1` or `alt` | Sky ambient softened, grey under linear and HDR skies (Legacy Viewer), coloured at full strength like the first PBR release, or one second in two |
 | `AURORA_RIGGED_BLEND=exact`, `layers` or `exact-alt` | The order of the blended faces whatever the setting says: composed in the order of their fragments at each pixel; sorted, as the Standard choice of the setting; or the sorted order one second in three |
 | `AURORA_RIGGED_BLEND=split`, `runs`, `copy`, `depth05`, `write`, `sorted` or `alt` | Depth of the blended faces of rigged meshes: object by object, what is half covered writing its depth as drawn, then the fainter texels, then their depth from 1/255 on a copy (`layers`, the Standard order of the setting); the same without the fainter texels' depth (#1024); where nearly opaque before their colour, then point by point where half covered (#966); from 1/255 on a copy (#948); where half covered before their colour; from 1/255; none (sorted with the others); or `split` by turns |
 | `AURORA_SHADER_PRUNE=off`, `paths`, `alt` or `alt:all` | The scene's shader modules given to the drivers with the code that cannot run, as before `shader_prune.rs`; or without the code of the compiled-out paths only, the folded sets of `AURORA_PIPELINE_FOLD` made from the generic module; or those sets with and without a fragment module of their own, five seconds each; or everything against nothing, the folded sets with their own module against the generic pipelines of the plain shaders: same image, to measure what the removal gives |
@@ -2294,15 +2280,15 @@ once the scene has loaded come after the last download), a `mesh load:` line
 (`scene/meshes.rs`) gives every 10 s the requests sent and the megabytes of mesh assets downloaded since
 the start of the session, and the meshes loaded, downloading and failed:
 beside the bytes of the `texture load:` line, what an arrival costs in
-meshes. It ends with the levels of detail that "Repair poor levels of
-detail" rebuilt for their few triangles, rebuilt for their shape (a level
+meshes. It ends with the levels of detail that the repair of the poor ones
+(off but in the demo) rebuilt for their few triangles, rebuilt for their shape (a level
 with enough triangles that stands away from the high level), rebuilt for
 their texture (the right shape under texture coordinates that point
 elsewhere), lightened and
 kept as uploaded among those it looked at, their triangles as uploaded and
 as drawn, and the time of the jobs that made them, the comparisons with
 the high level included (summed over the background tasks); then the same
-for the high levels that "Lighten dense meshes seen from a distance" gave
+for the high levels that the lightening of dense meshes gave
 a lighter version, or kept as uploaded for want of triangles to lose;
 then, among all of these, the generated levels of the meshes worn by
 avatars, with their triangles as uploaded and as drawn.

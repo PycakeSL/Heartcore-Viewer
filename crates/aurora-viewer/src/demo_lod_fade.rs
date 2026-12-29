@@ -9,8 +9,7 @@
 //! nearer and goes away, the shapes and the trees cross their thresholds
 //! of level of detail both ways.
 //!
-//! With smooth changes (the setting, or AURORA_LOD_FADE=1) a level fades
-//! into the next through a dither for a quarter of a second, the spheres'
+//! With smooth changes a level fades into the next through a dither for a quarter of a second, the spheres'
 //! glow with it, and a shape at a threshold keeps its level until it is
 //! 10 % farther; with AURORA_LOD_FADE=0 the levels swap at once, as in the
 //! other viewers. `AURORA_DEMO_POS` moves the start, and the rows with it.

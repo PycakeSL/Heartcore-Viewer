@@ -242,7 +242,6 @@ const BEFORE: &[&str] = &[
     "probe_count",
     "probe_range",
     "probe_refresh",
-    "colored_sky_ambient",
     "volumetric_clouds",
     "antialiasing",
     "specular_aa",

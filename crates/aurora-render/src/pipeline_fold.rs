@@ -160,7 +160,7 @@ pub(super) mod more {
     pub const SHADOWS: u32 = 2;
     /// `features.x`.
     pub const FEATURES: u32 = 4;
-    /// `sky_obj_light.w` and `tex_lod.x`.
+    /// `tex_lod.x`.
     pub const VALUES: u32 = 16;
     /// Whether `mirror_plane` holds a mirror.
     pub const MIRROR: u32 = 32;
@@ -222,7 +222,6 @@ pub(super) struct Words {
     pub light_mode: [u32; 2],
     pub params_z: f32,
     pub features_x: u32,
-    pub sky_obj_light_w: f32,
     pub tex_lod_x: f32,
     /// `mirror_plane.xyz`.
     pub mirror_normal: [f32; 3],
@@ -252,12 +251,11 @@ const FLOATS: [(&str, fn(&Words) -> f32); 13] = [
 
 /// The constants of the groups of [`more`]: the name, the group, and whether
 /// the value is a float (its bits are kept) or a word.
-const EXTRA: [(&str, u32, bool); 8] = [
+const EXTRA: [(&str, u32, bool); 7] = [
     ("FOLD_LIGHT_MODE_Y", more::MODES, false),
     ("FOLD_LIGHT_MODE_Z", more::MODES, false),
     ("FOLD_PARAMS_Z", more::SHADOWS, true),
     ("FOLD_FEATURES_X", more::FEATURES, false),
-    ("FOLD_SKY_OBJ_LIGHT_W", more::VALUES, true),
     ("FOLD_TEX_LOD_X", more::VALUES, true),
     ("FOLD_MIRROR_UNSET", more::MIRROR, false),
     ("FOLD_PROBES_ENABLED", more::PROBES, false),
@@ -325,7 +323,6 @@ fn extra_values(words: &Words) -> [Option<u32>; EXTRA.len()] {
         Some(words.light_mode[1]),
         float(words.params_z),
         Some(words.features_x),
-        float(words.sky_obj_light_w),
         float(words.tex_lod_x),
         mirror_unset,
         Some(words.probes_enabled),
@@ -1220,7 +1217,6 @@ mod tests {
             light_mode: [0, 0x8100_8402],
             params_z: 1.0,
             features_x: 1,
-            sky_obj_light_w: 1.0,
             tex_lod_x: -0.5,
             mirror_normal: [0.0, 0.0, 1.0],
             probes_enabled: 1,
@@ -1329,7 +1325,6 @@ mod tests {
         assert_eq!(value("FOLD_LIGHT_MODE_Z"), f64::from(0x8100_8402_u32));
         assert_eq!(value("FOLD_PARAMS_Z"), 1.0);
         assert_eq!(value("FOLD_FEATURES_X"), 1.0);
-        assert_eq!(value("FOLD_SKY_OBJ_LIGHT_W"), 1.0);
         assert_eq!(value("FOLD_TEX_LOD_X"), -0.5);
         assert_eq!(value("FOLD_MIRROR_UNSET"), 0.0);
         assert_eq!(value("FOLD_PROBES_ENABLED"), 1.0);
@@ -1633,7 +1628,7 @@ mod tests {
     #[test]
     fn a_group_that_is_not_folded_is_no_switch() {
         let w = words();
-        let mut changes: [(u32, Words); 8] = [(0, w); 8];
+        let mut changes: [(u32, Words); 7] = [(0, w); 7];
         changes[0] = (
             more::MODES,
             Words {
@@ -1657,9 +1652,8 @@ mod tests {
         );
         changes[3] = (more::SHADOWS, Words { params_z: 0.0, ..w });
         changes[4] = (more::FEATURES, Words { features_x: 0, ..w });
-        changes[5] = (more::VALUES, Words { sky_obj_light_w: 0.0, ..w });
-        changes[6] = (more::VALUES, Words { tex_lod_x: 0.0, ..w });
-        changes[7] = (more::PROBES, Words { probes_enabled: 0, ..w });
+        changes[5] = (more::VALUES, Words { tex_lod_x: 0.0, ..w });
+        changes[6] = (more::PROBES, Words { probes_enabled: 0, ..w });
         for (n, (group, other)) in changes.iter().enumerate() {
             // folded: another set
             assert_ne!(Switches::of(other, more::ALL), Switches::of(&w, more::ALL), "change {n}");
@@ -1686,7 +1680,6 @@ mod tests {
         assert_eq!(groups(&w), more::ALL);
         for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             assert_eq!(groups(&Words { params_z: bad, ..w }), more::ALL & !more::SHADOWS);
-            assert_eq!(groups(&Words { sky_obj_light_w: bad, ..w }), more::ALL & !more::VALUES);
             assert_eq!(groups(&Words { tex_lod_x: bad, ..w }), more::ALL & !more::VALUES);
             let mirror = Words {
                 mirror_normal: [bad, 0.0, 0.0],
@@ -2212,7 +2205,6 @@ mod tests {
                 ("frame.light_mode.z", "frame_light_mode_z()"),
                 ("frame.params.z", "frame_params_z()"),
                 ("frame.features.x", "frame_features_x()"),
-                ("frame.sky_obj_light.w", "frame_sky_obj_light_w()"),
                 ("frame.tex_lod.x", "frame_tex_lod_x()"),
                 ("frame.mirror_plane.xyz, frame.mirror_plane.xyz", "frame_mirror_unset()"),
                 ("probe_set.enabled", "probe_set_enabled()"),

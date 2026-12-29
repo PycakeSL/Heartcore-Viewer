@@ -1264,37 +1264,6 @@ pub enum AoMethod {
     Gtao { quality: u8 },
 }
 
-/// How finely the G-buffer keeps the normals the reflections read
-/// (Preferences › Graphics › Reflections; renderer.rs `gbuf_format`). The
-/// Legacy Viewer keeps its deferred normals in 16 bits whatever is drawn
-/// (LLPipeline::addDeferredAttachments, indra/newview/pipeline.cpp); Aurora
-/// keeps them so where it shows, and lets the user decide.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum NormalPrecision {
-    /// High while the reflections are traced, Standard otherwise: a traced
-    /// ray shows the steps of 8 bits as terraces on a smooth face, where
-    /// the screen-space reflections' own march hides them (measured: little
-    /// to see between the two).
-    #[default]
-    Auto,
-    /// 8 bits per channel.
-    Standard,
-    /// 16 bits per channel: 4 bytes more per pixel and per sample.
-    High,
-}
-
-impl NormalPrecision {
-    /// Whether the G-buffer keeps 16 bits per channel. `ssr`: the
-    /// reflections are on; `traced`: they are traced on this device.
-    pub fn high(self, ssr: bool, traced: bool) -> bool {
-        ssr && match self {
-            NormalPrecision::Auto => traced,
-            NormalPrecision::Standard => false,
-            NormalPrecision::High => true,
-        }
-    }
-}
-
 /// What is ray-traced (rt_shadows.rs), on a device opened with ray
 /// queries ([`RayTracingSupport`]): Preferences › Graphics › Ray tracing,
 /// experimental and off by default.
@@ -1524,8 +1493,6 @@ pub struct RenderSettings {
     pub mirror_scale: f32,
     /// Screen-space reflections on glossy surfaces.
     pub ssr: bool,
-    /// The precision of the normals they read.
-    pub normal_precision: NormalPrecision,
     pub ray_tracing: RayTracing,
     /// The traced shadows' softness and lamps.
     pub rt_tuning: RtTuning,
@@ -1572,7 +1539,6 @@ impl Default for RenderSettings {
             water_reflection_scale: 0.25,
             mirror_scale: 0.25,
             ssr: false,
-            normal_precision: NormalPrecision::default(),
             ray_tracing: RayTracing::default(),
             rt_tuning: RtTuning::default(),
             anisotropy: 8,
@@ -1625,11 +1591,6 @@ pub struct SkyParams {
     pub classic: bool,
     /// Reflection probe ambiance is 0: no tone mapping (Firestorm no_post).
     pub no_post: bool,
-    /// The sky ambient keeps its colour at full strength, as the first PBR
-    /// release lit it (an experimental setting): the classic and linear
-    /// shading paths read it (common.wgsl
-    /// `colored_sky_ambient`), the HDR one gets it in the hemisphere colours.
-    pub colored_ambient: bool,
     /// True sun / moon directions (for their discs).
     pub sun_dir: Vec3,
     pub moon_dir: Vec3,
@@ -1683,7 +1644,6 @@ impl Default for SkyParams {
             hdr_scale: 1.0,
             classic: true,
             no_post: true,
-            colored_ambient: false,
             sun_dir: sun,
             moon_dir: -sun,
             sun_scale: 1.0,
@@ -2585,22 +2545,6 @@ mod tests {
         assert_eq!(ShaderWork::of([true, true]), Some(Loading));
         assert_eq!(ShaderWork::of([true, false]), Some(Compiling));
         assert_eq!(ShaderWork::of([false, true]), Some(Compiling));
-    }
-
-    #[test]
-    fn the_normals_keep_16_bits_for_the_reflections_that_show_it() {
-        use super::NormalPrecision::{Auto, High, Standard};
-        assert_eq!(super::NormalPrecision::default(), Auto);
-        // Automatic: with the traced reflections only
-        assert!(Auto.high(true, true));
-        assert!(!Auto.high(true, false));
-        // the user's choice holds either way
-        assert!(High.high(true, false) && High.high(true, true));
-        assert!(!Standard.high(true, true) && !Standard.high(true, false));
-        // without the reflections, 8 bits
-        for precision in [Auto, Standard, High] {
-            assert!(!precision.high(false, true) && !precision.high(false, false), "{precision:?}");
-        }
     }
 
     /// High is the default (the image before the qualities); each quality

@@ -163,7 +163,7 @@ struct Frame {
     sky_misc: vec4<f32>,        // dome offset, dome radius, moon brightness, star brightness
     tex_slots: vec4<u32>,       // cloud, sun, moon, water normal map
     sky_ll: vec4<f32>,          // x classic sky (1 = no reflection probe ambiance), y distance multiplier, z 1 = PBR materials' occlusion applied, w 1 = specular occlusion from GTAO's bent normal (in ao_tex.gba)
-    sky_obj_light: vec4<f32>,   // rgb sun / moon color lighting objects (mSunDiffuse, max component <= 1), w colored sky ambient
+    sky_obj_light: vec4<f32>,   // rgb sun / moon color lighting objects (mSunDiffuse, max component <= 1)
     sky_optics: vec4<f32>,      // x moisture level (rainbow), y droplet radius, z ice level (22Â° halo)
     sky_optics_tex: vec4<u32>,  // x rainbow texture slot, y halo texture slot (0: none)
     // night sky (stars.rs StarFrame): region directions of the catalogue's
@@ -265,7 +265,6 @@ const FOLD_LIGHT_MODE_Y: u32 = 0u;
 const FOLD_LIGHT_MODE_Z: u32 = 0u;
 const FOLD_PARAMS_Z: f32 = 0.0;
 const FOLD_FEATURES_X: u32 = 0u;
-const FOLD_SKY_OBJ_LIGHT_W: f32 = 0.0;
 const FOLD_TEX_LOD_X: f32 = 0.0;
 const FOLD_MIRROR_UNSET: u32 = 0u;
 const FOLD_PROBES_ENABLED: u32 = 0u;
@@ -332,7 +331,7 @@ fn frame_water_air() -> vec4<f32> {
 const MORE_MODES: u32 = 1u;     // light_mode.y, .z
 const MORE_SHADOWS: u32 = 2u;   // params.z
 const MORE_FEATURES: u32 = 4u;  // features.x
-const MORE_VALUES: u32 = 16u;   // sky_obj_light.w, tex_lod.x
+const MORE_VALUES: u32 = 16u;   // tex_lod.x
 const MORE_MIRROR: u32 = 32u;   // whether mirror_plane holds a mirror
 const MORE_PROBES: u32 = 64u;   // probe_set.enabled
 
@@ -361,11 +360,6 @@ fn frame_params_z() -> f32 {
 fn frame_features_x() -> u32 {
     if ((FOLD_MORE & MORE_FEATURES) != 0u) { return FOLD_FEATURES_X; }
     return frame.features.x;
-}
-
-fn frame_sky_obj_light_w() -> f32 {
-    if ((FOLD_MORE & MORE_VALUES) != 0u) { return FOLD_SKY_OBJ_LIGHT_W; }
-    return frame.sky_obj_light.w;
 }
 
 // This frame's anti-aliasing jitter in pixels (x right, y down): where it
@@ -3565,22 +3559,9 @@ fn ll_atmos_core(rel_in: vec3<f32>, up_axis: vec3<f32>, glow_norm: vec3<f32>, gl
     var o: LLAtmos;
     o.sunlit = sunlight;
     o.amblit = pow(max(tmp_ambient, vec3<f32>(0.0)), vec3<f32>(0.9)) * 0.57;
-    if (colored_sky_ambient()) {
-        o.amblit = max(tmp_ambient, vec3<f32>(0.0)) * 0.7;
-    }
     o.additive = min(additive * (vec3<f32>(1.0) - atten), vec3<f32>(10.0));
     o.atten = atten;
     return o;
-}
-
-// The experimental colored sky ambient: the first PBR release lit with the
-// sky's ambient colour x RenderSkyAmbientScale 0.7, neither softened (pow
-// 0.9, x 0.57) nor turned grey in linear mode (atmosphericsFuncs.glsl
-// calcAtmosphericVarsLinear, settings.xml, tag
-// Second_Life_Release#843866d-DRTVWR-559). It had no classic branch: a
-// classic sky keeps its colour either way and only takes the 0.7 curve.
-fn colored_sky_ambient() -> bool {
-    return frame_sky_obj_light_w() > 0.5;
 }
 
 // ambientLighting: a touch of light opposite the sun.
@@ -3633,7 +3614,7 @@ fn ll_classic_sun_ambient(base: vec3<f32>, n: vec3<f32>, shadow: f32, frag: vec2
     // linear mode: grey sky ambient, linear sunlight, plain lambert
     let amb_lin = srgb_to_linear(a.amblit * ll_ambient_lighting(n));
     let amb_grey = vec3<f32>(dot(amb_lin, vec3<f32>(0.2126, 0.7152, 0.0722)));
-    let irr = ll_ssao(select(amb_grey, amb_lin, colored_sky_ambient()), frag);
+    let irr = ll_ssao(amb_grey, frag);
     return (irr + classic_shadowed(nl_sun, shadow) * srgb_to_linear(a.sunlit) * sun_glass + screen_indirect(frag)) * base;
 }
 

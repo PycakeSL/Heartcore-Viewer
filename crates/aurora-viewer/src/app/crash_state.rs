@@ -425,7 +425,6 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(true, "sky-time", Some(u32::from(s.time_of_day)));
     word(true, "sky-fade", Some(hundredths(s.env_manual_transition)));
     word(s.night_sky == NightSky::Legacy, "night-legacy", None);
-    word(s.colored_sky_ambient, "sky-ambient", None);
     word(s.sun_rays, "sun-rays", None);
     word(s.sun_rays, "sun-rays-strength", Some(hundredths(s.sun_rays_strength)));
     word(s.env_persist, "env-persist", None);
@@ -454,7 +453,6 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(!upscaler && s.render_scale_auto, "scale-auto", None);
     word(!upscaler && !s.render_scale_auto, "scale", Some(s.render_scale_percent));
     word(s.vsync, "vsync", None);
-    word(!s.vsync && s.direct_present, "direct-present", None);
     word(s.window_fullscreen, "fullscreen", None);
     word(s.fps_cap, "fps-cap", Some(s.fps_limit));
     word(s.background_fps_cap, "bg-fps-cap", Some(s.background_fps_limit));
@@ -470,8 +468,6 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(true, "particles", Some(s.max_particles));
     word(s.attached_particles, "attached-particles", None);
     word(s.occlusion_culling, "occlusion", None);
-    word(s.smooth_lod, "smooth-lod", None);
-    word(s.object_fade, "object-fade", None);
     word(s.texture_budget_auto, "tex-auto", None);
     word(!s.texture_budget_auto, "tex-mb", Some(s.texture_budget_mb));
     word(true, "aniso", Some(u32::from(s.anisotropy)));
@@ -480,7 +476,6 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(true, "complexity", Some(s.max_complexity));
     word(true, "attach-area", Some(whole(s.max_attachment_area)));
     word(true, "complexity-notice", Some(s.complexity_notice_seconds));
-    word(s.avatar_cache, "avatar-cache", None);
     word(true, "complexity-mode", Some(u32::from(s.complexity_mode)));
     word(s.avatar_physics, "avatar-physics", None);
     word(s.avatar_physics, "physics-detail", Some(hundredths(s.avatar_physics_detail)));
@@ -516,7 +511,6 @@ pub(super) fn options(settings: &crate::settings::Settings, gpu_cull: bool) -> S
     word(true, "water-reflections", Some(u32::from(s.water_reflections)));
     word(true, "mirrors", Some(u32::from(s.mirrors)));
     word(s.ssr, "ssr", None);
-    word(s.ssr, "normals", Some(u32::from(s.normal_precision)));
     word(true, "probes", Some(u32::from(s.reflection_probes)));
     word(true, "probe-count", Some(s.probe_count));
     word(true, "probe-range", Some(whole(s.probe_range)));
@@ -922,7 +916,6 @@ mod tests {
             time_of_day: 5,
             env_manual_transition: 60.0,
             night_sky: crate::world::night_sky::NightSky::Real,
-            colored_sky_ambient: true,
             sun_rays: true,
             env_persist: true,
             ray_tracing: crate::settings::RayTracingSettings {
@@ -940,7 +933,6 @@ mod tests {
             metalfx_reactive: true,
             allow_overlays: true,
             render_scale_auto: true,
-            direct_present: true,
             window_fullscreen: true,
             fps_cap: true,
             fps_limit: 360,
@@ -955,7 +947,6 @@ mod tests {
             max_particles: 8192,
             attached_particles: true,
             occlusion_culling: true,
-            object_fade: true,
             texture_budget_auto: false,
             texture_budget_mb: 32_768,
             anisotropy: 16,
@@ -963,7 +954,6 @@ mod tests {
             max_complexity: 350_000,
             max_attachment_area: 10_000.0,
             complexity_notice_seconds: 60,
-            avatar_cache: true,
             avatar_physics: true,
             local_light_count: 64,
             others_attached_lights: true,
@@ -983,7 +973,6 @@ mod tests {
             water_reflections: 4,
             mirrors: 4,
             ssr: true,
-            normal_precision: 2,
             reflection_probes: 3,
             probe_count: 256,
             probe_range: 1024.0,
@@ -1041,8 +1030,7 @@ mod tests {
         // render scale, the real night sky or the Legacy one
         let variants = [
             longest.clone(),
-            // TAA with the render scale chosen by hand, and vsync in
-            // direct presentation's place
+            // TAA with the render scale chosen by hand, and vsync
             options(
                 &Settings {
                     antialiasing: 5,
@@ -1091,12 +1079,7 @@ mod tests {
         assert!(has(&longest, "water-ripples"), "{longest}");
         assert!(has(&longest, "cull-cpu"), "{longest}");
         assert!(!has(&variants[2], "cull-cpu"), "{}", variants[2]);
-        assert!(has(&longest, "direct-present") && !has(&longest, "vsync"), "{longest}");
-        assert!(
-            has(&variants[1], "vsync") && !has(&variants[1], "direct-present"),
-            "{}",
-            variants[1]
-        );
+        assert!(!has(&longest, "vsync") && has(&variants[1], "vsync"), "{longest}");
         // a switch off hides what sits under it
         let water_off = options(
             &Settings {
@@ -1114,8 +1097,7 @@ mod tests {
         );
         // what another setting greys is left out with it: FSR under
         // another anti-aliasing, ray tracing without shadows, its
-        // reflections and the normals without SSR, the tone mapping without
-        // HDR
+        // reflections without SSR, the tone mapping without HDR
         let smaa = &variants[2];
         assert!(!named(smaa, "fsr-quality") && !named(smaa, "fsr-sharpness"), "{smaa}");
         assert!(has(smaa, "night-legacy"), "{smaa}");
@@ -1137,10 +1119,7 @@ mod tests {
             },
             true,
         );
-        assert!(
-            has(&no_ssr, "rt") && !has(&no_ssr, "rt-reflections") && !named(&no_ssr, "normals"),
-            "{no_ssr}"
-        );
+        assert!(has(&no_ssr, "rt") && !has(&no_ssr, "rt-reflections"), "{no_ssr}");
         let no_hdr = options(
             &Settings {
                 hdr_emissive: false,

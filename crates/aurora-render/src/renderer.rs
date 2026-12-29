@@ -115,8 +115,8 @@ pub(crate) fn gbuf_wide(adapter: &wgpu::Adapter) -> bool {
         )
 }
 
-/// The G-buffer's format (octahedral normal, roughness, metallic). `high`
-/// ([`NormalPrecision::high`]): 16 bits per channel, as the normals of
+/// The G-buffer's format (octahedral normal, roughness, metallic). `high`:
+/// 16 bits per channel, as the normals of
 /// LLPipeline::addDeferredAttachments (indra/newview/pipeline.cpp,
 /// GL_RGBA16; originally LGPL 2.1), in 8 bits' place: eight step the normal
 /// by 0.45 degrees, and a mirror doubles it, so that the traced reflection
@@ -136,11 +136,13 @@ pub(crate) fn gbuf_format(high: bool, wide: bool) -> wgpu::TextureFormat {
 /// The G-buffer `s` asks of a renderer of `device` at `samples`: none, or
 /// its format. `wide`: the sample counts of the 16 normalized bits
 /// (`Backend::gbuf_wide`). The reflections count as traced with the sun's
-/// shadows on only: nothing is traced without them (`rt_now`).
+/// shadows on only: nothing is traced without them (`rt_now`). The normals
+/// keep 16 bits for the traced ones alone: a traced ray shows the steps of 8
+/// as terraces on a smooth face, where the screen-space reflections' own march
+/// hides them (measured: little to see between the two).
 fn gbuf_wanted(device: &wgpu::Device, external: bool, wide: &[u32], s: &RenderSettings, samples: u32) -> Option<wgpu::TextureFormat> {
     let traced = s.shadow_resolution > 0 && crate::rt_shadows::traced(device, external, s.ray_tracing).reflections;
-    s.gbuffer()
-        .then(|| gbuf_format(s.normal_precision.high(s.ssr, traced), wide.contains(&samples)))
+    s.gbuffer().then(|| gbuf_format(s.ssr && traced, wide.contains(&samples)))
 }
 
 const AO_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
@@ -2851,10 +2853,6 @@ pub(crate) struct Backend {
     reload_seen: u64,
     reload_build: Option<ReloadBuild>,
     vsync: bool,
-    /// The window presents directly (`present::direct`), and whether its
-    /// card is offered it (`present::direct_offered`).
-    direct: bool,
-    direct_offered: bool,
     /// The main thread lets frame generation run (`SurfaceState::fg_allowed`).
     fg_allowed: bool,
     /// Presentation modes of the surface, read when it was created.
@@ -2872,9 +2870,6 @@ pub(crate) struct Backend {
     /// frame's too, so that a crash note written while the window is
     /// minimized names MetalFX, not the setting's FSR.
     metalfx_drew: bool,
-    /// The window's frames still to be shown with vsync before direct
-    /// presentation's mode; None once they were (`end_vsync_first`)
-    vsync_first: Option<crate::present::VsyncFirst>,
     /// This frame's TAA jitter in pixels, y down: where it moved the image;
     /// zero on a frame without TAA or FSR.
     taa_jitter: glam::Vec2,
@@ -2970,7 +2965,7 @@ pub(crate) struct BackendInit {
     pub adapter: wgpu::Adapter,
     pub width: u32,
     pub height: u32,
-    pub presentation: crate::present::Presentation,
+    pub vsync: bool,
     /// The device has TIMESTAMP_QUERY (GPU timers).
     pub timestamps: bool,
     /// MSAA sample counts other than 4 can be used
@@ -4774,7 +4769,7 @@ impl Backend {
             adapter,
             width,
             height,
-            presentation,
+            vsync,
             timestamps,
             adapter_specific,
             gpu_cull,
@@ -4800,20 +4795,13 @@ impl Backend {
         let surface_srgb = format.is_srgb();
         // one rule for the creation and for later vsync switches (present.rs)
         let present_modes = caps.present_modes.clone();
-        let vsync = presentation.vsync;
-        // (the window's own surface alone presents directly)
-        let direct_offered = !external && crate::present::direct_offered(adapter.get_info().vendor);
-        let direct = !external && crate::present::direct(presentation, direct_offered);
-        let chosen_mode = crate::present::choose_for(&present_modes, vsync, direct, crate::present::forced());
+        let present_mode = crate::present::choose_for(&present_modes, vsync, crate::present::forced());
         log::info!(
-            "presentation: {} (vsync {}{}, surface supports {:?})",
-            crate::present::name(chosen_mode),
+            "presentation: {} (vsync {}, surface supports {:?})",
+            crate::present::name(present_mode),
             if vsync { "on" } else { "off" },
-            if direct { ", direct" } else { "" },
             present_modes
         );
-        let vsync_first = crate::present::VsyncFirst::before(&present_modes, None, chosen_mode, direct);
-        let present_mode = vsync_first.as_ref().map_or(chosen_mode, |first| first.mode());
         let mut surface_usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
         if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) {
             surface_usage |= wgpu::TextureUsages::COPY_SRC;
@@ -5643,8 +5631,6 @@ impl Backend {
             reload_seen,
             reload_build: None,
             vsync,
-            direct,
-            direct_offered,
             fg_allowed: true,
             present_modes,
             settings,
@@ -5652,7 +5638,6 @@ impl Backend {
             taa_pending: false,
             metalfx_maker: Default::default(),
             metalfx_drew: false,
-            vsync_first,
             taa_jitter: glam::Vec2::ZERO,
             prev_view_proj: None,
             prev_motion_view: None,
@@ -8266,9 +8251,7 @@ impl Backend {
     fn apply_surface(&mut self, s: SurfaceState) {
         self.fg_allowed = s.fg_allowed;
         let resize = (s.width, s.height) != (self.config.width, self.config.height);
-        let vsync = s.presentation.vsync;
-        let direct = !self.external && crate::present::direct(s.presentation, self.direct_offered);
-        self.set_presentation(vsync, direct);
+        self.set_vsync(s.vsync);
         if resize {
             self.resize(s.width, s.height);
         }
@@ -8346,8 +8329,7 @@ impl Backend {
                     // (what `gbuf_wanted` read, when the precision changes
                     // between two sets: which of them moved tells why)
                     log::info!(
-                        "G-buffer precision {:?}: sun shadows {} px, ray tracing asked {:?}, traced {:?}",
-                        s.normal_precision,
+                        "G-buffer precision: sun shadows {} px, ray tracing asked {:?}, traced {:?}",
                         s.shadow_resolution,
                         s.ray_tracing,
                         crate::rt_shadows::traced(&self.device, self.external, s.ray_tracing)
@@ -9215,26 +9197,21 @@ impl Backend {
         }
     }
 
-    /// The presentation mode for the vsync setting and direct presentation
-    /// (`direct`, whose first frames are shown with vsync:
-    /// `present::VsyncFirst`). `AURORA_PRESENT_MODE` wins over both.
-    fn set_presentation(&mut self, vsync: bool, direct: bool) {
-        if (vsync, direct) == (self.vsync, self.direct) {
+    /// The presentation mode for the vsync setting. `AURORA_PRESENT_MODE`
+    /// wins over it.
+    fn set_vsync(&mut self, vsync: bool) {
+        if vsync == self.vsync {
             return;
         }
         self.vsync = vsync;
-        self.direct = direct;
         // The rule of the creation (present.rs): switching the setting in a
         // session ends on the mode a launch with that setting presents with.
-        let chosen = self.wanted_present_mode();
+        let mode = crate::present::choose_for(&self.present_modes, vsync, crate::present::forced());
         log::info!(
-            "presentation: {} (vsync {}{})",
-            crate::present::name(chosen),
-            if vsync { "on" } else { "off" },
-            if direct { ", direct" } else { "" }
+            "presentation: {} (vsync {})",
+            crate::present::name(mode),
+            if vsync { "on" } else { "off" }
         );
-        self.vsync_first = crate::present::VsyncFirst::before(&self.present_modes, Some(self.config.present_mode), chosen, direct);
-        let mode = self.vsync_first.as_ref().map_or(chosen, |first| first.mode());
         if mode == self.config.present_mode {
             return;
         }
@@ -9242,38 +9219,6 @@ impl Backend {
         if self.external {
             return;
         }
-        self.quiet_fsr_fg();
-        self.configure_window();
-    }
-
-    /// The mode of `set_presentation`'s settings as they are now.
-    fn wanted_present_mode(&self) -> wgpu::PresentMode {
-        crate::present::choose_for(&self.present_modes, self.vsync, self.direct, crate::present::forced())
-    }
-
-    /// The window showed one more frame, the interface alone included:
-    /// counted while direct presentation's first frames are shown with vsync.
-    fn vsync_first_shown(&mut self) {
-        if let Some(first) = &mut self.vsync_first {
-            first.presented();
-        }
-    }
-
-    /// Direct presentation: the window's swapchain made again in its mode,
-    /// once the frames before it were shown with vsync
-    /// (`present::VsyncFirst`); not while minimised, where the window has no
-    /// size to give a swapchain.
-    fn end_vsync_first(&mut self, minimised: bool) {
-        if minimised || self.vsync_first.as_ref().is_none_or(|first| !first.done()) {
-            return;
-        }
-        self.vsync_first = None;
-        let mode = self.wanted_present_mode();
-        if mode == self.config.present_mode {
-            return;
-        }
-        log::info!("presentation: {} after the first frames with vsync", crate::present::name(mode));
-        self.config.present_mode = mode;
         self.quiet_fsr_fg();
         self.configure_window();
     }
@@ -9458,8 +9403,7 @@ impl Backend {
         };
         // z: the PBR materials' occlusion applied (eval_material)
         u.sky_ll = [ll_mode, s.distance_multiplier, if pbr_occlusion_now() { 1.0 } else { 0.0 }, 0.0];
-        // w: colored sky ambient (common.wgsl colored_sky_ambient)
-        u.sky_obj_light = s.object_sunlight.extend(if s.colored_ambient { 1.0 } else { 0.0 }).to_array();
+        u.sky_obj_light = s.object_sunlight.extend(0.0).to_array();
         u.sky_optics = [s.moisture_level, s.droplet_radius, s.ice_level, 0.0];
         u.sky_optics_tex = [s.rainbow_texture, s.halo_texture, 0, 0];
         u.sky_stars = s.stars.uniform();
@@ -9711,10 +9655,7 @@ impl Backend {
         init.width = self.config.width;
         init.height = self.config.height;
         init.output_format = Some(self.config.format);
-        init.presentation = crate::present::Presentation {
-            vsync: self.vsync,
-            direct: self.direct,
-        };
+        init.vsync = self.vsync;
         init.start = settings;
         init.scene = scene.clone();
         // what this one holds for a world it no longer draws is let go
@@ -10005,11 +9946,6 @@ impl Backend {
         // before the window image is acquired; not on a lost device, whose
         // frame is retired below without touching the surface
         if !self.lost.get() && output.is_none() && snapshot.is_none() {
-            if !self.external {
-                self.end_vsync_first(surface.minimised);
-            }
-            // (again: `end_vsync_first` may have changed it since, and the
-            // frame limiter follows it)
             stats.present_mode = Some(self.config.present_mode);
         }
         let window_frame = output.is_none() && snapshot.is_none() && !self.external;
@@ -10195,9 +10131,6 @@ impl Backend {
                 fg.present(&self.device, &self.queue, index, None);
                 stats.presented = true;
                 self.present_gate.untracked();
-            }
-            if window_frame && stats.presented {
-                self.vsync_first_shown();
             }
             let captured = capture.and_then(|capture| self.read_capture(capture));
             let spent = Spent { writes, lists: draw_lists };
@@ -10894,7 +10827,6 @@ impl Backend {
             light_mode: [main.light_sets.mode[1], main.light_sets.mode[2]],
             params_z: main.params[2],
             features_x: main.features[0],
-            sky_obj_light_w: main.sky_obj_light[3],
             tex_lod_x: main.tex_lod[0],
             mirror_normal: [main.mirror_plane[0], main.mirror_plane[1], main.mirror_plane[2]],
             probes_enabled: 0,
@@ -15440,9 +15372,6 @@ impl Backend {
         // (its labels' copies go with frame generation's own images)
         if window_frame && self.frame_gen.as_ref().is_none_or(|fg| !fg.presenting()) {
             self.fg_labels.free();
-        }
-        if window_frame && stats.presented {
-            self.vsync_first_shown();
         }
         prof.mark("present");
         self.lost.poll(&self.device);

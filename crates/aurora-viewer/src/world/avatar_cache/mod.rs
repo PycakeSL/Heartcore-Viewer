@@ -167,7 +167,6 @@ struct Copy {
 
 #[derive(Default)]
 pub struct AvatarCache {
-    enabled: bool,
     io: Option<Io>,
     /// The files read: none when there was none (or it was too old).
     sets: HashMap<Uuid, Option<Arc<KeptAvatar>>>,
@@ -197,16 +196,11 @@ impl AvatarCache {
         self.io = dir.and_then(Io::start);
     }
 
-    pub fn set_enabled(&mut self, on: bool) {
-        self.enabled = on;
-    }
-
     /// What the next login keeps (back to the login screen,
     /// `World::reset`): the store and its thread, which write what is
     /// queued before they read anything for it; nothing of this session.
     pub fn next_login(&mut self) -> AvatarCache {
         AvatarCache {
-            enabled: self.enabled,
             io: self.io.take(),
             ..AvatarCache::default()
         }
@@ -332,22 +326,6 @@ pub fn wanted<'a>(
 impl World {
     /// Read, draw, hand over and keep what the avatars wear (every frame).
     pub fn update_avatar_cache(&mut self, now: Instant) {
-        if !self.avatar_cache.enabled {
-            if self.avatar_cache.copy_count() > 0 {
-                let all: Vec<Copy> = self.avatar_cache.copies.drain().flat_map(|(_, v)| v).collect();
-                for c in all {
-                    self.remove_worn_copy(c.root);
-                }
-            }
-            self.draw_kept_motions(now);
-            let looks: Vec<Uuid> = self.avatar_cache.looks.drain().map(|(id, _)| id).collect();
-            for id in looks {
-                // (back to a cloud: the appearance generation moves on)
-                self.appearance_counter += 1;
-                self.mark_avatar_materials_dirty(&id);
-            }
-            return;
-        }
         self.read_worn_sets(now);
         self.draw_kept_looks();
         self.draw_worn_copies(now);
@@ -428,8 +406,8 @@ impl World {
     fn draw_kept_motions(&mut self, now: Instant) {
         let me = self.agent_id;
         let cache = &self.avatar_cache;
-        let wanted: HashSet<Uuid> = match (cache.enabled, cache.sets.get(&me), cache.copies.get(&me)) {
-            (true, Some(Some(set)), Some(copies)) => set
+        let wanted: HashSet<Uuid> = match (cache.sets.get(&me), cache.copies.get(&me)) {
+            (Some(Some(set)), Some(copies)) => set
                 .motions
                 .iter()
                 .filter(|m| copies.iter().any(|c| c.item_id == m.item_id))

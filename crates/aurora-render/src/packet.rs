@@ -63,7 +63,7 @@ pub(crate) fn capture_for(scene: bool, full: bool, can_capture: bool) -> Option<
 pub(crate) struct SurfaceState {
     pub width: u32,
     pub height: u32,
-    pub presentation: crate::present::Presentation,
+    pub vsync: bool,
     /// Frame generation may run: the window is in front, or a timed
     /// run (`MainThread::set_frame_generation_allowed`).
     pub fg_allowed: bool,

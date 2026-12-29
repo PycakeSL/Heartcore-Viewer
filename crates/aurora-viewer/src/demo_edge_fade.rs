@@ -3,7 +3,7 @@
 //! cylinders, panes of glass and glowing lamps across the region, and a draw
 //! distance that goes from `near` to `far` and back every `seconds` (4; 48
 //! and 120 m), so that they keep coming and going where they stand.
-//! `AURORA_OBJECT_FADE=1` fades them, `=0` is the before.
+//! `AURORA_OBJECT_FADE=0` is the before.
 
 use glam::Vec3;
 use std::sync::OnceLock;

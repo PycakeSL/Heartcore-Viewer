@@ -344,7 +344,7 @@ pub(super) fn show(
         }
         Some(None) => {
             let mut c = sheet::card_begin(ui);
-            empty(&mut c.child, p, "", aurora_i18n::tr!("region-people-refused"));
+            empty(&mut c.child, p, aurora_i18n::tr!("region-people-refused"));
             sheet::card_end(ui, p, c);
             return;
         }
@@ -381,17 +381,12 @@ struct Pics<'a> {
     images: &'a HashMap<Uuid, egui::TextureHandle>,
 }
 
-/// A sentence in the middle of a card, under a large faint icon and its
-/// title.
-fn empty(ui: &mut egui::Ui, p: &Palette, title: &str, text: &str) {
+/// A sentence in the middle of a card, under a large faint icon.
+fn empty(ui: &mut egui::Ui, p: &Palette, text: &str) {
     ui.vertical_centered(|ui| {
         ui.add_space(14.0);
         widgets::glyph(ui, "users", p.muted_dim, 30.0);
         ui.add_space(6.0);
-        if !title.is_empty() {
-            ui.label(semibold(ui, title, 12.5, p.ink));
-            ui.add_space(2.0);
-        }
         ui.add(egui::Label::new(RichText::new(text).size(12.0).color(p.muted)).wrap());
         ui.add_space(14.0);
     });

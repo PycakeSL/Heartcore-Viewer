@@ -53,11 +53,7 @@ pub(crate) fn sky_rows(s: &SkyParams, shadow_lift: f32) -> SkyRows {
     let haze_weight = Vec3::splat(s.haze_density) / combined;
     let sunlit = s.object_sunlight * (-light_atten / s.light_norm.z.max(1e-6)).exp();
     let tmp_ambient = s.ambient + (Vec3::ONE - s.ambient) * (s.cloud_shadow * 0.5);
-    let amblit = if s.colored_ambient {
-        tmp_ambient.max(Vec3::ZERO) * 0.7
-    } else {
-        tmp_ambient.max(Vec3::ZERO).powf(0.9) * 0.57
-    };
+    let amblit = tmp_ambient.max(Vec3::ZERO).powf(0.9) * 0.57;
     let in_sun = sunlit * (1.0 - s.cloud_shadow);
     // the haze's light without its glow, and what the glow multiplies
     let air = s.blue_horizon * blue_weight * (in_sun + tmp_ambient) + haze_weight * tmp_ambient * s.haze_horizon;
@@ -73,7 +69,7 @@ pub(crate) fn sky_rows(s: &SkyParams, shadow_lift: f32) -> SkyRows {
     };
     [
         sunlit.extend(model).to_array(),
-        amblit.extend(if s.colored_ambient { 1.0 } else { 0.0 }).to_array(),
+        amblit.extend(0.0).to_array(),
         fade.extend(max_y).to_array(),
         air.extend(s.hdr_scale).to_array(),
         sun.extend(s.glow.x).to_array(),
@@ -178,13 +174,10 @@ mod tests {
     }
 
     #[test]
-    fn the_coloured_ambient_is_the_sky_ambient_at_seven_tenths() {
-        let mut s = sky();
-        s.colored_ambient = true;
-        let rows = sky_rows(&s, 0.25);
-        let tmp = 0.25 + 0.75 * 0.27 * 0.5;
-        assert!((rows[1][0] - tmp * 0.7).abs() < 1e-6);
-        assert_eq!(rows[1][3], 1.0);
+    fn the_ambient_is_the_sky_ambient_softened() {
+        let rows = sky_rows(&sky(), 0.25);
+        let tmp = 0.25f32 + 0.75 * 0.27 * 0.5;
+        assert!((rows[1][0] - tmp.powf(0.9) * 0.57).abs() < 1e-6);
         assert_eq!(rows[6][1], 0.25);
     }
 

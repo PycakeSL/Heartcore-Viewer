@@ -44,8 +44,7 @@ struct HitLight {
     // (`sunlit`, sRGB-like); w: the sky's lighting model, 0 the tone-mapped
     // one the colours above are for, 1 classic, 2 linear (`frame.sky_ll.x`).
     sunlit: vec4<f32>,
-    // rgb: the sky's ambient (`amblit`, sRGB-like); w: 1 for the linear
-    // model's coloured ambient (common.wgsl `colored_sky_ambient`).
+    // rgb: the sky's ambient (`amblit`, sRGB-like); w: unused.
     amblit: vec4<f32>,
     // The haze between the eye and a point (`hit_hazed`). rgb: what it
     // takes of a colour, per metre; w: the altitude it is limited to.
@@ -350,10 +349,7 @@ fn hit_diffuse(lit: HitLight, base: vec3<f32>, metallic: f32, pbr: bool, n: vec3
         light = srgb_to_linear(amblit * (open * 0.9) + ll_linear_to_srgb(vec3<f32>(sun)) * lit.sunlit.rgb * (1.35 * 0.7));
     } else {
         // linear mode: grey sky ambient, linear sunlight, plain lambert
-        var sky = srgb_to_linear(amblit);
-        if (lit.amblit.w < 0.5) {
-            sky = vec3<f32>(dot(sky, LUMA));
-        }
+        let sky = vec3<f32>(dot(srgb_to_linear(amblit), LUMA));
         light = sky * open + srgb_to_linear(lit.sunlit.rgb) * (d.nl * lifted);
     }
     return base * ((light + around) * final_scale + d.lamps * local_scale);

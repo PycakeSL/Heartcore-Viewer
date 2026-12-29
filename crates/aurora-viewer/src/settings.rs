@@ -448,11 +448,6 @@ pub struct Settings {
     /// (`aurora_render::vulkan_layers`), read by `allow_overlays_at_start`.
     pub allow_overlays: bool,
     pub vsync: bool,
-    /// Direct presentation (Preferences › Graphics › Smoothness; off): with
-    /// vsync off, on Windows with an NVIDIA card, the window leaves the
-    /// driver's slow path and may tear (aurora-render's present.rs
-    /// `VsyncFirst`). `AURORA_DIRECT_PRESENT` forces it for a launch.
-    pub direct_present: bool,
     pub shadows: bool,
     /// Local time of day: 0 shared (region EEP), 1 sunrise, 2 noon, 3 sunset, 4 midnight.
     pub time_of_day: u8,
@@ -487,44 +482,11 @@ pub struct Settings {
     /// the new default.
     pub occlusion_culling: bool,
     pub lod_factor: f32,
-    /// A level of detail of a mesh that its creator left nearly empty, or as
-    /// heavy as the high level, is replaced by one Aurora generates from the
-    /// mesh (scene/meshes.rs, `aurora_assets::mesh_lod`). The Legacy Viewer
-    /// draws every level as uploaded. Off by default while it is marked
-    /// experimental (the human's request, 2026-12-09; it was on by default
-    /// from 2026-11-17 until then).
-    pub lod_repair: bool,
-    /// A mesh with a dense high level is drawn from a lighter version that
-    /// Aurora generates from it while the object does not fill the screen
-    /// (`scene::high_band`), and as uploaded up close. The Legacy Viewer has
-    /// one high level. On by default (the human's request, 2026-12-22; off
-    /// from 2026-12-09 until then), and still marked experimental.
-    pub lod_lighten: bool,
-    /// With `lod_lighten`, what an avatar wears is drawn as uploaded while
-    /// the avatar stands closer than `lod_worn_distance`; off, from its
-    /// lighter version at any distance (`Scene::worn_near`). Aurora's own;
-    /// on by default (the human's request, 2026-11-17).
-    pub lod_worn_original: bool,
-    /// That distance, in metres (`scene::WORN_NEAR` by default, within
-    /// `scene::WORN_NEAR_BOUNDS`).
-    pub lod_worn_distance: f32,
-    /// Smooth level-of-detail changes (scene/lod_fade.rs, Aurora's own): a
-    /// short dithered cross-fade from an object's old level to its new one,
-    /// and a margin before it takes a coarser one. The Second Life viewer,
-    /// Firestorm and Alchemy swap at once, with no margin. On by default;
-    /// `AURORA_LOD_FADE=0|1` overrides it for a launch.
-    pub smooth_lod: bool,
     /// RenderTreeLODFactor: the detail of Linden trees at a distance; 0 draws
     /// no tree nor grass (scene/tree_detail.rs). Preferences › Graphics
     /// "Trees", 0 to 1 (the Legacy slider starts at 0.125); the levels set
     /// 0 (Potato), 0.5 or 1 (Deluxe), as its featuretable.
     pub tree_lod_factor: f32,
-    /// Objects fade at the edge of the draw distance instead of popping
-    /// (scene/edge_fade.rs, Aurora's own: the Second Life viewer, Firestorm
-    /// and Alchemy have no such fade). On by default since version 50 (a
-    /// founder's decision, 2026-12-08); no graphics level sets it, as
-    /// `smooth_lod`.
-    pub object_fade: bool,
     /// Texture memory sized from the detected video memory (else `texture_budget_mb`).
     pub texture_budget_auto: bool,
     pub texture_budget_mb: u32,
@@ -532,13 +494,6 @@ pub struct Settings {
     /// (the Legacy Viewer's RenderMaxTextureResolution: 512, 1024 or 2048,
     /// 2048 by default): `TextureStreamer::max_resolution`.
     pub max_texture_resolution: u32,
-    /// Start new world textures at lower detail during busy arrivals or
-    /// fast movement. Aurora's own, independent of the graphics level:
-    /// 0 automatic, 1 always, 2 off.
-    pub adaptive_texture_loading: u8,
-    /// Give scenery textures priority over other avatars and their outfits.
-    /// Independent of adaptive texture loading, off by default.
-    pub prioritize_world_textures: bool,
     /// Full PBR materials on objects and terrain. Potato keeps base color and alpha
     /// and skips the secondary texture maps to save video memory.
     pub pbr_enabled: bool,
@@ -1236,14 +1191,6 @@ pub struct Settings {
     /// pixel, so they stop shimmering as the camera moves. An Aurora
     /// improvement, on by default.
     pub specular_aa: bool,
-    /// The sky ambient keeps its colour at full strength (x 0.7), as the
-    /// first PBR release lit it (tag Second_Life_Release#843866d-DRTVWR-559),
-    /// instead of a softened ambient (pow 0.9, x 0.57) turned grey under
-    /// linear and HDR skies (Environment::with_colored_ambient): warm or
-    /// tinted skies colour the interiors again. Classic skies keep their
-    /// colour either way and only take the 0.7 curve, a little brighter. An
-    /// experimental setting, off by default.
-    pub colored_sky_ambient: bool,
     /// Volumetric clouds (aurora-render `clouds.rs`) in the place of the
     /// Legacy Viewer's flat cloud layer: Aurora (true) or Legacy. Off by
     /// default until tried on modest GPUs.
@@ -1357,10 +1304,6 @@ pub struct Settings {
     /// made them a notice every few seconds in 0.9.7 (#3381), and most
     /// people never asked for them.
     pub complexity_notice_seconds: u32,
-    /// Aurora's own: while an avatar's worn objects are on their way, draw
-    /// copies of the ones kept from the last time (world/avatar_cache), then
-    /// the region's own.
-    pub avatar_cache: bool,
     /// RenderAvatarComplexityMode: 0 limit everyone, 1 always show friends
     /// fully, 2 show only friends.
     pub complexity_mode: u8,
@@ -1397,11 +1340,6 @@ pub struct Settings {
     pub display_name_notices: bool,
     /// Screen-space reflections.
     pub ssr: bool,
-    /// The precision of the normals the reflections read: 0 Automatic (High
-    /// with the ray-traced reflections, Standard otherwise), 1 Standard,
-    /// 2 High (aurora-render `NormalPrecision`). Apart from the graphics
-    /// levels, like the ray tracing quality.
-    pub normal_precision: u8,
     /// Preferences › Graphics › Ray tracing.
     pub ray_tracing: RayTracingSettings,
     /// The warning of Deluxe (RT) was shown and accepted once
@@ -1957,7 +1895,6 @@ impl Default for Settings {
             gpu_driver_dismissed: String::new(),
             allow_overlays: false,
             vsync: false,
-            direct_present: false,
             shadows: true,
             time_of_day: 0,
             env_manual_transition: 0.0,
@@ -1972,18 +1909,10 @@ impl Default for Settings {
             bloom_strength: BLOOM_STRENGTH,
             occlusion_culling: true,
             lod_factor: 2.0,
-            lod_repair: false,
-            lod_lighten: true,
-            lod_worn_original: true,
-            lod_worn_distance: crate::scene::WORN_NEAR,
-            smooth_lod: true,
             tree_lod_factor: 0.5,
-            object_fade: true,
             texture_budget_auto: true,
             texture_budget_mb: 1536,
             max_texture_resolution: MAX_TEXTURE_RESOLUTION,
-            adaptive_texture_loading: 0,
-            prioritize_world_textures: false,
             pbr_enabled: true,
             ui_scale: 1.0,
             bar_scale: 1.0,
@@ -2222,7 +2151,6 @@ impl Default for Settings {
             render_scale_percent: 100,
             render_scale_auto: cfg!(target_os = "macos"),
             specular_aa: true,
-            colored_sky_ambient: false,
             volumetric_clouds: false,
             sun_rays: false,
             sun_rays_strength: SUN_RAYS_STRENGTH_DEFAULT,
@@ -2260,7 +2188,6 @@ impl Default for Settings {
             max_complexity: 350_000,
             max_attachment_area: 1000.0,
             complexity_notice_seconds: 0,
-            avatar_cache: true,
             complexity_mode: 0,
             avatar_physics: true,
             avatar_physics_detail: 1.0,
@@ -2278,7 +2205,6 @@ impl Default for Settings {
             display_name_notices: true,
             mirrors: 1,
             ssr: false,
-            normal_precision: NORMAL_PRECISION_AUTO,
             ray_tracing: RayTracingSettings::OFF,
             deluxe_rt_warned: false,
             rt_sun_softness: RT_SOFTNESS,
@@ -2728,9 +2654,6 @@ impl Settings {
         self.ssao = self.ssao.min(2);
         self.ao_method = self.ao_method.min(1);
         self.gtao_quality = self.gtao_quality.min(3);
-        if self.normal_precision > NORMAL_PRECISION_HIGH {
-            self.normal_precision = NORMAL_PRECISION_AUTO;
-        }
         self.water_reflections = self.water_reflections.min(4);
         self.mirrors = self.mirrors.min(4);
         self.anisotropy = match self.anisotropy {
@@ -2741,9 +2664,6 @@ impl Settings {
             _ => 16,
         };
         self.max_texture_resolution = max_texture_resolution_choice(self.max_texture_resolution);
-        if self.adaptive_texture_loading > 2 {
-            self.adaptive_texture_loading = 0;
-        }
         self.cache_size_mb = self.cache_size_mb.clamp(512, 65536);
         self.bandwidth_kbps = self.bandwidth_kbps.clamp(50, aurora_net::throttle::MAX_SETTING_KBPS as u32);
         let at_once = aurora_net::CUSTOM_FETCH_SLOTS;
@@ -2793,12 +2713,6 @@ impl Settings {
             BLOOM_STRENGTH
         };
         self.lod_factor = self.lod_factor.clamp(0.5, 4.0);
-        self.lod_worn_distance = if self.lod_worn_distance.is_finite() {
-            let bounds = crate::scene::WORN_NEAR_BOUNDS;
-            self.lod_worn_distance.clamp(*bounds.start(), *bounds.end())
-        } else {
-            crate::scene::WORN_NEAR
-        };
         let area = |v: f32, default: f32| if v.is_finite() { v.clamp(0.0, 1.0e6) } else { default };
         self.large_surface_prim_threshold = area(self.large_surface_prim_threshold, 75.0);
         self.large_surface_sculpt_threshold = area(self.large_surface_sculpt_threshold, 150.0);
@@ -3182,12 +3096,6 @@ impl Settings {
         }
     }
 
-    /// The distance under which what an avatar wears is drawn as uploaded
-    /// (`Scene::worn_near`): none when the close-up is not kept.
-    pub fn lod_worn_near(&self) -> Option<f32> {
-        self.lod_worn_original.then_some(self.lod_worn_distance)
-    }
-
     /// The large surface protection the scene applies.
     pub fn surface_protection(&self) -> crate::scene::surface_area::Protection {
         crate::scene::surface_area::Protection {
@@ -3235,23 +3143,6 @@ impl Settings {
         aurora_render::RtTuning {
             lamps: u32::from(self.rt_shadow_lamps.clamp(1, RT_SHADOW_LAMPS_MAX)),
             ..Self::rt_lamp_quality(level).apply(base).with_gi_quality(gi)
-        }
-    }
-
-    /// "Reflection precision" as the renderer takes it.
-    fn normal_precision(&self) -> aurora_render::NormalPrecision {
-        match self.normal_precision {
-            NORMAL_PRECISION_STANDARD => aurora_render::NormalPrecision::Standard,
-            NORMAL_PRECISION_HIGH => aurora_render::NormalPrecision::High,
-            _ => aurora_render::NormalPrecision::Auto,
-        }
-    }
-
-    /// What the window's presentation follows: vsync and direct presentation.
-    pub fn presentation(&self) -> aurora_render::present::Presentation {
-        aurora_render::present::Presentation {
-            vsync: self.vsync,
-            direct: self.direct_present,
         }
     }
 
@@ -3308,7 +3199,6 @@ impl Settings {
             mirror_scale: Self::reflection_scale(self.mirrors),
             probe_slots: self.probe_count.clamp(8, 256),
             ssr: self.ssr,
-            normal_precision: self.normal_precision(),
             ray_tracing: self.ray_tracing.render(),
             rt_tuning: self.rt_tuning(),
             anisotropy: self.anisotropy,
@@ -3452,11 +3342,6 @@ pub const RT_SOFTNESS: f32 = 0.2;
 /// The ray tracing quality's levels (`Settings::rt_quality`): Low, Medium,
 /// High, the default.
 pub const RT_QUALITY_HIGH: u8 = 2;
-/// The reflections' normal precision (`Settings::normal_precision`):
-/// Automatic, the default, Standard and High.
-pub const NORMAL_PRECISION_AUTO: u8 = 0;
-pub const NORMAL_PRECISION_STANDARD: u8 = 1;
-pub const NORMAL_PRECISION_HIGH: u8 = 2;
 /// The most lamps that cast traced shadows (aurora-render's
 /// `MAX_TRACED_LIGHTS`).
 pub const RT_SHADOW_LAMPS_MAX: u8 = 64;
@@ -3894,44 +3779,6 @@ mod tests {
         assert!(old.rt_gi_probes);
         let off: Settings = serde_json::from_str(r#"{"rt_gi_probes":false}"#).expect("preferences");
         assert!(!off.render_settings().rt_tuning.probes);
-    }
-
-    #[test]
-    fn the_normal_precision_defaults_to_automatic_and_reaches_the_renderer() {
-        use super::{NORMAL_PRECISION_AUTO, NORMAL_PRECISION_HIGH, NORMAL_PRECISION_STANDARD, Settings};
-        use aurora_render::NormalPrecision;
-        assert_eq!(Settings::default().normal_precision, NORMAL_PRECISION_AUTO);
-        // preferences saved before the setting existed
-        let old: Settings = serde_json::from_str("{}").expect("older preferences");
-        assert_eq!(old.normal_precision, NORMAL_PRECISION_AUTO);
-        assert_eq!(old.render_settings().normal_precision, NormalPrecision::Auto);
-        // (a value no level has is read as Automatic)
-        for (saved, drawn) in [
-            (NORMAL_PRECISION_AUTO, NormalPrecision::Auto),
-            (NORMAL_PRECISION_STANDARD, NormalPrecision::Standard),
-            (NORMAL_PRECISION_HIGH, NormalPrecision::High),
-            (9, NormalPrecision::Auto),
-        ] {
-            let s = Settings {
-                normal_precision: saved,
-                ..Settings::default()
-            };
-            assert_eq!(s.render_settings().normal_precision, drawn, "{saved}");
-        }
-        let unknown = Settings {
-            normal_precision: 9,
-            ..Settings::default()
-        };
-        assert_eq!(unknown.sanitized().normal_precision, NORMAL_PRECISION_AUTO);
-        // the graphics levels leave it alone
-        for level in crate::graphics_presets::Preset::ALL {
-            let mut s = Settings {
-                normal_precision: NORMAL_PRECISION_HIGH,
-                ..Settings::default()
-            };
-            level.apply(&mut s);
-            assert_eq!(s.normal_precision, NORMAL_PRECISION_HIGH, "{level:?}");
-        }
     }
 
     #[test]
@@ -4379,7 +4226,7 @@ mod tests {
     #[test]
     fn the_defaults_are_these_and_a_choice_against_them_stays() {
         let d = Settings::default().sanitized();
-        assert!(d.chat_keep_focus && d.background_fps_cap && d.object_fade && d.lod_lighten && d.maps.world_globe);
+        assert!(d.chat_keep_focus && d.background_fps_cap && d.maps.world_globe);
         assert!(!d.arrow_keys_always_move && !d.sim_version_alert && !d.audio.music_autoplay);
         assert!(d.build.limit_select_distance && d.colors.relation_names);
         assert!(!d.camera.disable_constraints && !d.camera.ignore_sim_constraints);
@@ -4387,11 +4234,11 @@ mod tests {
         assert_eq!(d.lookat.aim, crate::world::lookat::Aim::Direction);
         assert_eq!(d.ray_tracing, RayTracingSettings::OFF);
         let mut chosen = Settings::default();
-        (chosen.chat_keep_focus, chosen.background_fps_cap, chosen.object_fade) = (false, false, false);
+        (chosen.chat_keep_focus, chosen.background_fps_cap) = (false, false);
         (chosen.sim_version_alert, chosen.audio.music_autoplay) = (true, true);
         chosen.camera.disable_constraints = true;
         let kept = chosen.sanitized().sanitized();
-        assert!(!kept.chat_keep_focus && !kept.background_fps_cap && !kept.object_fade);
+        assert!(!kept.chat_keep_focus && !kept.background_fps_cap);
         assert!(kept.sim_version_alert && kept.audio.music_autoplay && kept.camera.disable_constraints);
     }
 
@@ -4644,38 +4491,6 @@ mod tests {
         assert!(audio.enabled[VOICE_CHANNEL], "the mixer channel keeps playing");
         *audio.channel_box(1) = false;
         assert!(!audio.enabled[1] && !audio.channel_on(1));
-    }
-
-    #[test]
-    fn adaptive_texture_loading_defaults_to_automatic_and_keeps_explicit_choices() {
-        let mut value = serde_json::to_value(Settings::default()).expect("settings JSON");
-        value.as_object_mut().expect("object").remove("adaptive_texture_loading");
-        let old: Settings = serde_json::from_value(value).expect("settings JSON");
-        assert_eq!(old.sanitized().adaptive_texture_loading, 0);
-        for (choice, expected) in [(0, 0), (1, 1), (2, 2), (3, 0)] {
-            let settings = Settings {
-                adaptive_texture_loading: choice,
-                ..Settings::default()
-            };
-            let saved = serde_json::to_string(&settings).expect("settings JSON");
-            let loaded: Settings = serde_json::from_str(&saved).expect("settings JSON");
-            assert_eq!(loaded.sanitized().adaptive_texture_loading, expected);
-        }
-    }
-
-    #[test]
-    fn scenery_priority_is_off_for_earlier_files_and_saved() {
-        let mut value = serde_json::to_value(Settings::default()).expect("settings JSON");
-        value.as_object_mut().expect("object").remove("prioritize_world_textures");
-        let old: Settings = serde_json::from_value(value).expect("settings JSON");
-        assert!(!old.prioritize_world_textures);
-        let settings = Settings {
-            prioritize_world_textures: true,
-            ..Settings::default()
-        };
-        let saved = serde_json::to_string(&settings).expect("settings JSON");
-        let loaded: Settings = serde_json::from_str(&saved).expect("settings JSON");
-        assert!(loaded.sanitized().prioritize_world_textures);
     }
 
     #[test]
