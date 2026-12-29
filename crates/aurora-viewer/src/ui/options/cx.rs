@@ -371,6 +371,9 @@ pub(super) struct Cx<'a> {
     grid: Grid,
     /// The background of an open cog's block: its top and the shape kept for it.
     block: Option<(f32, egui::layers::ShapeIdx)>,
+    /// The same for the row just drawn, until its `subs` come: a row that
+    /// has none has no block.
+    opened: Option<(f32, egui::layers::ShapeIdx)>,
     pub counts: Counts,
     /// Rows declared so far (the number on a cog).
     rows_seen: usize,
@@ -468,6 +471,7 @@ impl<'a> Cx<'a> {
             next: Next::default(),
             grid: Grid::default(),
             block: None,
+            opened: None,
             counts: Counts::default(),
             rows_seen: 0,
             drawn: 0,
@@ -905,6 +909,7 @@ impl<'a> Cx<'a> {
             }
             Mode::Show => {
                 if unfolded || self.st.open_subs.contains(&id) {
+                    self.block = self.opened.take();
                     // greyed one by one while the parent is off (`draw_row`)
                     let indent = self.grid.indent;
                     self.grid.indent += SUB_INDENT;
@@ -1207,11 +1212,12 @@ impl<'a> Cx<'a> {
         let cog = if search { None } else { self.st.subs.get(&id).copied() };
         let open = !search && (next.unfolded || (cog.is_some() && self.st.open_subs.contains(&id)));
         let wide = next.wide || open;
+        self.opened = None;
         if open {
             self.end_line();
             let top = self.ui.cursor().top();
             let shape = self.ui.painter().add(Shape::Noop);
-            self.block = Some((top, shape));
+            self.opened = Some((top, shape));
         }
         let cell = self.cell(wide);
         let parent_off = self.greyed || (!next.live && self.parent.as_ref().is_some_and(|p| p.off)) || self.rlva_locked(t);

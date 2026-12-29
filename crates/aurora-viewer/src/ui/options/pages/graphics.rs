@@ -83,7 +83,7 @@ fn environment(cx: &mut Cx) {
         // the stars' sky (world/night_sky.rs)
         {
             use crate::world::night_sky::NightSky;
-            cx.unfolded().choice(
+            cx.wide().choice(
                 tr!("ui-options-night-sky"),
                 tr!("ui-options-night-sky-help"),
                 &field!(night_sky),
@@ -459,17 +459,17 @@ fn frames_per_second(cx: &mut Cx) {
         // switches would do nothing, on their page or found by a search,
         // but a reset still covers them
         cx.where_supported(crate::power_state::reported(), power_saving);
-        cx.unfolded().toggle(
+        cx.wide().toggle(
             tr!("ui-options-pause-when-card-busy"),
             tr!("ui-options-pause-when-card-busy-tip"),
             &field!(background_gpu_pause),
         );
-        cx.unfolded().toggle(
+        cx.wide().toggle(
             tr!("ui-options-gpu-recovery"),
             tr!("ui-options-gpu-recovery-tip"),
             &field!(gpu_recovery),
         );
-        cx.unfolded().toggle(
+        cx.wide().toggle(
             tr!("ui-options-gaming-mode-leave-on-focus"),
             tr!("ui-options-gaming-mode-leave-on-focus-tip"),
             &field!(gaming_mode_leave_on_focus),

@@ -1419,6 +1419,30 @@ fn the_frame_rate_limits_show_under_their_switches() {
     }
 }
 
+/// The dark card is for a row and those behind it: a row with none leaves
+/// the rest of its page alone.
+#[test]
+fn a_card_shows_only_around_a_row_and_its_own() {
+    let p = crate::theme::Theme::default().palette();
+    let cards = |s: &mut Settings, page: Page, tab: usize| {
+        let mut frames = Frames::new();
+        let (mut st, mut r) = (OptionsUi::default(), OptionsResult::default());
+        let mut shapes = Vec::new();
+        for _ in 0..3 {
+            shapes = preference_shapes(&mut frames, s, &mut st, &mut r, (page, tab, 700.0), Vec::new());
+        }
+        shapes
+            .iter()
+            .filter(|shape| matches!(shape, egui::Shape::Rect(r) if r.fill == p.field && r.rect.width() > 600.0))
+            .count()
+    };
+    let mut s = Settings::default();
+    assert_eq!(cards(&mut s, Page::Graphics, 2), 0, "the sky");
+    assert_eq!(cards(&mut s, Page::Network, 0), 0, "the downloads, their number automatic");
+    s.download_connections = crate::settings::DownloadConnections::Custom;
+    assert_eq!(cards(&mut s, Page::Network, 0), 1, "and chosen");
+}
+
 #[test]
 fn the_name_colors_wait_for_their_switch() {
     // the cog of the colours by relation is dimmed and its rows greyed
