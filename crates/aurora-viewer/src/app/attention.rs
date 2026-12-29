@@ -129,28 +129,8 @@ pub fn notifies(s: &Settings, forced: bool, in_front: bool, dnd: bool) -> bool {
     (s.system_notifications || forced) && !dnd && (s.system_notifications_when_active || !in_front)
 }
 
-/// LLChicletBar's counter: at most 99, then "99+" (max_displayed_count).
-const MAX_TITLE_COUNT: usize = 99;
 /// LLStringUtil::truncate(window_title, 255), in characters here.
 const MAX_TITLE: usize = 255;
-
-/// The window title with the unread IMs before it, "(3) Aurora Viewer…"
-/// (FSShowMessageCountInWindowTitle,
-/// LLIMWellChiclet::updateApplicationWindowTitle, llchiclet.cpp).
-pub fn titled(title: &str, unread: usize, on: bool) -> String {
-    if !on || unread == 0 {
-        return title.to_owned();
-    }
-    format!("{}{title}", unread_prefix(unread)).chars().take(MAX_TITLE).collect()
-}
-
-fn unread_prefix(unread: usize) -> String {
-    match unread {
-        0 => String::new(),
-        1..=MAX_TITLE_COUNT => format!("({unread}) "),
-        _ => format!("({MAX_TITLE_COUNT}+) "),
-    }
-}
 
 /// The account's name after the window title, from the login response. Port
 /// of LLAppViewer::handleLoginComplete (Firestorm,
@@ -206,7 +186,6 @@ fn place_account(around: &str, account: &str) -> Option<String> {
 pub(super) struct TitleInputs {
     /// The catalogue in use and the money symbol (`aurora_i18n::changes`).
     changes: u64,
-    unread: usize,
     /// Gaming mode (gaming_mode.rs), said in the pause's place.
     gaming: bool,
     /// The 3D paused behind on a busy card (busy_pause.rs).
@@ -229,13 +208,12 @@ impl TitleInputs {
     }
 
     fn compose(self, base: &crate::cli::TitleParts<'_>, account: Option<&str>) -> String {
-        if let Some(account) = account {
-            let named = format!("{}{}", unread_prefix(self.unread), base.render(Some(ACCOUNT_SLOT)));
-            if let Some(title) = place_account(&self.annotate(named), account) {
-                return title;
-            }
+        if let Some(account) = account
+            && let Some(title) = place_account(&self.annotate(base.render(Some(ACCOUNT_SLOT))), account)
+        {
+            return title;
         }
-        self.annotate(titled(&base.render(None), self.unread, true))
+        self.annotate(base.render(None))
     }
 }
 
@@ -450,18 +428,10 @@ impl App {
         self.attention_clicks();
     }
 
-    /// What the main window's title says now. The unread count is that of
-    /// the Conversations button (IMs, group chats, conferences), in world
-    /// only.
+    /// What the main window's title says now.
     pub(super) fn main_title_inputs(&self) -> TitleInputs {
-        let unread = if self.settings.unread_ims_in_window_title && matches!(self.screen, super::Screen::World) {
-            self.world.conversations_badge().min(MAX_TITLE_COUNT + 1)
-        } else {
-            0
-        };
         TitleInputs {
             changes: aurora_i18n::changes(),
-            unread,
             gaming: self.gaming_mode.on,
             paused: self.busy_pause.paused(),
             video_memory_full: self.last_render.video_memory_full,
@@ -705,21 +675,9 @@ mod tests {
         assert!(cut.ends_with('…'));
     }
 
-    #[test]
-    fn the_title_counts_the_unread_ims_up_to_99_plus() {
-        let t = "Heartcore Viewer 0.8 (Dev)";
-        assert_eq!(titled(t, 3, false), t, "off by default");
-        assert_eq!(titled(t, 0, true), t);
-        assert_eq!(titled(t, 3, true), "(3) Heartcore Viewer 0.8 (Dev)");
-        assert_eq!(titled(t, 99, true), "(99) Heartcore Viewer 0.8 (Dev)");
-        assert_eq!(titled(t, 100, true), "(99+) Heartcore Viewer 0.8 (Dev)");
-        assert_eq!(titled(&"é".repeat(300), 1, true).chars().count(), MAX_TITLE);
-    }
-
-    fn title_inputs(unread: usize, paused: bool, video_memory_full: bool) -> TitleInputs {
+    fn title_inputs(paused: bool, video_memory_full: bool) -> TitleInputs {
         TitleInputs {
             changes: 0,
-            unread,
             gaming: false,
             paused,
             video_memory_full,
@@ -750,16 +708,16 @@ mod tests {
         let base = crate::cli::title_with(Some(tag), "debugging", "1.2.3");
         let version = format!("1.2.3 ({})", aurora_i18n::tr!("common-debug"));
         let named = aurora_i18n::tr!("cli-aurora-viewer-2", version = version, t = tag);
-        let paused = aurora_i18n::tr!("busy-pause-window-title", title = format!("(99+) {named}{separator}Zoë 名"));
+        let paused = aurora_i18n::tr!("busy-pause-window-title", title = format!("{named}{separator}Zoë 名"));
         assert_eq!(
-            title_inputs(100, true, true).compose(&base, Some("Zoë 名")),
+            title_inputs(true, true).compose(&base, Some("Zoë 名")),
             aurora_i18n::tr!("video-memory-full-window-title", title = paused)
         );
         for (profile, suffix) in [("ci", " (CI)"), ("release", " (Release)"), ("debug", " (Dev)"), ("other", "")] {
             let base = crate::cli::title_with(None, profile, "1.2.3");
             let plain = aurora_i18n::tr!("cli-aurora-viewer", version = format!("1.2.3{suffix}"));
             assert_eq!(
-                title_inputs(0, false, false).compose(&base, Some("例")),
+                title_inputs(false, false).compose(&base, Some("例")),
                 format!("{plain}{separator}例")
             );
         }
@@ -769,12 +727,12 @@ mod tests {
     fn gaming_mode_is_said_after_the_account_in_the_pause_s_place() {
         let base = crate::cli::title_with(None, "release", "1.2.3");
         for account in [Some("Example"), None] {
-            let gaming = aurora_i18n::tr!("gaming-mode-window-title", title = format!("(2) {}", base.render(account)));
+            let gaming = aurora_i18n::tr!("gaming-mode-window-title", title = base.render(account));
             let shown = aurora_i18n::tr!("video-memory-full-window-title", title = gaming);
             for paused in [false, true] {
                 let inputs = TitleInputs {
                     gaming: true,
-                    ..title_inputs(2, paused, true)
+                    ..title_inputs(paused, true)
                 };
                 assert_eq!(inputs.compose(&base, account), shown);
             }
@@ -782,23 +740,21 @@ mod tests {
     }
 
     #[test]
-    fn account_title_budgets_only_the_account_even_with_prefix_and_statuses() {
+    fn account_title_budgets_only_the_account_even_with_the_statuses() {
         let separator = aurora_i18n::tr!("window-title-account-separator");
         let name = "名".repeat(MAX_TITLE);
-        for unread in [0, 1, 99, 100] {
-            for (paused, full) in [(false, false), (true, false), (false, true), (true, true)] {
-                let inputs = title_inputs(unread, paused, full);
-                let base = crate::cli::title_with(Some("Test [AUTOMATION - DO NOT TOUCH]"), "debug", "1.2.3");
-                let composed = inputs.compose(&base, Some(&name));
-                assert_eq!(composed.chars().count(), MAX_TITLE);
-                assert!(composed.contains(&format!("[AUTOMATION - DO NOT TOUCH]{separator}名")));
-                assert!(composed.ends_with(&inputs.annotate("名…".into())));
-                let tag = "é".repeat(MAX_TITLE);
-                let overlong = crate::cli::title_with(Some(&tag), "debug", "1.2.3");
-                assert_eq!(inputs.compose(&overlong, Some("Example")), inputs.compose(&overlong, None));
-            }
+        for (paused, full) in [(false, false), (true, false), (false, true), (true, true)] {
+            let inputs = title_inputs(paused, full);
+            let base = crate::cli::title_with(Some("Test [AUTOMATION - DO NOT TOUCH]"), "debug", "1.2.3");
+            let composed = inputs.compose(&base, Some(&name));
+            assert_eq!(composed.chars().count(), MAX_TITLE);
+            assert!(composed.contains(&format!("[AUTOMATION - DO NOT TOUCH]{separator}名")));
+            assert!(composed.ends_with(&inputs.annotate("名…".into())));
+            let tag = "é".repeat(MAX_TITLE);
+            let overlong = crate::cli::title_with(Some(&tag), "debug", "1.2.3");
+            assert_eq!(inputs.compose(&overlong, Some("Example")), inputs.compose(&overlong, None));
         }
-        let inputs = title_inputs(0, false, false);
+        let inputs = title_inputs(false, false);
         let overhead = crate::cli::title_with(Some(""), "debug", "1.2.3").render(Some("")).chars().count();
         for (room, shown) in [(0, None), (1, None), (2, Some("名…")), (3, Some("名名名"))] {
             let tag = "é".repeat(MAX_TITLE - overhead - room);
@@ -824,7 +780,7 @@ mod tests {
         let first = WindowId::from(1u64);
         let replacement = WindowId::from(2u64);
         let separator = aurora_i18n::tr!("window-title-account-separator");
-        let inputs = title_inputs(0, false, false);
+        let inputs = title_inputs(false, false);
         let mut writes = Vec::new();
         let mut record = |s: &str| writes.push(s.to_owned());
         title.update(first, inputs, &mut record);
@@ -832,7 +788,7 @@ mod tests {
         title.update(first, inputs, &mut record);
         title.update(first, inputs, |_| panic!("unchanged title on the same window"));
         title.update(replacement, inputs, &mut record);
-        title.update(replacement, title_inputs(1, true, true), &mut record);
+        title.update(replacement, title_inputs(true, true), &mut record);
         title.set_account(None);
         title.update(replacement, inputs, &mut record);
         title.set_account(account_label("Other", "Linden"));
@@ -840,7 +796,8 @@ mod tests {
         assert_eq!(writes.len(), 6);
         assert_eq!(writes[1], writes[2]);
         assert!(writes[1].ends_with(&format!("{separator}Example")));
-        assert!(writes[3].starts_with("(1) ") && writes[3].contains(&format!("{separator}Example")));
+        assert_eq!(writes[3], title_inputs(true, true).annotate(writes[2].clone()));
+        assert_ne!(writes[3], writes[2]);
         assert_eq!(writes[0], writes[4]);
         assert!(writes[5].ends_with(&format!("{separator}Other Linden")) && !writes[5].contains("Example"));
     }

@@ -12,13 +12,13 @@
 //!   660: a conference; frame 700: Tess Touch writes privately; frame 760:
 //!   the moderator and we write in Aurora Builders.
 //!
-//! `on`: every option on for the run, nothing saved: moderators' names bold
-//! and their text in italics, "(You)", brackets, and the window opening on
+//! `on`: every option on for the run, nothing saved: moderators' lines in
+//! bold, "(You)", brackets, and the window opening on
 //! the offline messages. `group` or `nova` opens that
 //! conversation at frame 780.
 
 use super::{DEMO_FRIEND, DEMO_GROUP1, DEMO_GROUP3, DEMO_NOVA};
-use crate::ui::chat::conversation_options::{FontStyle, Settings};
+use crate::ui::chat::conversation_options::Settings;
 use crate::world::{ChatKind, ChatLine, Origin, World};
 use aurora_net::NetEvent;
 use std::time::{Duration, SystemTime};
@@ -66,8 +66,6 @@ pub fn force(s: &mut Settings) {
     }
     *s = Settings {
         highlight_moderators: true,
-        moderator_name: FontStyle::Bold,
-        moderator_text: FontStyle::Italic,
         show_you: true,
         system_brackets: true,
     };
@@ -81,7 +79,6 @@ fn line(time: SystemTime, from: &str, source: Uuid, kind: ChatKind, origin: Orig
         kind,
         source,
         origin,
-        blocked: false,
         beyond_range: false,
         speaker: Default::default(),
         // its history lines are Nova's conversation's, as

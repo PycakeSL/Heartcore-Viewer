@@ -283,14 +283,11 @@ pub(super) fn tag(ui: &mut egui::Ui, text: &str, fill: Option<Color32>, color: C
 /// The name of a head: clickable to the profile, with the
 /// author's menu on a right click.
 fn name_label(ui: &mut egui::Ui, env: &LineEnv, line: &ChatLine, name: &str, color: Color32, who: &Who, max: f32) {
-    // "(You)" with the option; a moderator's name style adds its italics
-    // (the names are semi-bold already)
-    let mut text = RichText::new(super::chat_header_name(env.world, line, name, env.usernames))
+    // "(You)" with the option; a moderator's name needs no more (the names
+    // are semi-bold already)
+    let text = RichText::new(super::chat_header_name(env.world, line, name, env.usernames))
         .font(egui::FontId::new(chat_size(ui.ctx(), 13.5), crate::ui::fonts::semibold(ui.ctx())))
         .color(color);
-    if super::moderator_look(env, line).is_some_and(|(n, _)| n.italics) {
-        text = text.italics();
-    }
     // the head of the line, selected as the rest of it (`select::head_end`)
     let behind = super::select::head_begin(ui);
     let r = ui.add(crate::ui::widgets::elided_label(ui, text, max).sense(egui::Sense::click()));
@@ -692,7 +689,6 @@ mod tests {
             kind,
             source: uuid::Uuid::from_u128(1),
             origin: Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,

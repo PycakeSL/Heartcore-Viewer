@@ -23,8 +23,9 @@
 //! Preferences › Chat (skins/default/xui/en/panel_preferences_chat.xml,
 //! defaults from app_settings/settings.xml):
 //!
-//! - FSHighlightGroupMods, FSModNameStyle, FSModTextStyle: a moderator's
-//!   lines (FSFloaterIM::updateMessages, FSChatHistory::appendMessage,
+//! - FSHighlightGroupMods: a moderator's lines, in bold (FSModNameStyle and
+//!   FSModTextStyle at their defaults;
+//!   FSFloaterIM::updateMessages, FSChatHistory::appendMessage,
 //!   fschathistory.cpp);
 //! - FSChatHistoryShowYou: "(You)" for our name (FSUrlEntryAgentSelf::getLabel,
 //!   indra/llui/llurlentry.cpp, strings.xml AgentNameSubst);
@@ -35,7 +36,6 @@
 //! clock is (`bars::clock::set_chat_format`): the many places that draw a
 //! line read them without a new argument each.
 
-use crate::ui::fonts::TextEmphasis;
 use crate::world::names::{AvatarName, NameOptions};
 use crate::world::{ChatKind, ChatLine, Origin};
 use serde::{Deserialize, Serialize};
@@ -48,10 +48,6 @@ use uuid::Uuid;
 pub struct Settings {
     /// FSHighlightGroupMods (on).
     pub highlight_moderators: bool,
-    /// FSModNameStyle (1: bold).
-    pub moderator_name: FontStyle,
-    /// FSModTextStyle (1: bold).
-    pub moderator_text: FontStyle,
     /// FSChatHistoryShowYou (off).
     pub show_you: bool,
     /// FSIMSystemMessageBrackets (off).
@@ -61,8 +57,6 @@ pub struct Settings {
 impl Settings {
     pub const DEFAULT: Settings = Settings {
         highlight_moderators: true,
-        moderator_name: FontStyle::Bold,
-        moderator_text: FontStyle::Bold,
         show_you: false,
         system_brackets: false,
     };
@@ -71,26 +65,6 @@ impl Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self::DEFAULT
-    }
-}
-
-/// FSModNameStyle and FSModTextStyle, as the panel offers them (the setting
-/// also knows underlined styles, which the panel does not list).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum FontStyle {
-    Normal,
-    #[default]
-    Bold,
-    Italic,
-    BoldItalic,
-}
-
-impl FontStyle {
-    pub(crate) fn emphasis(self) -> TextEmphasis {
-        TextEmphasis {
-            strong: matches!(self, FontStyle::Bold | FontStyle::BoldItalic),
-            italics: matches!(self, FontStyle::Italic | FontStyle::BoldItalic),
-        }
     }
 }
 
@@ -120,27 +94,20 @@ pub(crate) fn tab_name(name: &AvatarName, o: &NameOptions) -> String {
     }
 }
 
-/// How a moderator's line reads, its name then its text, when the option
-/// is on: a resident's live line (ours too, when we moderate) in a
+/// Whether a line is a moderator's, written in bold when the option is on:
+/// a resident's live line (ours too, when we moderate) in a
 /// conversation whose moderators are `moderators`. History lines keep
 /// their look, as FSFloaterIM::updateMessages skips them.
-pub(super) fn moderator(
-    s: &Settings,
-    moderators: Option<&HashSet<Uuid>>,
-    line: &ChatLine,
-    agent: Uuid,
-) -> Option<(TextEmphasis, TextEmphasis)> {
+pub(super) fn moderator(s: &Settings, moderators: Option<&HashSet<Uuid>>, line: &ChatLine, agent: Uuid) -> bool {
     if !s.highlight_moderators || line.origin != Origin::Live {
-        return None;
+        return false;
     }
     let who = match line.kind {
         ChatKind::Own(_) => agent,
         ChatKind::Im => line.source,
-        _ => return None,
+        _ => return false,
     };
-    moderators
-        .is_some_and(|m| !who.is_nil() && m.contains(&who))
-        .then(|| (s.moderator_name.emphasis(), s.moderator_text.emphasis()))
+    moderators.is_some_and(|m| !who.is_nil() && m.contains(&who))
 }
 
 /// "(You)" in place of our name on one of our live lines, an emote included:
@@ -199,7 +166,6 @@ mod tests {
             kind,
             source,
             origin,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,
@@ -207,29 +173,23 @@ mod tests {
     }
 
     #[test]
-    fn moderators_lines_take_their_styles() {
+    fn a_moderators_live_lines_are_told_apart() {
         let (me, boss, member) = (Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3));
         let mods: HashSet<Uuid> = [boss].into();
         let mut s = Settings::DEFAULT;
         let theirs = line(ChatKind::Im, boss, Origin::Live, "hello");
-        let (name, text) = moderator(&s, Some(&mods), &theirs, me).expect("a moderator's line");
-        assert!(name.strong && !name.italics && text.strong && !text.italics, "bold by default");
-        assert!(moderator(&s, Some(&mods), &line(ChatKind::Im, member, Origin::Live, "hi"), me).is_none());
+        assert!(moderator(&s, Some(&mods), &theirs, me));
+        assert!(!moderator(&s, Some(&mods), &line(ChatKind::Im, member, Origin::Live, "hi"), me));
         assert!(
-            moderator(&s, Some(&mods), &line(ChatKind::Im, boss, Origin::Log, "old"), me).is_none(),
+            !moderator(&s, Some(&mods), &line(ChatKind::Im, boss, Origin::Log, "old"), me),
             "history lines keep their look"
         );
-        assert!(moderator(&s, None, &theirs, me).is_none(), "no moderators: a private IM");
+        assert!(!moderator(&s, None, &theirs, me), "no moderators: a private IM");
         let mine = line(ChatKind::OWN, Uuid::nil(), Origin::Live, "mine");
-        assert!(moderator(&s, Some(&mods), &mine, me).is_none());
-        assert!(moderator(&s, Some(&[me].into()), &mine, me).is_some(), "ours, when we moderate");
-        s.moderator_name = FontStyle::Italic;
-        s.moderator_text = FontStyle::BoldItalic;
-        let (name, text) = moderator(&s, Some(&mods), &theirs, me).expect("still");
-        assert!(name.italics && !name.strong && text.italics && text.strong);
-        assert!(!FontStyle::Normal.emphasis().strong && !FontStyle::Normal.emphasis().italics);
+        assert!(!moderator(&s, Some(&mods), &mine, me));
+        assert!(moderator(&s, Some(&[me].into()), &mine, me), "ours, when we moderate");
         s.highlight_moderators = false;
-        assert!(moderator(&s, Some(&mods), &theirs, me).is_none());
+        assert!(!moderator(&s, Some(&mods), &theirs, me));
     }
 
     #[test]
@@ -266,7 +226,6 @@ mod tests {
         let s = Settings::default();
         assert!(!s.show_you && !s.system_brackets);
         assert!(s.highlight_moderators);
-        assert_eq!((s.moderator_name, s.moderator_text), (FontStyle::Bold, FontStyle::Bold));
         // an older file without the block reads as the defaults
         let read: Settings = serde_json::from_str("{}").expect("an empty block");
         assert_eq!(read, s);

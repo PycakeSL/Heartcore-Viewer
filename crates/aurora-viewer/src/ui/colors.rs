@@ -268,25 +268,6 @@ pub fn sender_color(line: &ChatLine) -> Color32 {
     }
 }
 
-/// Color of a distance to us: within the chat, within a shout, farther.
-/// The radar's ranges and names, and the name tags' distance
-/// (FSTagShowDistance, FSTagShowDistanceColors in LLVOAvatar::idleUpdateNameTagText,
-/// indra/newview/llvoavatar.cpp). The Legacy Viewer's tags draw the bands
-/// green, yellow and red (NameTagChatDistanceColor…); Aurora keeps the
-/// radar's theme colors for both, so that a distance reads the same
-/// everywhere. Its whisper band has the chat's color there too.
-pub fn range_color(p: &crate::theme::Palette, range: Option<f32>) -> Color32 {
-    range_color_in(p, range, crate::world::radar::CHAT_RANGES)
-}
-
-pub fn range_color_in(p: &crate::theme::Palette, range: Option<f32>, r: crate::world::radar::ChatRanges) -> Color32 {
-    match range {
-        Some(d) if d <= r.say => p.success,
-        Some(d) if d <= r.shout => p.ink,
-        _ => p.muted,
-    }
-}
-
 /// The colour of a resident's mark (`world::avatar_marks`) as the maps draw
 /// it, daltonised like the other configured colours. None for a resident
 /// whose name RLVa hides (`World::rlva_shown_mark`); the name tag keeps it
@@ -338,7 +319,6 @@ pub(crate) mod tests {
             kind,
             source: Uuid::from_u128(7),
             origin: Origin::Live,
-            blocked: false,
             beyond_range,
             speaker: Default::default(),
             private_history: false,
@@ -419,7 +399,6 @@ pub(crate) mod tests {
             kind,
             source: FRIEND,
             origin: crate::world::Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,

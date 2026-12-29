@@ -62,7 +62,6 @@
 
 mod action_marker;
 mod app_links;
-mod blocked;
 pub(crate) use app_links::{group_name as app_link_group_name, take_wanted as take_app_link_wants};
 mod close_all;
 mod completion;
@@ -97,7 +96,6 @@ pub use reorder::Demo as ReorderDemo;
 pub(crate) mod select;
 pub(crate) mod sidebar;
 pub(crate) use sidebar::group_insignia;
-pub mod snooze;
 mod stage;
 pub mod suggest;
 mod thread;
@@ -150,9 +148,6 @@ pub struct ChatUi {
     /// Conversation whose entry the list scrolls to: one opened from
     /// elsewhere (a name's menu, a notification) may be out of its view.
     reveal: Option<uuid::Uuid>,
-    /// The folded runs of a blocked resident's nearby lines opened by their
-    /// Show, by the number of their first line (`blocked::fold_row`).
-    blocked_opened: std::collections::BTreeSet<u64>,
     /// The "Contacts" tab is shown instead (FSFloaterContacts docked as
     /// the first tab of FSFloaterIMContainer).
     pub contacts: bool,
@@ -242,9 +237,6 @@ pub struct ChatUi {
     pub mic: Option<bool>,
     /// Residents' voice volumes, for the call's participants.
     pub volumes: std::collections::BTreeMap<uuid::Uuid, f32>,
-    /// Emotes join their sender's group in the Aurora style
-    /// (Preferences › Chat, off), given every frame by the app.
-    pub group_emotes: bool,
     /// The message lines leave out the username beside the display name
     /// (Preferences › Chat's switch turned off), given every frame by the
     /// app; a conversation's top bar does not read it.
@@ -252,9 +244,6 @@ pub struct ChatUi {
     /// Typing notices are sent (Preferences › Chat), given every frame by
     /// the app.
     pub send_typing: bool,
-    /// "> " before the "… is typing" of a tab (FSTypingChevronPrefix,
-    /// Preferences › Chat), given every frame by the app.
-    pub typing_chevron: bool,
     /// Where the flash of each entry with news stands.
     flashes: flash::Flashes,
     /// The Conversations button's flash and the minimized bar's pulse,
@@ -307,8 +296,6 @@ pub struct ChatUi {
     /// The pictures and videos under links (`previews.rs`), their settings
     /// given every frame by the app.
     pub previews: previews::Previews,
-    /// The duration asked before a group chat's snooze (`snooze.rs`).
-    snooze: Option<snooze::Prompt>,
     /// The Conversations window was open last frame.
     main_open: bool,
     main_was_minimized: bool,
@@ -445,12 +432,6 @@ impl ChatUi {
         self.reveal = Some(conversation);
         self.show_profile = false;
         self.contacts = false;
-    }
-
-    /// Ask how long to snooze a group chat, `minutes` proposed (the
-    /// SnoozeDuration notification).
-    pub fn ask_snooze(&mut self, group: uuid::Uuid, minutes: u32) {
-        self.snooze = Some(snooze::Prompt::new(group, minutes));
     }
 
     /// A conversation closed: its filter, find bar, rows, draft and recall go with it.
@@ -992,19 +973,16 @@ pub(crate) fn history_tone(p: &Palette, origin: Origin) -> Option<Color32> {
     }
 }
 
-/// `message_emphasis`, with a moderator's text style
+/// `message_emphasis`, a moderator's text in bold
 /// (`conversation_options::moderator`).
 fn line_emphasis(env: &LineEnv, line: &crate::world::ChatLine, italics: bool) -> super::fonts::TextEmphasis {
     let mut emphasis = message_emphasis(line.kind, italics);
-    if let Some((_, text)) = moderator_look(env, line) {
-        emphasis.italics |= text.italics;
-        emphasis.strong |= text.strong;
-    }
+    emphasis.strong |= by_moderator(env, line);
     emphasis
 }
 
-/// The name and text styles of a moderator's line in this conversation.
-fn moderator_look(env: &LineEnv, line: &crate::world::ChatLine) -> Option<(super::fonts::TextEmphasis, super::fonts::TextEmphasis)> {
+/// Whether a line is a moderator's of this conversation.
+fn by_moderator(env: &LineEnv, line: &crate::world::ChatLine) -> bool {
     conversation_options::moderator(&conversation_options::current(), env.moderators, line, env.world.agent_id)
 }
 
@@ -1542,7 +1520,7 @@ pub enum ConvAction {
     /// Stop receiving a group's chat (and leave its session).
     BlockGroupChat(uuid::Uuid),
     /// Snooze a group chat: closed without leaving, its messages ignored
-    /// for a while (`snooze.rs`).
+    /// for a while (`world/groups.rs`).
     Snooze(uuid::Uuid),
     /// Open an avatar's profile window.
     Profile(uuid::Uuid),
@@ -2879,7 +2857,7 @@ struct Copied<'a> {
 
 impl Copied<'_> {
     fn text(&self, sel: &select::Selection) -> String {
-        let seqs = self.view.shown_lines().map(|i| self.first + i as u64);
+        let seqs = self.view.lines().map(|i| self.first + i as u64);
         sel.copy_text(seqs, |seq| {
             let Some(line) = seq.checked_sub(self.first).and_then(|i| self.lines.get(i as usize)) else {
                 return (String::new(), String::new());
@@ -3207,8 +3185,6 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
     };
     let wash = find::wash(p);
     let current = search.find.as_ref().and_then(|f| f.current_line(view));
-    // the folded run of blocked lines whose Show was clicked, by its first line
-    let mut opened_fold = None;
     // the lines' id, once they are drawn (`keep_lines_focus`)
     let mut lines_id = None;
     let area = super::widgets::scroll_offset::show(ui, crate::ui::scroll_area::ScrollArea::vertical(), ("conv", st.selected));
@@ -3228,7 +3204,6 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
             follow_own = view.note_own_send(lines, clock, !ui.is_sizing_pass());
             let width = (ui.available_width() * 2.0).round() / 2.0;
             let clearing_filter = view.is_filtered() && filter.is_empty();
-            view.set_group_emotes(st.group_emotes);
             let changed = view.sync(
                 &view::Source {
                     lines,
@@ -3237,14 +3212,6 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
                     find: &needle,
                     layout: view::Layout::Aurora,
                     first_unread,
-                    // (only the nearby chat has a blocked resident's lines)
-                    blocked: match st.selected {
-                        None => view::Blocked {
-                            mode: w.blocked_chat,
-                            opened: &st.blocked_opened,
-                        },
-                        Some(_) => view::Blocked::default(),
-                    },
                 },
                 width,
             );
@@ -3274,12 +3241,6 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
                 let Some(line) = lines.get(row.line) else {
                     return;
                 };
-                if row.folded > 0 {
-                    if blocked::fold_row(ui, p, row.look, row.folded) {
-                        opened_fold = Some(clock.first + row.line as u64);
-                    }
-                    return;
-                }
                 let mark = mark.filter(|_| row.hit);
                 find::forget_message(ui.ctx());
                 // a line from beyond the say range is drawn whole at the
@@ -3292,9 +3253,6 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
                     thread::draw(ui, &mut env, th, line, row.look, mark, painted);
                     ui.set_opacity(opacity);
                 };
-                // a blocked resident's line, kept in the history: greyed
-                let opacity = ui.opacity();
-                ui.multiply_opacity(blocked::alpha(line));
                 if line.kind.is_card() {
                     // a card: its own labels and buttons
                     draw(ui);
@@ -3304,7 +3262,6 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
                         select::row_with_head(ui, seq, selection.of_row(seq), selection.covers_head(seq), painted, draw);
                     });
                 }
-                ui.set_opacity(opacity);
                 if painted && current == Some(row.line) {
                     find::current_marker(ui, p);
                 }
@@ -3333,9 +3290,6 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
                 |seq| selection.of_row(seq).map(|_| copied.text(selection)),
             );
         });
-    if let Some(seq) = opened_fold {
-        st.blocked_opened.insert(seq);
-    }
     if let Some(id) = lines_id {
         // the scroll bar is beside the lines, never over them (theme)
         let bar = ui.spacing().scroll.allocated_width();
@@ -3347,7 +3301,7 @@ fn conversation_lines(ui: &mut egui::Ui, p: &Palette, l: Lines, st: &mut ChatUi,
     // ours nor the notices
     let arrived = lines.map_or(0, |lines| {
         view.arrived(clock.first, |i| {
-            lines.get(i).is_some_and(|l| !l.kind.is_own() && !l.kind.is_notice() && !l.blocked)
+            lines.get(i).is_some_and(|l| !l.kind.is_own() && !l.kind.is_notice())
         })
     });
     let latest_id = ui.scope_id().with(("latest", st.selected));
@@ -3510,7 +3464,10 @@ pub(crate) fn draw_line(ui: &mut egui::Ui, env: &mut LineEnv, line: &crate::worl
                     let col = super::colors::contact_sender_color(line, world).unwrap_or_else(|| super::colors::sender_color(line));
                     let time = header_time(ui, p, hhmm(line.time));
                     let reserve = time.size().x + ui.spacing().item_spacing.x;
-                    let emphasis = moderator_look(env, line).map(|(n, _)| n).unwrap_or_default();
+                    let emphasis = super::fonts::TextEmphasis {
+                        strong: by_moderator(env, line),
+                        italics: false,
+                    };
                     let behind = select::head_begin(ui);
                     let r = header_names(ui, p, shown_name(line, &name), username.as_deref(), col, reserve, emphasis);
                     select::head_end(ui, behind, r.rect);
@@ -5379,7 +5336,6 @@ mod tests {
             kind,
             source: uuid::Uuid::nil(),
             origin: Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,
@@ -5449,7 +5405,6 @@ mod tests {
                 kind: sender(volume),
                 source: uuid::Uuid::from_u128(source),
                 origin: Origin::Live,
-                blocked: false,
                 beyond_range: false,
                 speaker: Default::default(),
                 private_history: false,
@@ -5508,7 +5463,6 @@ mod tests {
             kind,
             source: uuid::Uuid::from_u128(source),
             origin: Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,
@@ -6163,7 +6117,6 @@ mod tests {
                 kind: ChatKind::Local(ChatType::Normal),
                 source: uuid::Uuid::from_u128(source),
                 origin: Origin::Live,
-                blocked: false,
                 beyond_range: false,
                 speaker: Default::default(),
                 private_history: false,
@@ -6317,7 +6270,6 @@ mod tests {
                 kind: ChatKind::Local(ChatType::Normal),
                 source: uuid::Uuid::from_u128(0xA),
                 origin: Origin::Live,
-                blocked: false,
                 beyond_range: false,
                 speaker: Default::default(),
                 private_history: false,

@@ -7019,8 +7019,7 @@ impl Scene {
     /// The animated left system eye relative to the avatar root, before its
     /// world transform: the mouselook camera's eye point
     /// (`anim::Controller::camera_eye_pos`, LLVOAvatar::mHeadOffset), never
-    /// the Bento eyes of a mesh head, which the look-at line follows
-    /// (`eyes_world`). Camera placement can then apply the hover-camera
+    /// the Bento eyes of a mesh head (`eyes_world`). Camera placement can then apply the hover-camera
     /// preference directly.
     pub fn eyes_offset(&self, world: &World, id: &Uuid) -> Option<Vec3> {
         Some(self.motions.get(id)?.camera_eye_pos()? - world.avatar_lib.pelvis)

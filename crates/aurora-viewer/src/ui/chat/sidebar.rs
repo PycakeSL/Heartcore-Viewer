@@ -682,8 +682,7 @@ fn local_sub(world: &World, st: &ChatUi) -> String {
         return t;
     }
     let near = aurora_i18n::tr!("ui-chat-in-earshot", n = st.nearby_count);
-    // (never a blocked resident's line)
-    match world.chat.iter().rev().find(|l| !l.kind.is_notice() && !l.blocked) {
+    match world.chat.iter().rev().find(|l| !l.kind.is_notice()) {
         Some(l) => format!("{near} · {}", preview(world, NameScope::World, l, true)),
         None => near,
     }

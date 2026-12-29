@@ -86,19 +86,6 @@ pub enum FloatingTextBackground {
     All,
 }
 
-/// A blocked resident's nearby chat (FSShowMutedChatHistory, fsfloaternearbychat.cpp):
-/// hidden as in the Legacy Viewer by default; or kept in the nearby chat's
-/// history only, either folded into one "n messages hidden" row that opens
-/// on a click, or greyed, as the Legacy Viewer's option shows them. Never
-/// above the chat bar, in a sound, an alert or an unread count.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum BlockedChat {
-    #[default]
-    Hidden,
-    Collapsed,
-    Greyed,
-}
-
 /// Where web pages open, like `PreferredBrowserBehavior` and
 /// `LLWeb::useExternalBrowser` in the Legacy Viewer.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -564,14 +551,6 @@ pub struct Settings {
     pub confirm_payments: bool,
     /// FSPaymentConfirmationThreshold: 200 L$ by default.
     pub payment_confirm_threshold: i32,
-    /// Preferences › Chat › Conversations: whose direct payment to us opens
-    /// their conversation on its card (#1198, #2638); otherwise it shows
-    /// there only when it is open. Friends by default.
-    pub payment_received_opens: crate::world::payments::Opens,
-    /// Preferences › Chat › Conversations: whose conversation our own direct
-    /// payment opens on its card (#1198, #2638); otherwise it shows there
-    /// only when it is open. Never by default.
-    pub payment_sent_opens: crate::world::payments::Opens,
     /// Preferences › Chat › Notifications: sales, objects paid, a group's
     /// money and other L$ that are not a resident's direct payment show a
     /// toast (#2675). Off by default, where the Legacy Viewer's
@@ -659,11 +638,6 @@ pub struct Settings {
     /// still keeps them (ShowScriptErrorsLocation 0; on, the human's choice
     /// for #1263, the window in the Legacy Viewer; Preferences > Chat).
     pub script_errors_in_chat: bool,
-    /// An emote ("/me waves") joins its sender's group under one header in
-    /// the Aurora style, instead of standing alone (off by default;
-    /// Preferences > Chat). An Aurora option; the Legacy Viewer always groups
-    /// emotes.
-    pub group_emotes: bool,
     /// The username beside the sender's display name on the message lines
     /// of the nearby chat and every conversation
     /// (Preferences › Chat), and in the other names chat paints
@@ -675,9 +649,6 @@ pub struct Settings {
     /// default (FSChatHistoryHeader, fschathistory.cpp). A settings file
     /// without the key takes the default, so an update hides them too.
     pub chat_show_usernames: bool,
-    /// What the nearby chat shows of a blocked resident's lines
-    /// (FSShowMutedChatHistory, off: hidden; Preferences › Chat).
-    pub blocked_chat: BlockedChat,
     /// An object with an empty name speaks in the nearby chat as "(no
     /// name)", so that its line cannot pass for a resident's (FSMarkObjects,
     /// off; Preferences > Chat).
@@ -721,9 +692,6 @@ pub struct Settings {
     /// classic tags (FSShowTypingStateInNameTag). On, unlike the Legacy
     /// Viewer's off: the plates have shown it since their redesign.
     pub typing_in_name_tags: bool,
-    /// A "> " before "… is typing" in the tab of a conversation with one
-    /// resident (FSTypingChevronPrefix, off).
-    pub typing_chevron: bool,
     /// The objects' floating texts (llSetText) fade from this far from the
     /// camera (FSHudTextFadeDistance, 8 m) over this range
     /// (FSHudTextFadeRange, 4 m).
@@ -745,9 +713,6 @@ pub struct Settings {
     /// closed (FSNotifyNearbyChatFlash, on); the button's right-click menu
     /// turns it off, IMs and group chats keep flashing.
     pub flash_conversations_nearby: bool,
-    /// "(<unread>) " before the window title while IMs, group chats or
-    /// conferences wait unread (FSShowMessageCountInWindowTitle, off).
-    pub unread_ims_in_window_title: bool,
     /// Flash the taskbar button when a message, an offer or a mention
     /// arrives while the window is not in front (FSFlashOnMessage; on here,
     /// off in the Legacy Viewer: the point of #680 is not to miss them).
@@ -844,9 +809,6 @@ pub struct Settings {
     /// minutes (15; 0 only closes it until its next message). The Legacy
     /// Viewer counts seconds: a snooze is minutes to hours long (#945).
     pub group_snooze_minutes: u32,
-    /// FSEnablePerGroupSnoozeDuration: ask the duration at each snooze
-    /// (off).
-    pub group_snooze_ask: bool,
     /// FSReportBlockToNearbyChat: say in nearby chat when the block list changes.
     pub report_blocks: bool,
     /// MuteListLimit: how many entries the block list takes before it
@@ -909,9 +871,6 @@ pub struct Settings {
     pub show_own_name_tag: bool,
     pub show_friend_name_tags: bool,
     pub show_other_name_tags: bool,
-    /// Complete name plates for friends only: the others stop at the
-    /// compact pill (off by default).
-    pub plates_friends_only_full: bool,
     /// A friend's name plate takes a light tint of the friends' color of
     /// Preferences › Colors (on by default): friends stand out in a crowd.
     pub plates_friend_tint: bool,
@@ -1321,11 +1280,6 @@ pub struct Settings {
     pub tag_complexity: bool,
     pub tag_complexity_too_complex_only: bool,
     pub tag_complexity_own: bool,
-    /// The distance to the other avatars in their name tags (FSTagShowDistance,
-    /// off), and their names coloured by it (FSTagShowDistanceColors, off),
-    /// within the chat, within a shout or farther, as the radar colours them.
-    pub tag_distance: bool,
-    pub tag_distance_colors: bool,
     /// Display names (UseDisplayNames, on), the username with them
     /// (NameTagShowUsernames, on) as "Firstname Lastname"
     /// (FSNameTagShowLegacyUsernames, on), "Resident" hidden
@@ -1944,8 +1898,6 @@ impl Default for Settings {
             region_check_texture_heights: true,
             confirm_payments: true,
             payment_confirm_threshold: 200,
-            payment_received_opens: crate::world::payments::Opens::Friends,
-            payment_sent_opens: crate::world::payments::Opens::Never,
             notify_money_received: false,
             notify_direct_payment: true,
             notify_direct_above: false,
@@ -1989,9 +1941,7 @@ impl Default for Settings {
             font_scale: 1.0,
             chat_font_scale: 1.0,
             script_errors_in_chat: true,
-            group_emotes: false,
             chat_show_usernames: false,
-            blocked_chat: BlockedChat::Hidden,
             mark_unnamed_objects: false,
             chat_keep_focus: true,
             chat_gesture_autocomplete: true,
@@ -2004,7 +1954,6 @@ impl Default for Settings {
             play_chat_anim: true,
             type_during_emote: false,
             typing_in_name_tags: true,
-            typing_chevron: false,
             floating_text_fade_distance: 8.0,
             floating_text_fade_range: 4.0,
             floating_text_background: FloatingTextBackground::Off,
@@ -2012,7 +1961,6 @@ impl Default for Settings {
             floating_text_hover_highlight: false,
             flash_conversations_button: true,
             flash_conversations_nearby: true,
-            unread_ims_in_window_title: false,
             flash_on_message: true,
             flash_on_object_im: true,
             flash_on_script_dialog: false,
@@ -2045,7 +1993,6 @@ impl Default for Settings {
             group_notices_in_chat: true,
             group_notice_subjects_in_chat: true,
             group_snooze_minutes: 15,
-            group_snooze_ask: false,
             report_blocks: false,
             mute_list_limit: crate::world::mutes::MUTE_LIMIT_DEFAULT,
             show_joined_group_invitations: false,
@@ -2094,7 +2041,6 @@ impl Default for Settings {
             disable_glass: false,
             scroll_bars: crate::scroll_bars::ScrollBars::DEFAULT,
             interface_colors: Default::default(),
-            plates_friends_only_full: false,
             plates_friend_tint: true,
             chat_column_collapsed: false,
             link_previews: Default::default(),
@@ -2195,8 +2141,6 @@ impl Default for Settings {
             tag_complexity: true,
             tag_complexity_too_complex_only: true,
             tag_complexity_own: false,
-            tag_distance: false,
-            tag_distance_colors: false,
             use_display_names: true,
             show_usernames: true,
             group_titles: Default::default(),
@@ -4695,7 +4639,7 @@ mod tests {
         .expect("synthetic settings");
         file["settings_version"] = serde_json::json!(SETTINGS_VERSION + 5);
         file["future_option"] = serde_json::json!({ "x": 1 });
-        file["blocked_chat"] = serde_json::json!("Cards");
+        file["browser_behavior"] = serde_json::json!("Cards");
         file["keybinds"]["map"]
             .as_array_mut()
             .expect("shortcut table")
@@ -4713,14 +4657,14 @@ mod tests {
         // only what is not understood falls back to its default
         assert_eq!(s.draw_distance, 200.0);
         assert_eq!(s.username, "Someone Resident");
-        assert_eq!(s.blocked_chat, BlockedChat::Hidden);
+        assert_eq!(s.browser_behavior, BrowserBehavior::BuiltInForSecondLife);
         assert_eq!(s.keybinds, Settings::default().keybinds);
         assert!(crate::tolerant::backup_path(&path).exists(), "the newer file is kept aside");
         // saved unchanged: the newer build finds its own values again
         s.save_to(&path);
         let written = read_back(&path);
         assert_eq!(written["future_option"], serde_json::json!({ "x": 1 }));
-        assert_eq!(written["blocked_chat"], "Cards");
+        assert_eq!(written["browser_behavior"], "Cards");
         assert_eq!(written["settings_version"], SETTINGS_VERSION + 5);
         assert!(
             written["keybinds"]["map"]
@@ -4734,15 +4678,15 @@ mod tests {
         // what is changed here is written, and the unknown option still stays
         let mut changed = s.clone();
         changed.draw_distance = 128.0;
-        changed.blocked_chat = BlockedChat::Greyed;
+        changed.browser_behavior = BrowserBehavior::BuiltInForAll;
         changed.save_to(&path);
         let written = read_back(&path);
         assert_eq!(written["draw_distance"], 128.0);
-        assert_eq!(written["blocked_chat"], "Greyed");
+        assert_eq!(written["browser_behavior"], "BuiltInForAll");
         assert_eq!(written["future_option"], serde_json::json!({ "x": 1 }));
         // read again here: the change stays, the newer values are still kept
         let (again, newer) = Settings::read_document(written, &path).expect("readable settings");
-        assert_eq!(again.blocked_chat, BlockedChat::Greyed);
+        assert_eq!(again.browser_behavior, BrowserBehavior::BuiltInForAll);
         assert_eq!(again.draw_distance, 128.0);
         assert!(newer.is_some());
     }
@@ -4755,14 +4699,14 @@ mod tests {
             ..Settings::default()
         })
         .expect("synthetic settings");
-        file["blocked_chat"] = serde_json::json!(42);
+        file["browser_behavior"] = serde_json::json!(42);
         file["former_key"] = serde_json::json!(true);
         std::fs::write(&path, serde_json::to_vec(&file).expect("serialize")).expect("write");
         let (s, newer) = Settings::read_document(file, &path).expect("readable settings");
         assert!(newer.is_none(), "same version: nothing to keep on save");
         let s = s.finished(newer);
         assert_eq!(s.draw_distance, 180.0);
-        assert_eq!(s.blocked_chat, BlockedChat::Hidden);
+        assert_eq!(s.browser_behavior, BrowserBehavior::BuiltInForSecondLife);
         assert!(crate::tolerant::backup_path(&path).exists(), "the damaged file is kept aside");
         s.save_to(&path);
         let written = read_back(&path);

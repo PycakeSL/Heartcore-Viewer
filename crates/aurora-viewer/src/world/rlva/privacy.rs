@@ -478,7 +478,6 @@ impl World {
             line.text = text;
         }
         if scope == NameScope::World
-            && !line.blocked
             && let Cow::Owned(text) = self.rlva_freeze_mentions(&line.text)
         {
             line.text = text;
@@ -1460,7 +1459,6 @@ mod tests {
             kind,
             source,
             origin: crate::world::Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,

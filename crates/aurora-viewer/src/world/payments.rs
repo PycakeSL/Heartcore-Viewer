@@ -43,15 +43,10 @@
 //! so that it is still there when the conversation is opened again, as a
 //! received payment is (#1198).
 //!
-//! Whether a payment also opens a closed conversation is Aurora's own: the
-//! Legacy Viewer never opens one for a payment (LLTipHandler only logs it to
-//! a session that exists, LLHandlerUtil::logToIM). Preferences › Chat has one
-//! choice per direction, [`Opens`]: a payment received opens the payer's
-//! conversation for a friend by default, ours opens nothing by default (the
-//! human's choices on #1198). "Never" in both is the Legacy Viewer's
-//! behaviour. One choice per direction, each naming who it applies to,
-//! since #2638: the former "friend's payment" switch only ever applied to
-//! payments received, which read as payments to a friend.
+//! A friend's payment to us also opens their closed conversation, which is
+//! Aurora's own (the human's choice on #1198): the Legacy Viewer never opens
+//! one for a payment (LLTipHandler only logs it to a session that exists,
+//! LLHandlerUtil::logToIM). Anyone else's, and ours to anyone, open nothing.
 
 use super::notifications::{Data, Kind};
 use super::{ChatKind, ChatLine, Origin, World};
@@ -79,38 +74,11 @@ pub struct Payment {
     pub message: String,
 }
 
-/// Whose direct payment opens the conversation with them when it is closed,
-/// one choice for the payments received and one for ours (#2638).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-pub enum Opens {
-    /// The card shows only in a conversation already open.
-    #[default]
-    Never,
-    /// A friend's conversation opens; anyone else's only shows the card
-    /// when it is open.
-    Friends,
-    Anyone,
-}
-
-impl Opens {
-    pub fn applies(self, friend: bool) -> bool {
-        match self {
-            Opens::Never => false,
-            Opens::Friends => friend,
-            Opens::Anyone => true,
-        }
-    }
-}
-
 #[derive(Default)]
 pub struct Payments {
     list: VecDeque<Payment>,
     next: u64,
     recent: VecDeque<Uuid>,
-    /// Whose payment to us opens their conversation, from the preferences.
-    pub open_received: Opens,
-    /// Whose conversation our own payment opens, from the preferences.
-    pub open_sent: Opens,
     /// A resident's direct payment shows a toast, from the preferences.
     pub notify_direct: bool,
     /// Other L$ received show a toast, from the preferences.
@@ -285,12 +253,7 @@ impl World {
         let note = self.notice_line(text.clone());
         self.transcript_only(other, &note);
         let open = self.social.has_session(&other);
-        let rule = if sent {
-            self.payments.open_sent
-        } else {
-            self.payments.open_received
-        };
-        let opens = rule.applies(self.social.is_friend(&other));
+        let opens = !sent && self.social.is_friend(&other);
         if !open && !(opens && self.rlva_can_start_im(other)) {
             return false;
         }
@@ -305,7 +268,6 @@ impl World {
             kind: ChatKind::Payment(payment),
             source: other,
             origin: Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,
@@ -373,7 +335,6 @@ mod tests {
     fn world() -> World {
         let mut w = World::new(std::sync::Arc::new(crate::scene::avatar::AvatarLibrary::load()));
         w.agent_id = AGENT;
-        w.payments.open_received = Opens::Friends;
         w
     }
 
@@ -451,53 +412,23 @@ mod tests {
         assert_eq!(held(true), ["Read this anyway", "Our own words"]);
     }
 
-    /// Whether a closed conversation opens, for each choice, from a friend
-    /// and from someone else, the payment received or ours (#2638).
-    fn opened(rule: Opens, sent: bool, friend: bool) -> bool {
+    /// Whether a closed conversation opens for a payment, from a friend or
+    /// from someone else, received or ours (#2638).
+    fn opened(sent: bool, friend: bool) -> bool {
         let mut w = world();
-        if sent {
-            w.payments.open_sent = rule;
-        } else {
-            w.payments.open_received = rule;
-        }
         if friend {
             w.social.form_friendship(JANE);
         }
         let (source, dest) = if sent { (AGENT, JANE) } else { (JANE, AGENT) };
         w.payment(&paid(10, GIFT, source, dest, 50, "Rent"));
-        let got = cards(&w, JANE).len();
-        assert!(got <= 1);
-        if sent && got == 1 {
-            assert_eq!(w.social.ims[0].unread, 0, "our own doing is not unread");
-        }
-        got == 1
+        !cards(&w, JANE).is_empty()
     }
 
     #[test]
-    fn each_choice_opens_the_conversations_it_names() {
-        for sent in [false, true] {
-            for friend in [false, true] {
-                assert!(!opened(Opens::Never, sent, friend), "never: {sent} {friend}");
-                assert_eq!(opened(Opens::Friends, sent, friend), friend, "friends: {sent} {friend}");
-                assert!(opened(Opens::Anyone, sent, friend), "anyone: {sent} {friend}");
-            }
-        }
-    }
-
-    #[test]
-    fn one_direction_s_choice_never_opens_for_the_other() {
-        // paying a friend with only "a friend pays you" on: nothing (#2638)
-        let mut w = world();
-        w.social.form_friendship(JANE);
-        w.payment(&paid(40, GIFT, AGENT, JANE, 10, "Payment"));
-        assert!(w.social.ims.is_empty());
-        // and a friend paying us with only "you pay a resident" on
-        let mut w = world();
-        w.payments.open_received = Opens::Never;
-        w.payments.open_sent = Opens::Anyone;
-        w.social.form_friendship(JANE);
-        w.payment(&paid(41, GIFT, JANE, AGENT, 10, "Payment"));
-        assert!(w.social.ims.is_empty());
+    fn only_a_friends_payment_to_us_opens_the_conversation() {
+        assert!(opened(false, true));
+        assert!(!opened(false, false), "a stranger's");
+        assert!(!opened(true, true) && !opened(true, false), "ours");
     }
 
     #[test]

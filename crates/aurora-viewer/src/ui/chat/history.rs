@@ -483,7 +483,6 @@ impl HistoryUi {
                     find: &needle,
                     layout: super::view::Layout::Classic,
                     first_unread: None,
-                    blocked: Default::default(),
                 },
                 width,
             );
@@ -566,7 +565,6 @@ mod tests {
             kind: crate::world::ChatKind::Local(aurora_net::ChatType::Normal),
             source: uuid::Uuid::nil(),
             origin: crate::world::Origin::Log,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,

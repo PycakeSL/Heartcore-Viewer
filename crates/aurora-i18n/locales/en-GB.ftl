@@ -129,17 +129,13 @@ contacts-import-success = Contact sets imported ({ $count }). Existing members, 
 
 demo-choose-a-color-for-the-water = Choose a colour for the water:
 
-ui-options-distance-in-name-tags-help = Show the distance after the name, in the colour of its range: within chat, within a shout, farther.
 
-ui-options-names-by-distance = Names coloured by distance
 
-ui-options-names-by-distance-help = Colour names by range: within chat, within a shout, farther, as in the radar; a name coloured by relation or by a contact set keeps its colour.
 
 common-behavior = Behaviour
 
 app-login-canceled = Login cancelled.
 
-ui-options-blocked-chat-greyed = Greyed
 
 
 ui-options-flash-conversations-button-hint = Flash the Conversations button softly in red when a message arrives with the window closed, then keep it coloured until the window is opened. Minimised, the window’s bar flashes instead, then stays coloured while messages wait unread.
@@ -241,7 +237,6 @@ ui-options-screen-indirect-light-help = Light bounced by the surfaces around (a 
 
 ui-inventory-controls-favorites-tab = Favourites tab
 
-ui-chat-blocked-show = Lines from residents you blocked: Show puts them here, greyed.
 
 common-customize = Customise
 

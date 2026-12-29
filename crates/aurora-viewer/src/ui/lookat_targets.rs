@@ -15,14 +15,12 @@
 //! "Show look-at targets"), after LLHUDEffectLookAt::render
 //! (indra/newview/llhudeffectlookat.cpp, Linden Research and Firestorm,
 //! originally LGPL 2.1): a mark at each target in the colour of its type,
-//! the avatar's name over it (DebugLookAtShowNames) and a line back to the
-//! avatar (ExodusLookAtLines, FIRE-16912).
+//! and the avatar's complete name over it (DebugLookAtShowNames 1). Never
+//! our own target (DebugLookAtHideOwn).
 //!
 //! Aurora's look, chosen by the human: a dot with a soft halo in the theme
-//! colour of the type, the name in a small pill like the name plates, a
-//! line that fades in from the avatar toward its target, all fading in when
-//! a target appears. The line leaves from between the eyes, where
-//! Firestorm's leaves the avatar's root.
+//! colour of the type, the name in a small pill like the name plates, all
+//! fading in when a target appears.
 //!
 //! Firestorm draws them in the world with the depth test and without
 //! writing depth. Here they are painted on the world layer like the name
@@ -43,34 +41,18 @@ use uuid::Uuid;
 /// How far a piece stands toward the camera when the scene is asked what
 /// hides it: a target lies on the surface looked at, which must not cut it.
 const PULL: f32 = 0.15;
-/// A line is cut into pieces of about this many points on screen, each
-/// hidden on its own: a far line, short on screen, is one or two pieces.
-const SCREEN_PIECE: f32 = 60.0;
-/// The same in metres, for a line one end of which is off screen.
-const PIECE: f32 = 0.5;
-const MAX_PIECES: usize = 16;
 /// Fade-in of a target that appears or changes kind or object (s).
 const FADE: f32 = 0.25;
 
-/// The name over a target, in the format of DebugLookAtShowNames (1
-/// complete, 2 display, 3 legacy "Firstname Lastname", 4 username); none
-/// for 0 or a name not known yet. None at all under RLVa @shownames, ours
+/// The complete name over a target; none for a name not known yet. None at all under RLVa @shownames, ours
 /// and the excepted residents' included: LLHUDEffectLookAt::render draws
 /// no name then, where a stand-in would still tell targets apart.
-pub(crate) fn name(world: &World, id: &Uuid, format: u8) -> Option<String> {
+pub(crate) fn name(world: &World, id: &Uuid) -> Option<String> {
     if world.rlva.has("shownames") {
         return None;
     }
     let names = &world.social.avatar_names;
-    let n = names.get(id)?;
-    let o = &names.options;
-    Some(match format {
-        0 => return None,
-        1 => n.complete(o),
-        2 => n.display(o),
-        3 => n.user_name_for_display(o),
-        _ => n.username.clone(),
-    })
+    Some(names.get(id)?.complete(&names.options))
 }
 
 /// The colour of a type: the palette of the theme, one hue per kind of
@@ -95,37 +77,16 @@ fn toward(p: Vec3, eye: Vec3) -> Vec3 {
     if d < 1e-3 { p } else { p + to / d * PULL.min(d * 0.5) }
 }
 
-/// Whose targets are drawn: ours unless hidden (DebugLookAtHideOwn) or
-/// private (PrivateLookAtTarget), and every other avatar's.
-pub fn sources(world: &World, s: &Settings) -> Vec<(Uuid, Target)> {
+/// Whose targets are drawn: every other avatar's, never ours.
+pub fn sources(world: &World) -> Vec<(Uuid, Target)> {
     let me = world.agent_id;
-    let mut out: Vec<(Uuid, Target)> = world
+    world
         .look_at
         .remote
         .iter()
-        .filter(|(id, _)| **id != me)
+        .filter(|(id, t)| **id != me && t.kind != lookat::NONE)
         .map(|(id, t)| (*id, *t))
-        .collect();
-    if !(s.hide_own || s.private) {
-        out.push((me, world.look_at.own.target));
-    }
-    out.retain(|(_, t)| t.kind != lookat::NONE);
-    out
-}
-
-/// How many pieces a line gets: one per `SCREEN_PIECE` points of its length
-/// on screen (`screen`), or per `PIECE` metres when an end is off screen.
-fn piece_count(screen: Option<f32>, metres: f32) -> usize {
-    let n = match screen {
-        Some(points) => points / SCREEN_PIECE,
-        None => metres / PIECE,
-    };
-    (n.ceil() as usize).clamp(1, MAX_PIECES)
-}
-
-/// Cut `a`–`b` into `n` pieces.
-fn pieces(a: Vec3, b: Vec3, n: usize) -> impl Iterator<Item = (Vec3, Vec3)> {
-    (0..n).map(move |i| (a.lerp(b, i as f32 / n as f32), a.lerp(b, (i + 1) as f32 / n as f32)))
+        .collect()
 }
 
 /// What each avatar's target was, and since when: a new one fades in.
@@ -151,7 +112,7 @@ pub fn draw(ctx: &egui::Context, p: &Palette, world: &World, scene: &Scene, proj
     }
     let painter = world_painter(ctx);
     let now = Instant::now();
-    let shown = sources(world, s);
+    let shown = sources(world);
     fades.0.retain(|id, _| shown.iter().any(|(s, _)| s == id));
     for (id, t) in shown {
         let Some(target) = scene.look_target_pos(world, id, &t, now) else {
@@ -161,27 +122,7 @@ pub fn draw(ctx: &egui::Context, p: &Palette, world: &World, scene: &Scene, proj
             let alpha = fades.alpha(id, &t, now);
             (alpha, color(p, t.kind).gamma_multiply(alpha))
         };
-        let center = proj.project(target).map(|(c, _)| c);
-        // the line, from between the animated eyes, fading in toward the
-        // target
-        if s.lines
-            && lookat::has_line(t.kind)
-            && let Some(eyes) = scene.eyes_world(world, &id, now)
-        {
-            let from = proj.project(eyes).map(|(c, _)| c);
-            let screen = from.zip(center).map(|(a, b)| a.distance(b));
-            let n = piece_count(screen, eyes.distance(target));
-            for (i, (a, b)) in pieces(eyes, target, n).enumerate() {
-                let (Some((pa, _)), Some((pb, _))) = (proj.project(a), proj.project(b)) else {
-                    continue;
-                };
-                aurora_render::world_label_at(ctx, Some(toward((a + b) * 0.5, eye)));
-                let fade = 0.15 + 0.7 * (i as f32 + 1.0) / n as f32;
-                painter.line_segment([pa, pb], Stroke::new(1.5, color.gamma_multiply(fade)));
-            }
-        }
-
-        let Some(c) = center else {
+        let Some((c, _)) = proj.project(target) else {
             continue;
         };
         aurora_render::world_label_at(ctx, Some(toward(target, eye)));
@@ -192,7 +133,7 @@ pub fn draw(ctx: &egui::Context, p: &Palette, world: &World, scene: &Scene, proj
         painter.circle_filled(c, 4.5, p.navy.gamma_multiply(0.7 * alpha));
         painter.circle_filled(c, 3.5, color);
         // the name in a small pill above the dot, like a name plate
-        if let Some(text) = name(world, &id, s.show_names) {
+        if let Some(text) = name(world, &id) {
             let galley = painter.layout_no_wrap(text, FontId::proportional(11.0), p.ink.gamma_multiply(alpha));
             let size = galley.size() + vec2(14.0, 4.0);
             let rect = egui::Rect::from_center_size(c - vec2(0.0, 16.0 + size.y * 0.5), size);
@@ -210,29 +151,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_line_is_cut_into_pieces_that_join() {
-        let (a, b) = (Vec3::ZERO, Vec3::new(2.0, 0.0, 0.0));
-        let p: Vec<_> = pieces(a, b, 4).collect();
-        assert_eq!(p.len(), 4);
-        assert_eq!(p[0].0, a);
-        assert_eq!(p[3].1, b);
-        assert!(p.windows(2).all(|w| w[0].1 == w[1].0));
-    }
-
-    #[test]
-    fn a_line_short_on_screen_gets_few_pieces() {
-        // a far line: 20 m long, 50 points on screen
-        assert_eq!(piece_count(Some(50.0), 20.0), 1);
-        assert_eq!(piece_count(Some(300.0), 3.0), 5);
-        assert_eq!(piece_count(Some(5000.0), 3.0), MAX_PIECES);
-        // an end off screen: by its length in the world
-        assert_eq!(piece_count(None, 2.0), 4);
-        assert_eq!(piece_count(None, 500.0), MAX_PIECES);
-        assert_eq!(piece_count(Some(0.0), 0.0), 1);
-    }
-
-    #[test]
-    fn pieces_stand_toward_the_camera_but_never_past_half_way() {
+    fn a_mark_stands_toward_the_camera_but_never_past_half_way() {
         let eye = Vec3::new(10.0, 0.0, 0.0);
         assert_eq!(toward(Vec3::ZERO, eye), Vec3::new(PULL, 0.0, 0.0));
         assert!((toward(Vec3::new(9.9, 0.0, 0.0), eye).x - 9.95).abs() < 1e-5);
@@ -257,10 +176,10 @@ mod tests {
             .social
             .avatar_names
             .on_display_names(&[cached(world.agent_id, "Me"), cached(other, "Jane")], &[], None);
-        assert_eq!(name(&world, &other, 2).as_deref(), Some("Jane"));
-        assert_eq!(name(&world, &other, 0), None);
+        let known = name(&world, &other);
+        assert!(known.as_deref().is_some_and(|n| n.starts_with("Jane")));
         world.rlva_configure(true);
-        assert_eq!(name(&world, &other, 2).as_deref(), Some("Jane"), "RLVa alone hides nothing");
+        assert_eq!(name(&world, &other), known, "RLVa alone hides nothing");
         assert!(world.rlva.receive(&aurora_net::ChatMessage {
             from_name: "Look-at fixture".into(),
             source_id: Uuid::from_u128(4),
@@ -272,14 +191,12 @@ mod tests {
             message: format!("@shownames=n,shownames:{other}=add"),
         }));
         world.refresh_rlva_privacy();
-        for format in 1..=4 {
-            assert_eq!(name(&world, &other, format), None, "an excepted resident's neither");
-            assert_eq!(name(&world, &world.agent_id, format), None);
-        }
+        assert_eq!(name(&world, &other), None, "an excepted resident's neither");
+        assert_eq!(name(&world, &world.agent_id), None);
     }
 
     #[test]
-    fn target_visibility_respects_privacy() {
+    fn the_others_targets_are_drawn_never_ours() {
         use crate::scene::avatar::AvatarLibrary;
         use std::sync::Arc;
         let mut world = World::new(Arc::new(AvatarLibrary::load()));
@@ -293,23 +210,8 @@ mod tests {
         world.look_at.remote.insert(other, focus);
         world.look_at.remote.insert(Uuid::from_u128(3), Target::NONE);
         world.look_at.own.set(lookat::FOCUS, None, focus.offset, Instant::now());
-        let ids = |s: &Settings| {
-            let mut v: Vec<Uuid> = sources(&world, s).into_iter().map(|(id, _)| id).collect();
-            v.sort();
-            v
-        };
-        // the defaults hide our own; a "none" target is never drawn
-        assert_eq!(ids(&Settings::default()), vec![other]);
-        let shown = Settings {
-            hide_own: false,
-            ..Settings::default()
-        };
-        assert_eq!(ids(&shown), vec![world.agent_id, other]);
-        let private = Settings {
-            hide_own: false,
-            private: true,
-            ..Settings::default()
-        };
-        assert_eq!(ids(&private), vec![other]);
+        // a "none" target is never drawn
+        let ids: Vec<Uuid> = sources(&world).into_iter().map(|(id, _)| id).collect();
+        assert_eq!(ids, vec![other]);
     }
 }

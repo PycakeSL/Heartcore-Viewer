@@ -325,9 +325,8 @@ fn plate_content(
     too_complex: bool,
     settings: &crate::settings::Settings,
     own_typing: bool,
-    agent_distance: f32,
 ) -> super::nameplate::Content {
-    use super::nameplate::{Content, Detail, Distance, Presence, Role};
+    use super::nameplate::{Content, Detail, Presence, Role};
     use super::presence::Status;
     let id = o.full_id;
     let own = id == world.agent_id;
@@ -400,7 +399,6 @@ fn plate_content(
         render_never: !own && too_complex && settings.render_exception(&id) == 1,
         blocked,
         mark: crate::world::staff::mark_named(&id, &legacy).filter(|_| named),
-        distance: Distance::of(agent_distance, own, settings.tag_distance, settings.tag_distance_colors),
     }
 }
 
@@ -563,7 +561,6 @@ pub fn draw(
                     too,
                     settings,
                     own_typing,
-                    agent_distance,
                 ),
                 voice: in_voice.filter(|_| audio.world_voice_visualizer(id == world.agent_id, world.calls.active.is_some(), false)),
                 loading: loading.and_then(|l| l.get(&id).copied()),
@@ -688,7 +685,7 @@ mod tests {
         for mode in [0, 1, 2, 1, 0] {
             settings.set_render_exception(avatar.full_id, mode);
             for silhouette in [false, true] {
-                let content = plate_content(&world, idx, avatar, false, None, silhouette, &settings, false, 5.0);
+                let content = plate_content(&world, idx, avatar, false, None, silhouette, &settings, false);
                 let expected = if mode == 1 { Badge::RenderNever } else { Badge::TooComplex };
                 for level in [Level::Full, Level::Compact] {
                     let shown: Vec<_> = badges(level, &content)
@@ -706,7 +703,7 @@ mod tests {
             .find(|(_, o)| o.full_id == world.agent_id)
             .expect("our demo avatar");
         settings.set_render_exception(avatar.full_id, 1);
-        let own = plate_content(&world, idx, avatar, false, None, true, &settings, false, 0.0);
+        let own = plate_content(&world, idx, avatar, false, None, true, &settings, false);
         assert!(!own.too_complex && !own.render_never, "our own avatar has no rendering-limit badge");
     }
 
@@ -749,7 +746,7 @@ mod tests {
         let settings = crate::settings::Settings::default();
         let content = |world: &World| {
             let avatar = world.objects.get(idx).expect("the demo avatar");
-            plate_content(world, idx, avatar, false, None, false, &settings, false, 5.0)
+            plate_content(world, idx, avatar, false, None, false, &settings, false)
         };
         let shown = content(&world);
         assert!(shown.friend && shown.title.is_some());
@@ -779,7 +776,7 @@ mod tests {
             .find(|(_, o)| o.full_id == world.agent_id)
             .expect("our demo avatar");
         assert_eq!(
-            plate_content(&world, idx, avatar, false, None, false, &settings, false, 0.0).role,
+            plate_content(&world, idx, avatar, false, None, false, &settings, false).role,
             Role::Own
         );
     }

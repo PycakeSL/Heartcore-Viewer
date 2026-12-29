@@ -117,13 +117,6 @@ pub fn clamped(kind: u8) -> bool {
 pub struct Settings {
     /// DebugLookAt: crosshairs where the avatars look.
     pub show_targets: bool,
-    /// DebugLookAtShowNames: name over each crosshair (0 none, 1 complete
-    /// name, 2 display name, 3 legacy name, 4 username).
-    pub show_names: u8,
-    /// DebugLookAtHideOwn: not our own crosshair.
-    pub hide_own: bool,
-    /// ExodusLookAtLines: a line from the crosshair to its avatar.
-    pub lines: bool,
     /// PrivateLookAtTarget: the others get a dull target instead of ours.
     pub private: bool,
     /// PrivateLocalLookAtTarget: no target at all, even for us: our head
@@ -165,9 +158,6 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             show_targets: false,
-            show_names: 1,
-            hide_own: true,
-            lines: false,
             private: false,
             private_local: false,
             private_point_at: false,
@@ -231,7 +221,6 @@ impl Settings {
         self.max_distance = clamp(self.max_distance, &MAX_DISTANCE, 1.0);
         self.head_yaw = clamp(self.head_yaw, &HEAD_RANGE, 90.0);
         self.head_pitch = clamp(self.head_pitch, &HEAD_RANGE, 90.0);
-        self.show_names = self.show_names.min(4);
         self
     }
 }
@@ -302,11 +291,6 @@ pub fn cursor_look(aim: Aim, hover: Option<(Option<Uuid>, DVec3)>, me: Uuid, fre
 /// back with the object).
 pub fn local_offset(point: Vec3, at: Vec3, rot: Quat) -> DVec3 {
     (rot.inverse() * (point - at)).as_dvec3()
-}
-
-/// Types whose crosshair gets a line to its avatar (ExodusLookAtLines).
-pub fn has_line(kind: u8) -> bool {
-    !matches!(kind, NONE | IDLE | AUTO_LISTEN)
 }
 
 /// A look-at target: an object and an offset in its frame (MOUSELOOK /
@@ -849,7 +833,7 @@ mod tests {
     #[test]
     fn firestorm_defaults() {
         let s = Settings::default();
-        assert!(!s.show_targets && s.show_names == 1 && s.hide_own && !s.lines);
+        assert!(!s.show_targets);
         assert!(!s.private && !s.private_local && !s.limit_distance);
         assert_eq!((s.max_distance, s.head_yaw, s.head_pitch, s.static_eyes), (1.0, 90.0, 90.0, false));
     }

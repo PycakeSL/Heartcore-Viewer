@@ -86,33 +86,11 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &field!(chat_show_usernames),
                 );
                 cx.greyed(false);
-                // FSShowMutedChatHistory (off: Hidden); Folded is Aurora's
-                // middle way
-                use crate::settings::BlockedChat;
-                cx.combo(
-                    tr!("ui-options-blocked-chat"),
-                    tr!("ui-options-blocked-chat-hint"),
-                    &field!(blocked_chat),
-                    &[
-                        (BlockedChat::Hidden, tr!("ui-options-blocked-chat-hidden")),
-                        (BlockedChat::Collapsed, tr!("ui-options-blocked-chat-collapsed")),
-                        (BlockedChat::Greyed, tr!("ui-options-blocked-chat-greyed")),
-                    ],
-                );
                 // FSMarkObjects (off)
                 cx.toggle(
                     tr!("ui-options-mark-unnamed-objects"),
                     tr!("ui-options-mark-unnamed-objects-hint"),
                     &field!(mark_unnamed_objects),
-                );
-                // emotes in their sender's group, off.
-                // The Legacy Viewer groups them: a line from the same sender
-                // within 60 s shares the header, emotes included
-                // (LLChatHistory::appendMessage, FSChatHistory::appendMessage).
-                cx.toggle(
-                    tr!("ui-options-group-emotes"),
-                    tr!("ui-options-group-emotes-hint"),
-                    &field!(group_emotes),
                 );
                 cx.toggle(
                     tr!("ui-options-chat-keep-focus"),
@@ -176,27 +154,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-send-typing-hint"),
                     &field!(send_typing_state),
                 );
-                // whose direct payment opens a closed conversation on its
-                // card (#1198), one choice per direction (#2638); the Legacy
-                // Viewer never opens one (Never in both)
-                use crate::world::payments::Opens;
-                let opens = [
-                    (Opens::Never, tr!("ui-options-payment-opens-never")),
-                    (Opens::Friends, tr!("ui-options-payment-opens-friends")),
-                    (Opens::Anyone, tr!("ui-options-payment-opens-anyone")),
-                ];
-                cx.combo(
-                    tr!("ui-options-payment-opens-conversation"),
-                    tr!("ui-options-payment-opens-conversation-hint"),
-                    &field!(payment_received_opens),
-                    &opens,
-                );
-                cx.combo(
-                    tr!("ui-options-payment-sent-opens-conversation"),
-                    tr!("ui-options-payment-sent-opens-conversation-hint"),
-                    &field!(payment_sent_opens),
-                    &opens,
-                );
                 // "Flash chat toolbar button if a new IM arrives" (FSNotifyIMFlash)
                 cx.toggle(
                     tr!("ui-options-flash-conversations-button"),
@@ -213,13 +170,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         &field!(flash_conversations_nearby),
                     );
                 });
-                // "Show number of unread IMs in the window title"
-                // (FSShowMessageCountInWindowTitle)
-                cx.toggle(
-                    tr!("ui-options-unread-ims-in-window-title"),
-                    tr!("ui-options-unread-ims-in-window-title-hint"),
-                    &field!(unread_ims_in_window_title),
-                );
                 conversation_rows(cx);
             });
             link_previews(cx);
@@ -255,8 +205,8 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &field!(group_notice_subjects_in_chat),
                 );
             });
-            // GroupSnoozeTime and FSEnablePerGroupSnoozeDuration: the
-            // snooze button of a group chat, in minutes (#945)
+            // GroupSnoozeTime: the snooze button of a group chat, in minutes
+            // (#945)
             cx.row(
                 tr!("ui-options-group-snooze-duration"),
                 tr!("ui-options-group-snooze-duration-hint"),
@@ -271,11 +221,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     )
                     .changed()
                 },
-            );
-            cx.toggle(
-                tr!("ui-options-group-snooze-ask"),
-                tr!("ui-options-group-snooze-ask-hint"),
-                &field!(group_snooze_ask),
             );
             // FSIgnoreAdHocSessions, FSReportIgnoredAdHocSession,
             // FSDontIgnoreAdHocFromFriends: the same switches as Online
@@ -317,35 +262,13 @@ pub fn page(cx: &mut Cx, tab: usize) {
 /// (panel_preferences_chat.xml), `ui/chat/conversation_options.rs`: the
 /// moderators' lines, "(You)", the brackets.
 fn conversation_rows(cx: &mut Cx) {
-    use crate::ui::chat::conversation_options::FontStyle;
     use aurora_i18n::tr;
-    // FSHighlightGroupMods, FSModNameStyle, FSModTextStyle
+    // FSHighlightGroupMods
     cx.toggle(
         tr!("ui-options-highlight-moderators"),
         tr!("ui-options-highlight-moderators-hint"),
         &field!(conversation_options.highlight_moderators),
     );
-    let off = !cx.s.conversation_options.highlight_moderators;
-    cx.subs(off, |cx| {
-        let styles = [
-            (FontStyle::Normal, tr!("ui-options-font-style-normal")),
-            (FontStyle::Bold, tr!("ui-options-font-style-bold")),
-            (FontStyle::Italic, tr!("ui-options-font-style-italic")),
-            (FontStyle::BoldItalic, tr!("ui-options-font-style-bold-italic")),
-        ];
-        cx.combo(
-            tr!("ui-options-moderator-name-style"),
-            "",
-            &field!(conversation_options.moderator_name),
-            &styles,
-        );
-        cx.combo(
-            tr!("ui-options-moderator-text-style"),
-            "",
-            &field!(conversation_options.moderator_text),
-            &styles,
-        );
-    });
     // FSChatHistoryShowYou
     cx.toggle(
         tr!("ui-options-show-you"),

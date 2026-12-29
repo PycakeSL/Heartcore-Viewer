@@ -245,10 +245,6 @@ pub mod mesh_body;
 pub mod mirror;
 #[path = "demo_missing_texture.rs"]
 pub mod missing_texture;
-#[path = "demo_muted_chat.rs"]
-pub mod muted_chat;
-/// A blocked resident talks in nearby chat, the history hiding, folding or
-/// greying the lines (AURORA_DEMO_MUTED_CHAT).
 /// A room lit by the sun through a doorway and by emissive strips, for the
 /// traced global illumination (AURORA_DEMO_NEON_ROOM).
 #[path = "demo_neon_room.rs"]
@@ -1363,17 +1359,15 @@ pub fn flash_message(agent: Uuid, secs: f64) -> Option<NetEvent> {
     }))
 }
 
-/// AURORA_DEMO_SNOOZE=<seconds>[,auto][,ask]: a group chat's snooze
+/// AURORA_DEMO_SNOOZE=<seconds>[,auto]: a group chat's snooze
 /// (`world/groups.rs`). Tess writes in the Aurora Builders chat every 6
 /// seconds from the 10th in world; a snooze lasts `<seconds>` instead of
 /// the setting's minutes, to watch it end; `auto` snoozes that chat by
-/// itself at the 14th second; `ask` asks the duration first, as the setting
-/// would, in minutes (`<seconds>` rounded up).
+/// itself at the 14th second.
 #[derive(Clone, Copy)]
 struct SnoozeScene {
     seconds: u32,
     auto: bool,
-    ask: bool,
 }
 
 fn snooze_scenario() -> Option<SnoozeScene> {
@@ -1382,11 +1376,9 @@ fn snooze_scenario() -> Option<SnoozeScene> {
         let v = std::env::var("AURORA_DEMO_SNOOZE").ok()?;
         let mut parts = v.split(',').map(str::trim);
         let seconds = parts.next()?.parse().ok()?;
-        let flags: Vec<&str> = parts.collect();
         Some(SnoozeScene {
             seconds,
-            auto: flags.contains(&"auto"),
-            ask: flags.contains(&"ask"),
+            auto: parts.any(|f| f == "auto"),
         })
     })
 }
@@ -1394,11 +1386,6 @@ fn snooze_scenario() -> Option<SnoozeScene> {
 /// The snooze's duration of `AURORA_DEMO_SNOOZE`.
 pub fn snooze_seconds() -> Option<u32> {
     snooze_scenario().map(|s| s.seconds)
-}
-
-/// `AURORA_DEMO_SNOOZE=…,ask`: the duration is asked at each snooze.
-pub fn snooze_ask() -> bool {
-    snooze_scenario().is_some_and(|s| s.ask)
 }
 
 /// Seconds since the scenario's first look, made in world.
@@ -1667,23 +1654,11 @@ fn chat_lines_said() -> Vec<NetEvent> {
     ]
 }
 
-/// `AURORA_DEMO_EMOTES=1[:on]`: the nearby chat in the Conversations
-/// window, where a resident says a line, an emote and another line, then
-/// another resident an emote and a line. `on` groups the emotes with their
-/// sender's messages for the run (Preferences > Chat), nothing saved: it is
-/// what the scene returns.
-pub fn emotes_scene() -> Option<bool> {
-    parse_emotes(&std::env::var("AURORA_DEMO_EMOTES").ok()?)
-}
-
-fn parse_emotes(v: &str) -> Option<bool> {
-    let mut flags = v.trim().split(':');
-    (flags.next()? == "1").then(|| flags.any(|f| f == "on"))
-}
-
-/// The emotes are grouped by the scenario.
-pub fn emotes_grouped() -> bool {
-    emotes_scene() == Some(true)
+/// `AURORA_DEMO_EMOTES=1`: the nearby chat in the Conversations window,
+/// where a resident says a line, an emote and another line, then another
+/// resident an emote and a line.
+pub fn emotes_scene() -> bool {
+    std::env::var("AURORA_DEMO_EMOTES").is_ok_and(|v| v.trim() == "1")
 }
 
 fn emotes_events() -> Vec<NetEvent> {
@@ -1724,7 +1699,6 @@ pub fn view_lines(world: &mut crate::world::World, view: ConvView) {
         kind,
         source,
         origin: Origin::Live,
-        blocked: false,
         beyond_range: false,
         speaker: Default::default(),
         private_history: false,
@@ -1965,7 +1939,6 @@ pub fn conv_scroll_lines(world: &mut crate::world::World) {
             kind,
             source,
             origin: Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,
@@ -1990,7 +1963,6 @@ pub fn conv_scroll_new(world: &mut crate::world::World, scrolled: bool) {
             kind: crate::world::ChatKind::Im,
             source: DEMO_FRIEND,
             origin: crate::world::Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,
@@ -2147,7 +2119,6 @@ pub fn aurora_lines(world: &mut crate::world::World, scene: AuroraScene) {
         kind,
         source,
         origin: Origin::Live,
-        blocked: false,
         beyond_range: false,
         speaker: Default::default(),
         private_history: false,
@@ -7791,7 +7762,7 @@ pub fn events() -> Vec<NetEvent> {
     if object_chat::scene().is_some() {
         ev.extend(object_chat::events(agent));
     }
-    if emotes_scene().is_some() {
+    if emotes_scene() {
         ev.extend(emotes_events());
     }
     if let Some(scene) = aurora_scenario() {
@@ -8119,19 +8090,6 @@ fn notification_samples(notifications: bool, inventory_offer: bool, menu: Option
         buttons,
     });
     ev
-}
-
-#[cfg(test)]
-mod emotes_tests {
-    use super::*;
-
-    #[test]
-    fn the_emotes_scenario_groups_them_on() {
-        assert_eq!(parse_emotes("1"), Some(false));
-        assert_eq!(parse_emotes("1:on"), Some(true));
-        assert_eq!(parse_emotes("legacy"), None);
-        assert_eq!(parse_emotes(""), None);
-    }
 }
 
 #[cfg(test)]

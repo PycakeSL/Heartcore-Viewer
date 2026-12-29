@@ -102,17 +102,6 @@ pub fn level_for(distance: f32, previous: Option<Level>) -> Level {
     }
 }
 
-/// "Full plates for friends only" (off by default, the human's choice of
-/// 2026-10-14): a resident who is not a friend stops at the compact pill;
-/// ours stays complete. The far pill still follows the distance.
-pub fn friends_level(level: Level, c: &Content, friends_only: bool) -> Level {
-    if friends_only && level == Level::Full && !c.friend && c.role != Role::Own {
-        Level::Compact
-    } else {
-        level
-    }
-}
-
 /// Seconds the light of a hovered plate takes to come and to go.
 pub const HOVER_EASE: f64 = 0.12;
 
@@ -263,41 +252,6 @@ pub struct Content {
     /// A Linden Lab employee
     /// (`world::staff`): the plate has its light and its tag (`mark.rs`).
     pub mark: Option<crate::world::staff::Mark>,
-    /// The distance to us, when the options show it.
-    pub distance: Option<Distance>,
-}
-
-/// The distance from us to the avatar (FSTagShowDistance,
-/// FSTagShowDistanceColors), never on our own plate: after the name, in the
-/// color of its band (`ui::colors::range_color`), and the name in that
-/// color too when the names are colored by distance.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Distance {
-    /// Meters, rounded to the centimeter shown: a plate is laid out again
-    /// only when its figure changes.
-    pub meters: f32,
-    /// The figure after the name.
-    pub shown: bool,
-    /// The name in the band's color, unless something else colors it (a
-    /// contact set, the names colored by relation).
-    pub color_name: bool,
-}
-
-impl Distance {
-    /// What the options give for an avatar `meters` away; None when they
-    /// show nothing or for ourselves.
-    pub fn of(meters: f32, own: bool, shown: bool, color_name: bool) -> Option<Distance> {
-        (!own && (shown || color_name) && meters.is_finite()).then(|| Distance {
-            meters: (meters * 100.0).round() / 100.0,
-            shown,
-            color_name,
-        })
-    }
-
-    /// "12.34 m", the Legacy Viewer's "%.02f m".
-    pub fn text(&self) -> String {
-        aurora_i18n::tr!("ui-hud-distance-m", value0 = format!("{:.2}", self.meters))
-    }
 }
 
 /// A live editor preview shares the live geometry, contrast and badge code.
@@ -318,7 +272,6 @@ pub fn preview(ui: &mut egui::Ui, p: &Palette, appearance: std::sync::Arc<crate:
         render_never: false,
         blocked: false,
         mark: None,
-        distance: None,
     };
     let tag = Tag {
         id: Uuid::nil(),
@@ -841,8 +794,6 @@ pub struct Plates {
     levels: Vec<Level>,
     glass: Vec<bool>,
     waiting: Vec<Uuid>,
-    /// Preferences › Avatars › "Full plates for friends only".
-    pub friends_only_full: bool,
     /// Preferences › Avatars › "Tint friends’ plates": the friends' color
     /// of Preferences › Colors, read each frame so a new color shows at once.
     pub friend_tint: bool,
@@ -880,7 +831,7 @@ impl Plates {
         let mut rank = 0;
         for (i, tag) in tags.iter().enumerate().rev() {
             let previous = self.entries.get(&tag.id).map(|e| e.level);
-            let mut level = friends_level(level_for(tag.distance, previous), &tag.content, self.friends_only_full);
+            let mut level = level_for(tag.distance, previous);
             if level == Level::Full {
                 level = crowd_level(level, rank, previous == Some(Level::Full));
                 rank += 1;

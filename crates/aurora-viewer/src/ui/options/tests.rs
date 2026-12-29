@@ -339,7 +339,6 @@ const BEFORE: &[&str] = &[
     "play_typing_anim",
     "type_during_emote",
     "typing_in_name_tags",
-    "typing_chevron",
     "flash_conversations_button",
     "log_im",
     "log_nearby",
@@ -386,9 +385,6 @@ const BEFORE: &[&str] = &[
     "camera",
     // Privacy
     "lookat.show_targets",
-    "lookat.show_names",
-    "lookat.hide_own",
-    "lookat.lines",
     "lookat.private",
     "lookat.private_local",
     "lookat.private_point_at",
@@ -401,7 +397,6 @@ const BEFORE: &[&str] = &[
     "received_items_since",
     "lookat.aim",
     "synchronize_animations",
-    "plates_friends_only_full",
     "plates_friend_tint",
     // Accessibility
     "color_blindness",

@@ -37,7 +37,6 @@ fn line(from: &str, source: Uuid, kind: ChatKind, text: &str) -> ChatLine {
         kind,
         source,
         origin: Origin::Live,
-        blocked: false,
         beyond_range: false,
         speaker: Default::default(),
         private_history: false,
@@ -2825,13 +2824,10 @@ fn the_latest_button_brings_the_end_back() {
     h.st.views.get_mut(&Some(JANE)).expect("the conversation was drawn").scroll_to(0);
     assert_no_latest_button(&mut h);
     assert!(h.st.views[&Some(JANE)].below() > 300.0, "at the top");
-    // Notices and blocked messages do not count. Someone else's
+    // Notices do not count. Someone else's
     // lines leave the reader scrolled up (#5590).
     h.world
         .conversation_line(JANE, line("System", uuid::Uuid::nil(), ChatKind::System, "notice"));
-    let mut blocked = line("Jane", JANE, ChatKind::Im, "blocked");
-    blocked.blocked = true;
-    h.world.conversation_line(JANE, blocked);
     assert_no_latest_button(&mut h);
     assert!(h.st.views[&Some(JANE)].below() > 300.0, "still at the top");
     h.world.conversation_line(JANE, line("Jane", JANE, ChatKind::Im, "new 1"));

@@ -5886,8 +5886,6 @@ impl App {
         }
         if self.demo_look_at_targets {
             s.show_targets = true;
-            s.hide_own = false;
-            s.lines = true;
         }
         s
     }
@@ -6373,11 +6371,6 @@ impl App {
         // conversations by their IM mode (LLIMMgr::addMessage), never in
         // do not disturb; "in front" = shown in the focused window
         let dnd = w.status.dnd;
-        // FSShowMutedChatHistory (AURORA_DEMO_MUTED_CHAT=…:<mode>: for the run)
-        w.blocked_chat = match crate::demo::muted_chat::scene() {
-            Some((_, Some(mode))) if self.demo => mode,
-            _ => self.settings.blocked_chat,
-        };
         w.set_script_dialog_limit(self.settings.script_dialog_limit);
         w.notifications.toasts = crate::world::notifications::ToastPrefs {
             // AURORA_DEMO_SET_NOTICES: only the contact set's notices
@@ -8814,29 +8807,12 @@ impl App {
         ui::notifications::open_conversations(&self.egui_ctx, &mut self.panels.chat);
     }
 
-    /// The Snooze of a group chat (FSFloaterIM::onSnooze, confirmSnooze):
-    /// asks its duration first when the settings say so
-    /// (FSEnablePerGroupSnoozeDuration), else snoozes it for the setting's
-    /// (GroupSnoozeTime; `AURORA_DEMO_SNOOZE` in demo).
-    /// (Fields rather than `self`: it runs while the frame's UI borrows it.)
-    fn ask_or_snooze(
-        settings: &crate::settings::Settings,
-        demo: bool,
-        world: &mut crate::world::World,
-        chat_ui: &mut ui::chat::ChatUi,
-        group: uuid::Uuid,
-    ) {
-        let seconds = demo
-            .then(crate::demo::snooze_seconds)
+    /// How long a group chat's Snooze lasts, in seconds (GroupSnoozeTime,
+    /// FSFloaterIM::onSnooze; `AURORA_DEMO_SNOOZE` in demo).
+    fn snooze_seconds(settings: &crate::settings::Settings, demo: bool) -> u32 {
+        demo.then(crate::demo::snooze_seconds)
             .flatten()
-            .unwrap_or(settings.group_snooze_minutes.saturating_mul(60));
-        if settings.group_snooze_ask || (demo && crate::demo::snooze_ask()) {
-            // the dialog counts whole minutes, like the setting: a demo's
-            // seconds are rounded up
-            chat_ui.ask_snooze(group, seconds.div_ceil(60));
-        } else {
-            Self::snooze_group_chat(world, chat_ui, group, seconds);
-        }
+            .unwrap_or(settings.group_snooze_minutes.saturating_mul(60))
     }
 
     /// Snooze a group chat for `seconds` (FSFloaterIM::snooze): its
@@ -10298,8 +10274,6 @@ impl App {
         self.world.inventory_offers.auto_accept_chat = self.settings.auto_accept_inventory_chat;
         self.world.inventory_offers.auto_accept_notify = self.settings.auto_accept_inventory_notify;
         self.world.inventory_offers.show_accepted = self.settings.show_accepted_in_inventory;
-        self.world.payments.open_received = self.settings.payment_received_opens;
-        self.world.payments.open_sent = self.settings.payment_sent_opens;
         let ((direct, toast), rows) = match self.demo_money_notices {
             Some(toasts) => (toasts, ui::balance_gains::Shown::BOTH),
             None => (
@@ -10391,10 +10365,6 @@ impl App {
             }
             // AURORA_DEMO_SOUND_DOPPLER: the sound passing in front
             if let Some(e) = crate::demo::sound_doppler::tick().and_then(|ev| self.world.apply(ev)) {
-                self.on_app_event(e);
-            }
-            // AURORA_DEMO_MUTED_CHAT: the blocked resident among Nova's lines
-            if let Some(e) = crate::demo::muted_chat::tick(self.world.agent.position).and_then(|ev| self.world.apply(ev)) {
                 self.on_app_event(e);
             }
             // AURORA_DEMO_CHAT_RANGE: near and far speakers around us
@@ -14210,7 +14180,7 @@ impl App {
         }
         // AURORA_DEMO_LOOKAT=1: our eye tracking on (cursor on the left of
         // the window, moving), Violet Wolf looks at a point north of him;
-        // =own: the crosshairs shown, ours too, the real cursor; =own,x,y:
+        // =own: the crosshairs shown, the real cursor; =own,x,y:
         // the cursor at (x, y), fractions of the window, moving by a pixel
         // (the head follows a cursor that moves); =targets: own
         // with every other avatar looking somewhere new every 2 s; =leave
@@ -14240,9 +14210,6 @@ impl App {
                 let (w, h) = g.renderer.size();
                 self.cursor_pos = (w as f32 * x + wiggle, h as f32 * y);
             }
-            // ",side": from frame 300 the camera beside our head, aimed at a
-            // point in front of the face (which we then look at: a focus),
-            // to see where the line leaves the head
             // "ahead": from frame 300 the camera in front of our face, our
             // eyes on a point far to our left (a focus, which never times
             // out), then from frame 500 "no look-at target, even for me":
@@ -14294,15 +14261,6 @@ impl App {
                 {
                     self.camera.focus_own_surface(face, Some(object), &self.settings.camera);
                 }
-            }
-            if value.ends_with(",side")
-                && self.frame_count == 300
-                && let Some(eyes) = self.scene.eyes_world(&self.world, &self.world.agent_id, Instant::now())
-            {
-                let rot = self.world.agent.body_rotation();
-                let ahead = eyes + rot * Vec3::X * 0.5;
-                self.camera
-                    .set_view(ahead - rot * Vec3::Y * 1.2, ahead, &mut self.world.agent, &self.settings.camera);
             }
             if self.frame_count == 230
                 && mode != "leave"
@@ -17393,7 +17351,6 @@ impl App {
                         projector,
                         self.camera.position,
                         &self.settings.beams,
-                        self.settings.lookat.show_names,
                     );
                     self.draw_walk_mark(&ctx, &p, projector);
                     self.draw_focus_point(&ctx, projector);
@@ -17401,9 +17358,6 @@ impl App {
                 // (AURORA_PROFILE: the pieces of `u_tags`, from the start of
                 // the interface)
                 let tg = crate::frame_profile::step("tags_before", t);
-                // AURORA_DEMO_FRIEND_PLATES=1: the setting for this run, without saving it
-                self.plates.friends_only_full =
-                    self.settings.plates_friends_only_full || (self.demo && std::env::var_os("AURORA_DEMO_FRIEND_PLATES").is_some());
                 // AURORA_VOICE_LEVEL_LOG=1 (temporary): our own plate's voice level in the log
                 self.plates.probe = ui::nameplate::level_log().then_some(self.world.agent_id);
                 self.update_plate_hover(&ctx);
@@ -18110,12 +18064,9 @@ impl App {
                     self.chat_ui.output_devices.clone_from(&self.options_ui.output_devices);
                     self.chat_ui.output_device.clone_from(&self.settings.audio.output_device);
                 }
-                // AURORA_DEMO_EMOTES=…:on: for the run, nothing saved
-                self.chat_ui.group_emotes = self.settings.group_emotes || (self.demo && crate::demo::emotes_grouped());
                 // AURORA_CHAT_USERNAMES=0|1: for the run, nothing saved
                 self.chat_ui.hide_usernames = crate::ui::chat::hides_usernames(self.settings.chat_show_usernames);
                 self.chat_ui.send_typing = self.settings.send_typing_state;
-                self.chat_ui.typing_chevron = self.settings.typing_chevron;
                 // the Legacy Viewer's conversation options, read by the tabs
                 // and the lines drawn after this (AURORA_DEMO_CONV_OPTIONS=…:on
                 // turns them all on for the run, nothing saved)
@@ -18185,13 +18136,8 @@ impl App {
                         self.world.apply(ev);
                     }
                     if crate::demo::snooze_now() {
-                        Self::ask_or_snooze(
-                            &self.settings,
-                            self.demo,
-                            &mut self.world,
-                            &mut self.chat_ui,
-                            crate::demo::DEMO_GROUP1,
-                        );
+                        let seconds = Self::snooze_seconds(&self.settings, self.demo);
+                        Self::snooze_group_chat(&mut self.world, &mut self.chat_ui, crate::demo::DEMO_GROUP1, seconds);
                     }
                 }
                 // AURORA_DEMO_CONV_SCROLL=new: the friend writes while we read
@@ -18353,10 +18299,8 @@ impl App {
                 }
                 self.panels.chat = open;
                 for group in snoozes {
-                    Self::ask_or_snooze(&self.settings, self.demo, &mut self.world, &mut self.chat_ui, group);
-                }
-                if let Some((group, minutes)) = ui::chat::snooze::dialog(&ctx, &p, &self.world, &mut self.chat_ui) {
-                    Self::snooze_group_chat(&mut self.world, &mut self.chat_ui, group, minutes.saturating_mul(60));
+                    let seconds = Self::snooze_seconds(&self.settings, self.demo);
+                    Self::snooze_group_chat(&mut self.world, &mut self.chat_ui, group, seconds);
                 }
                 // a link's menu hid the previews of its site
                 if let Some(site) = self.chat_ui.previews.hide_site.take()
@@ -20349,7 +20293,6 @@ impl ApplicationHandler for App {
             if crate::demo::tags::apply_name_tag_preferences(&mut self.settings) {
                 self.panels.ao = false;
             }
-            crate::demo::tags::apply_distance_preferences(&mut self.settings);
             // AURORA_DEMO_TAGS: residents whose name plates show every
             // state, at the three distance levels
             if crate::demo::tags::mode().is_some() {
@@ -20818,17 +20761,6 @@ impl ApplicationHandler for App {
                     ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(760.0, 560.0));
                 }
             }
-            // AURORA_DEMO_MUTED_CHAT=aurora|lines[:mode]: the same, for the
-            // blocked resident's lines
-            if let Some((window, _)) = crate::demo::muted_chat::scene() {
-                self.panels.people = false;
-                self.panels.inventory = false;
-                self.panels.chat = window;
-                if window {
-                    self.chat_ui.selected = None;
-                    ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(760.0, 560.0));
-                }
-            }
             // AURORA_DEMO_CHAT_RANGE=aurora|lines: the same, for the lines
             // from near and from beyond the say range
             if let Some(window) = crate::demo::chat_range::scene() {
@@ -20840,9 +20772,9 @@ impl ApplicationHandler for App {
                     ui::widgets::place_floater(&self.egui_ctx, "conversations", egui::pos2(460.0, 230.0), egui::vec2(760.0, 560.0));
                 }
             }
-            // AURORA_DEMO_EMOTES=1[:on]: the nearby chat in the
+            // AURORA_DEMO_EMOTES=1: the nearby chat in the
             // Conversations window
-            if crate::demo::emotes_scene().is_some() {
+            if crate::demo::emotes_scene() {
                 self.panels.people = false;
                 self.panels.inventory = false;
                 self.panels.chat = true;

@@ -478,10 +478,6 @@ pub struct ChatLine {
     pub kind: ChatKind,
     pub source: Uuid,
     pub origin: Origin,
-    /// A blocked resident's line, kept for the nearby chat's history only
-    /// (FSShowMutedChatHistory, `settings::BlockedChat`): never above the
-    /// chat bar, never counted, logged or alerted.
-    pub blocked: bool,
     /// Said beyond the say range from where we stood when it arrived
     /// (LLViewerChat::getChatColor, indra/newview/llviewerchat.cpp): drawn
     /// dimmed by Preferences › Chat's factor (`ui::colors::beyond_range_alpha`).
@@ -691,9 +687,6 @@ pub struct World {
     /// blocked left out, nothing recorded in do not disturb (LLAgent::heardChat
     /// from process_chat_from_simulator): what Look at Last Chatter frames.
     pub last_speaker: Option<Uuid>,
-    /// What becomes of a blocked resident's nearby chat (Preferences ›
-    /// Chat, hidden by default), given every frame by the app.
-    pub blocked_chat: crate::settings::BlockedChat,
     /// How many script dialogs an object keeps open (Preferences › Chat ›
     /// Notifications, `script_dialog_limit.rs`), given every frame by the
     /// app through `set_script_dialog_limit`.
@@ -1179,7 +1172,6 @@ impl World {
             chat_unread: 0,
             nearby_news: false,
             last_speaker: None,
-            blocked_chat: crate::settings::BlockedChat::Hidden,
             script_dialog_limit: None,
             fly_override: false,
             notice_topics: Default::default(),
@@ -1361,8 +1353,7 @@ impl World {
         let cache_dir = self.cache_dir.take();
         let mut chat_log = std::mem::take(&mut self.chat_log);
         chat_log.logout();
-        // settings, not the session's: the arrival's lines follow them too
-        let blocked_chat = self.blocked_chat;
+        // a setting, not the session's
         let fly_override = self.fly_override;
         // the rules are the computer's, not the session's
         let omnifilter = std::mem::take(&mut self.omnifilter);
@@ -1373,7 +1364,6 @@ impl World {
         self.avatar_cache = avatar_cache;
         self.chat_log = chat_log;
         self.cache_dir = cache_dir;
-        self.blocked_chat = blocked_chat;
         self.fly_override = fly_override;
     }
 
@@ -2586,7 +2576,6 @@ impl World {
             kind: ChatKind::System,
             source: Uuid::nil(),
             origin: Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,
@@ -2605,7 +2594,6 @@ impl World {
             kind: ChatKind::System,
             source: Uuid::nil(),
             origin: Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,
@@ -5248,9 +5236,9 @@ impl World {
         if c.message.is_empty() || self.lsl_bridge.hides(&c) {
             return;
         }
-        // a blocked resident's line goes to the history alone, if at all
+        // process_chat_from_simulator marks a blocked resident's line and
+        // FSFloaterNearbyChat shows it with FSShowMutedChatHistory only (off)
         if self.chat_blocked(&c) {
-            self.blocked_chat_line(c);
             return;
         }
         if self.object_chat_filtered(&c) {
@@ -5396,7 +5384,6 @@ impl World {
             kind,
             source: c.source_id,
             origin: Origin::Live,
-            blocked: false,
             beyond_range,
             speaker,
             private_history: false,
@@ -5492,7 +5479,6 @@ impl World {
                 kind: ChatKind::Im,
                 source: im.from_agent_id,
                 origin: Origin::Live,
-                blocked: false,
                 beyond_range: false,
                 speaker: Default::default(),
                 private_history: false,
@@ -5604,7 +5590,6 @@ impl World {
             kind,
             source,
             origin: Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,
@@ -6665,7 +6650,6 @@ impl World {
             kind: ChatKind::OWN,
             source: Uuid::nil(),
             origin: Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,

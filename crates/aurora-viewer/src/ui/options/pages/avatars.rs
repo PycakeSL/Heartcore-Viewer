@@ -26,17 +26,6 @@
 use super::super::Page;
 use super::super::cx::{Cx, field};
 
-/// Name formats of the crosshairs (DebugLookAtShowNames), in its order.
-fn name_formats() -> [&'static str; 5] {
-    [
-        aurora_i18n::tr!("common-none"),
-        aurora_i18n::tr!("ui-options-look-at-complete-name"),
-        aurora_i18n::tr!("common-display-name"),
-        aurora_i18n::tr!("ui-options-look-at-legacy-name"),
-        aurora_i18n::tr!("common-username"),
-    ]
-}
-
 pub fn page(cx: &mut Cx, tab: usize) {
     use aurora_i18n::tr;
     match tab {
@@ -74,24 +63,8 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         &field!(tag_complexity_own),
                     );
                 });
-                // FSTagShowDistance, FSTagShowDistanceColors (panel_preferences_colors.xml)
-                cx.toggle(
-                    tr!("ui-options-distance-in-name-tags"),
-                    tr!("ui-options-distance-in-name-tags-help"),
-                    &field!(tag_distance),
-                );
-                cx.toggle(
-                    tr!("ui-options-names-by-distance"),
-                    tr!("ui-options-names-by-distance-help"),
-                    &field!(tag_distance_colors),
-                );
             });
             cx.group(tr!("ui-options-aurora-avatar-plates"), |cx| {
-                cx.toggle(
-                    tr!("ui-options-full-plates-friends-only"),
-                    tr!("ui-options-full-plates-friends-only-help"),
-                    &field!(plates_friends_only_full),
-                );
                 cx.toggle(
                     tr!("ui-options-plates-friend-tint"),
                     tr!("ui-options-plates-friend-tint-help"),
@@ -154,17 +127,12 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &choices,
                 );
             });
-            // FSShowTypingStateInNameTag and FSTypingChevronPrefix
+            // FSShowTypingStateInNameTag
             cx.group(tr!("ui-options-typing"), |cx| {
                 cx.toggle(
                     tr!("ui-options-typing-in-name-tags"),
                     tr!("ui-options-typing-in-name-tags-hint"),
                     &field!(typing_in_name_tags),
-                );
-                cx.toggle(
-                    tr!("ui-options-typing-chevron"),
-                    tr!("ui-options-typing-chevron-hint"),
-                    &field!(typing_chevron),
                 );
             });
         }
@@ -175,28 +143,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-show-look-at-targets-help"),
                     &field!(lookat.show_targets),
                 );
-                // enabled_control="DebugLookAt"
-                let off = !cx.s.lookat.show_targets;
-                cx.subs(off, |cx| {
-                    let formats = name_formats();
-                    let choices: Vec<(u8, &str)> = formats.iter().enumerate().map(|(i, l)| (i as u8, *l)).collect();
-                    cx.combo(
-                        tr!("ui-options-look-at-names"),
-                        tr!("ui-options-look-at-names-help"),
-                        &field!(lookat.show_names),
-                        &choices,
-                    );
-                    cx.toggle(
-                        tr!("ui-options-hide-own-look-at"),
-                        tr!("ui-options-hide-own-look-at-help"),
-                        &field!(lookat.hide_own),
-                    );
-                    cx.toggle(
-                        tr!("ui-options-look-at-lines"),
-                        tr!("ui-options-look-at-lines-help"),
-                        &field!(lookat.lines),
-                    );
-                });
                 cx.link(
                     tr!("ui-options-my-look-at"),
                     tr!("ui-options-my-look-at-is-private"),

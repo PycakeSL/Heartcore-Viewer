@@ -99,9 +99,6 @@ pub(super) fn recent(
         .chat
         .iter()
         .rev()
-        // a blocked resident's line stays in the history (LLNearbyChatHandler
-        // never sees a muted line)
-        .filter(|l| !l.blocked)
         // Bound the look-back even when every recent message has expired.
         .take(max_lines as usize)
         .filter(|l| now.duration_since(l.time).map(|d| d.as_secs_f32() < seconds).unwrap_or(false))
@@ -372,7 +369,6 @@ mod tests {
             kind,
             source: uuid::Uuid::from_u128(source),
             origin: Origin::Live,
-            blocked: false,
             beyond_range: false,
             speaker: Default::default(),
             private_history: false,

@@ -183,7 +183,7 @@ fn target_pos(world: &World, b: &Beam, from: Vec3, now: Instant) -> Option<Vec3>
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn draw(ctx: &egui::Context, p: &Palette, world: &World, scene: &Scene, proj: &Projector, eye: Vec3, s: &Settings, name_format: u8) {
+pub fn draw(ctx: &egui::Context, p: &Palette, world: &World, scene: &Scene, proj: &Projector, eye: Vec3, s: &Settings) {
     if !s.show || world.beams.shown.is_empty() {
         return;
     }
@@ -205,7 +205,7 @@ pub fn draw(ctx: &egui::Context, p: &Palette, world: &World, scene: &Scene, proj
         let (color, own_alpha) = sender_color(b.color);
         let alpha = alpha * own_alpha;
         let name = (b.source != world.agent_id)
-            .then(|| super::lookat_targets::name(world, &b.source, name_format))
+            .then(|| super::lookat_targets::name(world, &b.source))
             .flatten();
         thread(ctx, &painter, p, proj, eye, from, to, color, alpha, time, seed(effect), name);
     }
