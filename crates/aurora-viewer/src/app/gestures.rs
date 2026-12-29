@@ -304,9 +304,8 @@ impl App {
     /// changes (#3476), as LLVOAvatar::idleUpdateVoiceVisualizer calls
     /// LLGestureMgr::triggerAndReviseString (indra/newview/llvoavatar.cpp,
     /// `crate::gestures::voice_level`). `own` is our participant's level and
-    /// speaking state, `None` while our voice does not count (no nearby
-    /// voice, or a call without ShowVoiceVisualizersInCalls): the step is
-    /// then kept as it is, as the Second Life viewer skips the whole update.
+    /// speaking state, `None` while we are in no voice: the step is then kept
+    /// as it is, as the Second Life viewer skips the whole update.
     pub(super) fn voice_gesticulate(&mut self, own: Option<(f32, bool)>) {
         let Some((level, speaking)) = own else {
             return;

@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::bars::{self, BellState, IslandsLook, StatusInfo};
+use crate::ui::bars::{self, BellState, StatusInfo};
 use crate::ui::icons::Icons;
 use crate::ui::notifications::{NotifUi, ToastEnv};
 use crate::world::notifications::Notifications;
@@ -138,7 +138,6 @@ fn status() -> StatusInfo<'static> {
         can_set_home: false,
         can_go_home: true,
         home_entry: true,
-        islands: IslandsLook { stretch: true },
         own_name: "Aurora Demo",
         own_pic: None,
         recent: Vec::new(),

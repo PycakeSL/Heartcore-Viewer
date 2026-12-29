@@ -39,12 +39,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-stand-fly-panel-help"),
                     &field!(show_stand_fly_panel),
                 );
-                // the place island of the Aurora bars (also in its right-click menu)
-                cx.toggle(
-                    tr!("ui-options-place-bar-stretch"),
-                    tr!("ui-options-place-bar-stretch-help"),
-                    &field!(place_bar_stretch),
-                );
                 // panel_preferences_UI.xml "Show currency balance"; also the
                 // balance's right click and the account island's
                 cx.toggle(
@@ -64,7 +58,7 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     tr!("ui-options-balance-spent-hint"),
                     &field!(balance_shows_spent),
                 );
-                // also a left click on the clock, and the island's right click
+                // also a left click on the clock
                 use crate::settings::ClockZone;
                 cx.choice(
                     tr!("ui-options-clock-zone"),
@@ -73,22 +67,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                     &[
                         (ClockZone::Slt, tr!("ui-options-clock-zone-slt"), false),
                         (ClockZone::Local, tr!("ui-options-clock-zone-local"), false),
-                    ],
-                );
-                cx.toggle(
-                    tr!("ui-options-clock-seconds"),
-                    tr!("ui-options-clock-seconds-help"),
-                    &field!(system_island.clock_seconds),
-                );
-                use crate::settings::ClockFormat;
-                cx.choice(
-                    tr!("ui-options-clock-format"),
-                    tr!("ui-options-clock-format-help"),
-                    &field!(system_island.clock_format),
-                    &[
-                        (ClockFormat::Auto, tr!("ui-options-clock-format-auto"), false),
-                        (ClockFormat::H12, tr!("ui-options-clock-format-12"), false),
-                        (ClockFormat::H24, tr!("ui-options-clock-format-24"), false),
                     ],
                 );
             });
@@ -102,11 +80,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         r.ui_scale_changed |= st.interface_scale.show(ui, &mut s.ui_scale);
                         false
                     },
-                );
-                cx.toggle(
-                    tr!("ui-options-display-recovery"),
-                    tr!("ui-options-display-recovery-help"),
-                    &field!(window_display_recovery),
                 );
                 let p = cx.p;
                 // not a setting: the windows' layout (ui_layout.ron), which
@@ -131,11 +104,6 @@ pub fn page(cx: &mut Cx, tab: usize) {
                         false
                     },
                 );
-                cx.toggle(
-                    tr!("ui-options-loading-backdrop"),
-                    tr!("ui-options-loading-and-teleport-screens-show-your-last-view-blurred"),
-                    &field!(loading_backdrop),
-                );
             });
         }
         1 => floating_text(cx),
@@ -146,12 +114,9 @@ pub fn page(cx: &mut Cx, tab: usize) {
 }
 
 /// The objects' floating texts (llSetText): the Legacy Viewer's options of
-/// panel_preferences_UI.xml (FSHudTextFadeDistance, FSHudTextFadeRange,
-/// FSHudTextUseHoverHighlight, FSHudTextShowBackground) and
-/// panel_preferences_colors.xml (FSHudTextBackgroundOpacity), with its
-/// ranges.
+/// panel_preferences_UI.xml (FSHudTextFadeDistance, FSHudTextFadeRange),
+/// with its ranges.
 fn floating_text(cx: &mut Cx) {
-    use crate::settings::FloatingTextBackground as Bg;
     use aurora_i18n::tr;
     cx.group(tr!("ui-options-floating-text"), |cx| {
         cx.slider(
@@ -168,32 +133,5 @@ fn floating_text(cx: &mut Cx) {
             0.25..=32.0,
             " m",
         );
-        cx.toggle(
-            tr!("ui-options-floating-text-highlight"),
-            tr!("ui-options-floating-text-highlight-help"),
-            &field!(floating_text_hover_highlight),
-        );
-        // the hovered object's background needs the highlight (LLHUDText::renderText)
-        let why = (!cx.s.floating_text_hover_highlight).then(|| tr!("ui-options-floating-text-background-hovered-why"));
-        cx.combo_blocked(
-            tr!("ui-options-floating-text-background"),
-            tr!("ui-options-floating-text-background-help"),
-            &field!(floating_text_background),
-            &[
-                (Bg::Off, tr!("ui-options-floating-text-background-off"), None),
-                (Bg::Hovered, tr!("ui-options-floating-text-background-hovered"), why),
-                (Bg::All, tr!("ui-options-floating-text-background-all"), None),
-            ],
-        );
-        let off = cx.s.floating_text_background == Bg::Off;
-        cx.subs(off, |cx| {
-            cx.slider(
-                tr!("ui-options-floating-text-background-opacity"),
-                "",
-                &field!(floating_text_background_opacity),
-                0.0..=1.0,
-                "",
-            );
-        });
     });
 }

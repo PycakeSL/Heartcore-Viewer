@@ -1764,30 +1764,14 @@ mod tests {
         assert_eq!(a.voice_ear, VoiceEar::Camera);
         assert_eq!(a.media_sounds_ear, VoiceEar::Camera, "MediaSoundsEarLocation 0");
         assert_eq!(a.mic_processing(), aurora_audio::MicProcessing::default());
-        assert!(
-            a.lip_sync
-                && a.voice_visualizer
-                && a.voice_visualizer_self
-                && a.voice_visualizer_dot
-                && a.voice_visualizers_in_calls
-                && a.conversation_voice_indicator
-        );
+        assert!(a.lip_sync);
         a.voice_ear = VoiceEar::Avatar;
         a.media_sounds_ear = VoiceEar::Avatar;
         a.voice_noise_suppression = 2;
         a.voice_echo_cancellation = false;
         a.lip_sync = false;
-        a.voice_visualizer_self = false;
-        a.conversation_voice_indicator = false;
         let restored: AudioSettings = serde_json::from_str(&serde_json::to_string(&a).expect("encode")).expect("decode");
         assert_eq!(restored, a);
-        assert!(!a.world_voice_visualizer(true, false, false));
-        assert!(a.world_voice_visualizer(false, true, false));
-        a.voice_visualizers_in_calls = false;
-        assert!(!a.world_voice_visualizer(false, true, false));
-        assert!(a.world_voice_visualizer(false, false, false));
-        a.voice_visualizer = false;
-        assert!(!a.world_voice_visualizer(false, false, false));
     }
 
     #[test]

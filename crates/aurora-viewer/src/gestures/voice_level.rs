@@ -78,10 +78,9 @@ impl Default for VoiceGesticulation {
 
 impl VoiceGesticulation {
     /// One frame of LLVOAvatar::idleUpdateVoiceVisualizer for our own
-    /// avatar, called only while our voice counts (in the nearby voice
-    /// channel, or in a call with ShowVoiceVisualizersInCalls): `speaking`
-    /// and `level` are our participant's, the amplitude being the level while
-    /// speaking and 0 otherwise (setSpeakingAmplitude / setStopSpeaking).
+    /// avatar, called only while we are in a voice channel, nearby or of a
+    /// call: `speaking` and `level` are our participant's, the amplitude
+    /// being the level while speaking and 0 otherwise (setSpeakingAmplitude / setStopSpeaking).
     /// Returns the trigger to play when the step changes to another one than
     /// off; going quiet plays nothing. Read at most every [`SAMPLE_PERIOD`].
     pub fn update(&mut self, now: std::time::Instant, speaking: bool, level_now: f32) -> Option<&'static str> {

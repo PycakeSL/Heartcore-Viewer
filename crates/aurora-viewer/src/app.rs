@@ -1936,7 +1936,7 @@ impl App {
         apply_ui_scale(&egui_ctx, &settings);
         // last view of the previous session for the loading screen
         let mut backdrop = ui::backdrop::Backdrop::default();
-        if settings.loading_backdrop && std::env::var_os("AURORA_CAPTURE").is_none() {
+        if std::env::var_os("AURORA_CAPTURE").is_none() {
             backdrop.load_saved();
         }
         let system_fonts_pending = !ui::fonts::apply(&egui_ctx, &ui_font(&settings));
@@ -7280,9 +7280,7 @@ impl App {
             .current_monitor()
             .as_ref()
             .and_then(crate::window_display::SavedDisplay::from_monitor);
-        if self.settings.window_display_recovery
-            && let Some(current) = position
-        {
+        if let Some(current) = position {
             let (_, displays) = crate::window_display::described(event_loop.available_monitors());
             if !displays
                 .iter()
@@ -8642,9 +8640,7 @@ impl App {
     }
 
     fn show_teleport_progress(&mut self) {
-        if self.settings.loading_backdrop {
-            self.want_scene_capture = true;
-        }
+        self.want_scene_capture = true;
         let dest = self.tp_dest.take().unwrap_or_default();
         self.tp_overlay = Some(TpOverlay::new(dest, false));
         self.was_teleporting = true;
@@ -13534,9 +13530,7 @@ impl App {
             if let Some((account, region)) = self.scene_capture_place.take() {
                 self.login_form.places.capture(account, region, w, h, pixels.clone());
             }
-            if self.settings.loading_backdrop {
-                self.backdrop.set_capture(w, h, pixels, wait);
-            }
+            self.backdrop.set_capture(w, h, pixels, wait);
         }
         if let Some((files, exit)) = &mut self.capture {
             if !self.inventory_images.auto_capture_pending
@@ -15581,10 +15575,6 @@ impl App {
             // LLLocationInputCtrl::onAddLandmarkButtonClicked: nothing under @showloc
             BarAction::LandmarkStar(_) if self.world.rlva.has("showloc") => {}
             BarAction::LandmarkStar(star) => self.landmark_star(star),
-            BarAction::PlaceBar { stretch } => {
-                self.settings.place_bar_stretch = stretch;
-                self.settings.save();
-            }
             BarAction::BalanceRows(rows) => {
                 self.settings.balance_shows_received = rows.received;
                 self.settings.balance_shows_spent = rows.spent;
@@ -15963,16 +15953,6 @@ impl App {
             added,
             here,
             loading: state != Some(FetchState::Fetched),
-        }
-    }
-
-    /// How the islands are set: the
-    /// settings, or what `AURORA_DEMO_BARS` asks for in demo (never saved).
-    fn bars_look(&self) -> ui::bars::IslandsLook {
-        let s = &self.settings;
-        let demo = if self.demo { ui::bars::demo::get() } else { Default::default() };
-        ui::bars::IslandsLook {
-            stretch: demo.stretch.unwrap_or(s.place_bar_stretch),
         }
     }
 
@@ -16808,7 +16788,7 @@ impl App {
             && matches!(self.frame_count, 740 | 980)
             && std::env::var("AURORA_DEMO_OPTIONS").is_ok_and(|mode| mode == "1:scale-keys")
         {
-            self.settings.window_display_recovery = !self.settings.window_display_recovery;
+            self.settings.show_stand_fly_panel = !self.settings.show_stand_fly_panel;
             res.changed = true;
             log::info!("demo keyboard UI scale: unrelated preference changed");
         }
@@ -16992,8 +16972,6 @@ impl App {
         let demo = ui::bars::demo::get();
         crate::settings::SystemIsland {
             clock_zone: demo.clock_zone.unwrap_or(s.clock_zone),
-            clock_seconds: demo.clock_seconds.unwrap_or(s.clock_seconds),
-            clock_format: demo.clock_format.unwrap_or(s.clock_format),
         }
     }
 
@@ -17044,7 +17022,6 @@ impl App {
         );
         ui::widgets::set_perceptual_volume(&ctx, self.settings.audio.perceptual_volume);
         let island = self.system_island();
-        ui::bars::clock::set_chat_format(island.clock_format);
         ui::bars::clock::set_zone(island.clock_zone);
         let beacon_hovered = !self.interface_under_cursor() && !ctx.egui_wants_pointer_input() && self.beacon_hover();
         self.beacon_hit = None;
@@ -17250,14 +17227,7 @@ impl App {
                     elapsed: since.elapsed().as_secs_f32(),
                 };
                 let facts = ui::loading::PlaceFacts::gather(&mut self.world, &mut self.map_tiles, info.region, None, true);
-                a.cancel_loading = ui::loading::show(
-                    ui,
-                    &p,
-                    self.logo.as_ref(),
-                    self.settings.loading_backdrop.then_some(&self.backdrop),
-                    &info,
-                    &facts.place(),
-                );
+                a.cancel_loading = ui::loading::show(ui, &p, self.logo.as_ref(), Some(&self.backdrop), &info, &facts.place());
             }
             Screen::World => {
                 // the voice levels are the world's, not the interface's: the
@@ -17292,14 +17262,9 @@ impl App {
                 self.minimap_ui.hear(&voice_levels, time);
                 self.people_map_ui.hear(&voice_levels, time);
                 let audio = &self.settings.audio;
-                // LLVOAvatar::idleUpdate's voice_enabled (llvoavatar.cpp): the
-                // nearby voice, or a call with ShowVoiceVisualizersInCalls
-                let voice_counts = audio.voice_visualizers_in_calls || self.world.calls.active.is_none();
-                self.scene
-                    .live_morphs
-                    .set_levels(&voice_levels, audio.lip_sync && voice_counts, Instant::now());
+                self.scene.live_morphs.set_levels(&voice_levels, audio.lip_sync, Instant::now());
                 // our voice's steps play the heads' /voicelevel gestures (#3476)
-                self.voice_gesticulate(voice_counts.then(|| voice_levels.get(&me).copied()).flatten());
+                self.voice_gesticulate(voice_levels.get(&me).copied());
                 // the full-frame photo view: the world and its own strip only
                 if self.photo_full_frame() {
                     if self.context_menu.take().is_some() || self.build.menu_selection {
@@ -17383,7 +17348,6 @@ impl App {
                         avatar_tags,
                         &self.settings,
                         &voice_levels,
-                        &self.settings.audio,
                         {
                             let s = &self.settings;
                             s.tag_complexity.then_some(ui::hud::TagComplexity {
@@ -17404,7 +17368,6 @@ impl App {
                             demo_too_complex: crate::demo::tags::too_complex().filter(|_| self.demo),
                             own_typing: self.chat_ui.local_typing(),
                         },
-                        self.look_hover.and_then(|(idx, _)| idx),
                     )
                 };
                 let tg = crate::frame_profile::step("tags_names", tg);
@@ -17460,7 +17423,6 @@ impl App {
                 let here = parcel_landmark.as_ref().is_some_and(|lm| lm.favorite);
                 let favorites = self.favorites_view(favorites_shown, here);
                 let location_landmarks = self.world.landmarks.named(&self.world.inventory);
-                let islands = self.bars_look();
                 let own_name = self.world.own_name();
                 // (AURORA_PROFILE: the pieces of `u_bars`)
                 let mut tb = crate::frame_profile::step("bars_places", t);
@@ -17579,7 +17541,6 @@ impl App {
                         }),
                         _ => Vec::new(),
                     },
-                    islands,
                     own_name: &own_name,
                     own_pic: self.avatar_pics.get(&self.world.agent_id),
                     recent: self.recent_places(),
@@ -18057,7 +18018,6 @@ impl App {
                 open_conversations_for_focus(&ctx, &self.world, &mut self.panels.chat);
                 let mut open = self.panels.chat;
                 self.chat_ui.voice_on = self.settings.audio.voice_enabled;
-                self.chat_ui.conversation_voice_indicator = self.settings.audio.conversation_voice_indicator;
                 self.chat_ui.mic = (!self.settings.audio.mic_hold).then_some(self.mic_on);
                 if self.world.calls.active.is_some() {
                     self.chat_ui.volumes.clone_from(&self.world.calls.volumes);
@@ -19568,7 +19528,7 @@ impl App {
                         &ctx,
                         &p,
                         self.logo.as_ref(),
-                        self.settings.loading_backdrop.then_some(&self.backdrop),
+                        Some(&self.backdrop),
                         title,
                         &text.name,
                         &text.stage,
@@ -19693,19 +19653,14 @@ impl ApplicationHandler for App {
             // on: window_display::described, screen_info.rs)
             let (monitors, displays) = crate::window_display::described(event_loop.available_monitors());
             let home = crate::window_display::monitor_index(monitor.as_ref(), &displays).unwrap_or(0);
-            let placement = if self.settings.window_display_recovery {
-                crate::window_display::restore_placement(
-                    self.settings.window_display.as_ref(),
-                    Some(saved_position),
-                    None,
-                    (w, h),
-                    &displays,
-                    home,
-                )
-            } else {
-                crate::window_display::reachable_placement(&displays, saved_position)
-            };
-            if let Some(placement) = placement {
+            if let Some(placement) = crate::window_display::restore_placement(
+                self.settings.window_display.as_ref(),
+                Some(saved_position),
+                None,
+                (w, h),
+                &displays,
+                home,
+            ) {
                 pos = Some((placement.position.x, placement.position.y));
                 monitor = monitors.get(placement.monitor_index).cloned();
             }
@@ -19860,11 +19815,6 @@ impl ApplicationHandler for App {
                             a.voice_noise_suppression = 0;
                         }
                         "no-lips" => a.lip_sync = false,
-                        "no-indicators" => a.voice_visualizer = false,
-                        "no-self" => a.voice_visualizer_self = false,
-                        "no-dot" => a.voice_visualizer_dot = false,
-                        "no-call-visuals" => a.voice_visualizers_in_calls = false,
-                        "no-conversation" => a.conversation_voice_indicator = false,
                         _ => {}
                     }
                 }
@@ -20289,7 +20239,6 @@ impl ApplicationHandler for App {
                     self.camera.demo_orbit(p[0], p[1], p.get(2).copied(), &self.settings.camera);
                 }
             }
-            crate::demo::floating_text::apply_preferences(&mut self.settings);
             if crate::demo::tags::apply_name_tag_preferences(&mut self.settings) {
                 self.panels.ao = false;
             }

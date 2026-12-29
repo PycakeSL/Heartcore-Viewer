@@ -79,7 +79,6 @@ fn block(text: &str, font: &str, scale: f32, native: f32, zoom: f32, color: Colo
             12.0,
             color,
             zoom,
-            None,
         );
     });
     (text_shapes(output), shift)
@@ -271,7 +270,6 @@ fn world_objects_use_the_same_baselines_without_changing_avatar_tags() {
             hud::AvatarTags::Hidden,
             &settings,
             &std::collections::HashMap::new(),
-            &settings.audio,
             None,
             None,
             hud::PlateFrame {
@@ -281,7 +279,6 @@ fn world_objects_use_the_same_baselines_without_changing_avatar_tags() {
                 demo_too_complex: None,
                 own_typing: false,
             },
-            None,
         );
         assert!(hits.is_empty());
     });
@@ -354,7 +351,6 @@ fn tessellated_glyphs_stay_on_physical_pixels_without_resizing_the_font() {
                             12.0,
                             Color32::WHITE,
                             zoom,
-                            None,
                         );
                         reference = Some(crate::ui::bidi::galley(
                             ui.ctx(),
@@ -404,8 +400,8 @@ fn tessellated_glyphs_stay_on_physical_pixels_without_resizing_the_font() {
 }
 
 /// The world cube of the baseline test, its prim, and what `hud::draw`
-/// paints of it with `settings`, the pointer on `hovered`.
-fn world_cube_frame(settings: &crate::settings::Settings, hover: bool) -> Vec<Shape> {
+/// paints of it with `settings`.
+fn world_cube_frame(settings: &crate::settings::Settings) -> Vec<Shape> {
     use glam::{Mat4, Vec3, Vec4};
     let lib = Arc::new(AvatarLibrary::load());
     let mut world = World::new(lib.clone());
@@ -429,7 +425,6 @@ fn world_cube_frame(settings: &crate::settings::Settings, hover: bool) -> Vec<Sh
         }
         world.apply(event);
     }
-    let cube = world.objects.texted().map(|(idx, _)| idx).next().expect("the cube");
     let scene = Scene::new(std::path::PathBuf::new(), lib);
     let ctx = context(fonts::INTER, 1.0);
     let mut output = ctx.run_ui(input(1.0), |ui| {
@@ -452,7 +447,6 @@ fn world_cube_frame(settings: &crate::settings::Settings, hover: bool) -> Vec<Sh
             hud::AvatarTags::Hidden,
             settings,
             &std::collections::HashMap::new(),
-            &settings.audio,
             None,
             None,
             hud::PlateFrame {
@@ -462,61 +456,24 @@ fn world_cube_frame(settings: &crate::settings::Settings, hover: bool) -> Vec<Sh
                 demo_too_complex: None,
                 own_typing: false,
             },
-            hover.then_some(cube),
         );
     });
     output.textures_delta.clear();
     output.shapes.into_iter().map(|s| s.shape).collect()
 }
 
-fn texts_and_cards(shapes: &[Shape]) -> (usize, Vec<Color32>) {
-    let texts = shapes
+fn texts(shapes: &[Shape]) -> usize {
+    shapes
         .iter()
         .filter(|s| matches!(s, Shape::Text(t) if t.override_text_color.is_none()))
-        .count();
-    let cards = shapes
-        .iter()
-        .filter_map(|s| match s {
-            Shape::Rect(r) => Some(r.fill),
-            _ => None,
-        })
-        .collect();
-    (texts, cards)
+        .count()
 }
 
 #[test]
-fn the_fade_distance_follows_the_preferences_and_the_highlighted_text_ignores_it() {
+fn the_fade_distance_follows_the_preferences() {
     let mut settings = crate::settings::Settings::default();
-    assert_eq!(texts_and_cards(&world_cube_frame(&settings, false)), (1, vec![]), "8 m by default");
+    assert_eq!(texts(&world_cube_frame(&settings)), 1, "8 m by default");
     settings.floating_text_fade_distance = 1.0;
     settings.floating_text_fade_range = 1.0;
-    assert_eq!(texts_and_cards(&world_cube_frame(&settings, false)).0, 0, "gone past 2 m");
-    assert_eq!(texts_and_cards(&world_cube_frame(&settings, true)).0, 0, "hovered, no highlight");
-    settings.floating_text_hover_highlight = true;
-    assert_eq!(
-        texts_and_cards(&world_cube_frame(&settings, true)).0,
-        1,
-        "highlighted at any distance"
-    );
-}
-
-#[test]
-fn the_background_is_painted_behind_the_text_as_asked() {
-    use crate::settings::FloatingTextBackground as Bg;
-    let mut settings = crate::settings::Settings {
-        floating_text_background: Bg::All,
-        ..Default::default()
-    };
-    // a white text: black at FSHudTextBackgroundOpacity (0.75)
-    assert_eq!(
-        texts_and_cards(&world_cube_frame(&settings, false)),
-        (1, vec![Color32::from_black_alpha(191)])
-    );
-    settings.floating_text_background = Bg::Hovered;
-    assert!(texts_and_cards(&world_cube_frame(&settings, false)).1.is_empty());
-    settings.floating_text_hover_highlight = true;
-    assert_eq!(
-        texts_and_cards(&world_cube_frame(&settings, true)).1,
-        vec![Color32::from_black_alpha(191)]
-    );
+    assert_eq!(texts(&world_cube_frame(&settings)), 0, "gone past 2 m");
 }

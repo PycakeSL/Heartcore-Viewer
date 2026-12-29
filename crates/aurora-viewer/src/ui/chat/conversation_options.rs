@@ -32,8 +32,8 @@
 //! - FSIMSystemMessageBrackets: the system's lines in brackets
 //!   (FSChatHistory::appendMessage).
 //!
-//! The settings are published once per frame (`publish`), as the chat's
-//! clock is (`bars::clock::set_chat_format`): the many places that draw a
+//! The settings are published once per frame (`publish`), as the clock's
+//! zone is (`bars::clock::set_zone`): the many places that draw a
 //! line read them without a new argument each.
 
 use crate::world::names::{AvatarName, NameOptions};

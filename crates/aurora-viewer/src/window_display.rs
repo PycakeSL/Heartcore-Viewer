@@ -175,15 +175,6 @@ pub(crate) fn monitor_index(monitor: Option<&MonitorHandle>, displays: &[Display
     matching_display(&saved, displays)
 }
 
-pub(crate) fn reachable_placement(displays: &[Display], position: (i32, i32)) -> Option<Placement> {
-    let (x, y) = position;
-    let monitor_index = displays.iter().position(|d| titlebar_reachable(d, x, y))?;
-    Some(Placement {
-        monitor_index,
-        position: PhysicalPosition::new(x, y),
-    })
-}
-
 /// Restores a physical position on the saved display when it still exists,
 /// scaling its offset when that display's DPI or origin changed. Otherwise it
 /// keeps a reachable position or centers on `home`. `asked` is the position
@@ -423,12 +414,6 @@ mod tests {
         ];
         let placement = restore_placement(Some(&saved), Some((-1800, 100)), None, (800, 600), &screens, 1).unwrap();
         assert_eq!(placement.monitor_index, 1);
-    }
-
-    #[test]
-    fn an_extreme_saved_position_is_unreachable_with_recovery_disabled() {
-        let screens = [display("Home", 0, 0, 1600, 900, 1000)];
-        assert_eq!(reachable_placement(&screens, (i32::MAX, i32::MAX)), None);
     }
 
     #[test]

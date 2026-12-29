@@ -19,9 +19,7 @@
 //! places), the destination field ready to type or paste into, replacing
 //! the location field Firestorm edits in place
 //! (LLLocationInputCtrl, LLNavigationBar). The island stretches to the
-//! account island, or takes the width of its content
-//! (`Settings::place_bar_stretch`); what it shows follows the room it has
-//! (`choose`).
+//! account island; what it shows follows the room it has (`choose`).
 
 use super::islands::{GAP, ICON, PAD, SLOT, demo_open, icon_slot, icon_slot_greyable, slot_face, slot_ink};
 use super::{BarAction, StarAction, StatusInfo, paint_icon};
@@ -208,13 +206,10 @@ fn measure(ui: &egui::Ui, st: &StatusInfo) -> Widths {
 pub fn layout(ui: &egui::Ui, st: &StatusInfo, span: Rect) -> (Rect, Detail) {
     let widths = measure(ui, st);
     let detail = choose(&widths, span.width());
-    let natural = widths.natural(detail);
-    let width = if st.islands.stretch {
-        span.width()
-    } else {
-        natural.min(span.width())
-    };
-    (Rect::from_min_size(span.min, Vec2::new(width.max(0.0), span.height())), detail)
+    (
+        Rect::from_min_size(span.min, Vec2::new(span.width().max(0.0), span.height())),
+        detail,
+    )
 }
 
 pub(super) fn minimum_width(ui: &egui::Ui, st: &StatusInfo) -> f32 {
@@ -233,18 +228,6 @@ pub fn island(
 ) -> Option<BarAction> {
     let mut action = None;
     let top = rect.center().y - SLOT / 2.0;
-
-    // a right click anywhere on the island: its two settings
-    let back = ui.interact(rect, Id::unique("bars_place_island"), Sense::click());
-    place_options(&back, p, st, &mut action);
-    // the demo cannot right-click: the same menu where the pointer would be
-    if super::demo::get().open == Some(super::demo::Open::PlaceOptions) && ui.ctx().cumulative_frame_nr_for(egui::ViewportId::ROOT) >= 300 {
-        let id = Id::unique("bars_place_demo_options");
-        let mut open = ui.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(true);
-        let at = Pos2::new(rect.left() + rect.width() * 0.3, rect.center().y);
-        menu::popup_at(ui.ctx(), id, at, &mut open, p, |ui| options_body(ui, p, st, &mut action));
-        ui.ctx().data_mut(|d| d.insert_temp(id, open));
-    }
 
     let mut x = rect.left() + PAD;
     let mut next = |w: f32| {
@@ -307,26 +290,6 @@ pub fn island(
         action = Some(BarAction::LandmarkStar(a));
     }
     action
-}
-
-/// Right-click menu of the place island: its width, also in
-/// Preferences › Interface.
-fn place_options(resp: &egui::Response, p: &Palette, st: &StatusInfo, action: &mut Option<BarAction>) {
-    menu::context_menu_of_button(resp, p, |ui| options_body(ui, p, st, action));
-}
-
-fn options_body(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, action: &mut Option<BarAction>) {
-    let look = st.islands;
-    if menu::check(
-        ui,
-        p,
-        "arrows-horizontal",
-        aurora_i18n::tr!("ui-options-place-bar-stretch"),
-        look.stretch,
-        true,
-    ) {
-        *action = Some(BarAction::PlaceBar { stretch: !look.stretch });
-    }
 }
 
 /// The landmark star of the island (LLLocationInputCtrl's add landmark
@@ -506,8 +469,7 @@ fn place(
             }
         },
     );
-    let resp = resp.on_hover_text(aurora_i18n::tr!("ui-bars-place-menu-tip"));
-    place_options(&resp, p, st, &mut action);
+    resp.on_hover_text(aurora_i18n::tr!("ui-bars-place-menu-tip"));
     action
 }
 
@@ -789,7 +751,7 @@ mod tests {
         theme.apply(&ctx, 1.0);
         let p = theme.palette();
         let mut panels = Panels::from_settings(&crate::settings::Settings::default());
-        let mut st = super::super::islands::tests::status(true);
+        let mut st = super::super::islands::tests::status();
         let width = |st: &StatusInfo, panels: &mut Panels| {
             let mut width = 0.0;
             for _ in 0..3 {

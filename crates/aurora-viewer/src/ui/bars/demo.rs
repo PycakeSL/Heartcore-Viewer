@@ -37,7 +37,6 @@ use std::sync::OnceLock;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Open {
     Place,
-    PlaceOptions,
     Favorites,
     Star,
     Status,
@@ -55,7 +54,6 @@ pub enum Open {
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct DemoBars {
     pub on: bool,
-    pub stretch: Option<bool>,
     pub open: Option<Open>,
     /// Talking, the level at 62 % (the mockup's voice state).
     pub voice: bool,
@@ -73,10 +71,8 @@ pub struct DemoBars {
     pub graphics_profiles: bool,
     /// The balance shown or hidden, whatever is saved.
     pub show_balance: Option<bool>,
-    /// The clock's time and seconds, whatever is saved.
+    /// The clock's time, whatever is saved.
     pub clock_zone: Option<crate::settings::ClockZone>,
-    pub clock_seconds: Option<bool>,
-    pub clock_format: Option<crate::settings::ClockFormat>,
     /// The interface hidden at frame 600; true: the pointer at the top edge.
     pub hidden: Option<bool>,
     /// Conversations opened at frame 300, immersive mode at frame 600.
@@ -109,10 +105,7 @@ pub fn parse(value: &str) -> DemoBars {
     };
     for word in value.split(',').map(str::trim) {
         match word {
-            "compact" => d.stretch = Some(false),
-            "stretch" => d.stretch = Some(true),
             "menu" => d.open = Some(Open::Place),
-            "options" => d.open = Some(Open::PlaceOptions),
             "favorites" => d.open = Some(Open::Favorites),
             "star" => d.open = Some(Open::Star),
             "status" => d.open = Some(Open::Status),
@@ -137,9 +130,6 @@ pub fn parse(value: &str) -> DemoBars {
             "balancemenu" => d.open = Some(Open::Account),
             "clocklocal" => d.clock_zone = Some(crate::settings::ClockZone::Local),
             "clockslt" => d.clock_zone = Some(crate::settings::ClockZone::Slt),
-            "clock12" => d.clock_format = Some(crate::settings::ClockFormat::H12),
-            "clock24" => d.clock_format = Some(crate::settings::ClockFormat::H24),
-            "noseconds" => d.clock_seconds = Some(false),
             "hidden" => d.hidden = Some(false),
             "peek" => d.hidden = Some(true),
             "immersive" => d.immersive = true,
@@ -170,16 +160,15 @@ mod tests {
 
     #[test]
     fn the_words_combine() {
-        let d = parse("compact,menu");
-        assert_eq!(d.stretch, Some(false));
+        let d = parse("voice,menu");
+        assert!(d.voice);
         assert_eq!(d.open, Some(Open::Place));
         let typed = parse("locations");
         assert!(typed.locations && typed.open == Some(Open::Place));
-        let clock = parse("clocklocal,noseconds");
+        let clock = parse("clocklocal,read");
         assert_eq!(clock.clock_zone, Some(crate::settings::ClockZone::Local));
-        assert_eq!(clock.clock_seconds, Some(false));
+        assert!(clock.read);
         assert_eq!(parse("clockslt").clock_zone, Some(crate::settings::ClockZone::Slt));
-        assert_eq!(parse("clock12").clock_format, Some(crate::settings::ClockFormat::H12));
         assert_eq!(parse("peek").hidden, Some(true));
         assert_eq!(
             parse("normal"),

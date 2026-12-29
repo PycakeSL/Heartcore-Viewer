@@ -202,7 +202,7 @@ fn row(ui: &mut egui::Ui, c: &mut Ctx, data: &super::RadarData, st: &mut PeopleU
     let detail = (cut && resp.hover_pos().is_some_and(|at| at.x <= end.names_right)).then_some(name);
     rows::contact_tip(resp, detail, || {
         use crate::ui::bars::clock;
-        interaction_time(met.when, clock::zone(), clock::chat_twelve_hours())
+        interaction_time(met.when, clock::zone(), clock::twelve_hours())
     });
 }
 

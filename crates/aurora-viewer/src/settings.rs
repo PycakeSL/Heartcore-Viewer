@@ -76,16 +76,6 @@ pub mod interface_account;
 pub mod registry;
 mod test_hold;
 
-/// Which floating texts get a background (FSHudTextShowBackground: off,
-/// the hovered object's only, all).
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum FloatingTextBackground {
-    #[default]
-    Off,
-    Hovered,
-    All,
-}
-
 /// Where web pages open, like `PreferredBrowserBehavior` and
 /// `LLWeb::useExternalBrowser` in the Legacy Viewer.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -97,18 +87,13 @@ pub enum BrowserBehavior {
 }
 
 /// The clock of the system island (its right click).
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct SystemIsland {
     /// The time the bars' clock shows; a left click on it switches to the
     /// other (#453, `ui/bars/clock.rs`).
     #[serde(deserialize_with = "clock_zone_or_slt")]
     pub clock_zone: ClockZone,
-    /// The clock's seconds (the Legacy Viewer's FSStatusBarTimeFormat
-    /// "Seconds" formats); on, as Aurora's clock always showed them.
-    pub clock_seconds: bool,
-    /// 12 or 24 hours, by default as the system's regional format.
-    pub clock_format: ClockFormat,
 }
 
 /// A saved clock time: UTC, a choice of the clock's first version, and
@@ -118,16 +103,6 @@ fn clock_zone_or_slt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<ClockZone
         "Local" => ClockZone::Local,
         _ => ClockZone::Slt,
     })
-}
-
-impl Default for SystemIsland {
-    fn default() -> Self {
-        SystemIsland {
-            clock_zone: ClockZone::Slt,
-            clock_seconds: true,
-            clock_format: ClockFormat::Auto,
-        }
-    }
 }
 
 /// The time of the bars' clock: Second Life time (US Pacific) or the
@@ -158,16 +133,6 @@ fn history_zone_or_slt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<History
         "Local" => HistoryZone::Local,
         _ => HistoryZone::Slt,
     })
-}
-
-/// The hours of the bars' clock: as the system's regional format (Windows'
-/// short time, LC_TIME elsewhere), 12 hours with AM / PM, or 24 hours.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub enum ClockFormat {
-    #[default]
-    Auto,
-    H12,
-    H24,
 }
 
 /// The order of the landmarks in Aurora's "Places" (`ui/places/aurora.rs`):
@@ -597,8 +562,6 @@ pub struct Settings {
     /// OutfitGallerySortOrder, saved like them).
     pub appearance_outfit_sort: crate::world::outfit_folders::Sort,
     pub show_ao: bool,
-    /// Loading / teleport screens show the last view, blurred.
-    pub loading_backdrop: bool,
     pub mouse_sensitivity: f32,
     pub window_width: u32,
     pub window_height: u32,
@@ -610,8 +573,6 @@ pub struct Settings {
     pub window_maximized: bool,
     /// Last monitor identity/geometry for restoring this PC's main window.
     pub window_display: Option<crate::window_display::SavedDisplay>,
-    /// Bring the viewer's window back when displays change.
-    pub window_display_recovery: bool,
     /// Start in a borderless window covering the current monitor.
     pub window_fullscreen: bool,
     /// Legacy single-account authorization, read once for migration only,
@@ -697,13 +658,6 @@ pub struct Settings {
     /// (FSHudTextFadeRange, 4 m).
     pub floating_text_fade_distance: f32,
     pub floating_text_fade_range: f32,
-    /// A black or white background behind them (FSHudTextShowBackground,
-    /// off), this opaque (FSHudTextBackgroundOpacity, 0.75).
-    pub floating_text_background: FloatingTextBackground,
-    pub floating_text_background_opacity: f32,
-    /// The hovered object's text in front of everything, opaque and unfaded
-    /// (FSHudTextUseHoverHighlight, off).
-    pub floating_text_hover_highlight: bool,
     /// The Conversations button flashes when an IM, a group chat or a
     /// conference message arrives while the window is closed, then stays
     /// lit until it is opened; minimized, its bar flashes instead
@@ -877,9 +831,6 @@ pub struct Settings {
     /// A friend's rights on the Info card of the Aurora profile (on by
     /// default); off, they stay in the Contacts window.
     pub profile_rights: bool,
-    /// The place island stretches to the islands on its right (on by
-    /// default); off, it is as wide as its content.
-    pub place_bar_stretch: bool,
     /// What the system island shows.
     pub system_island: SystemIsland,
     /// Normal-mode visibility, applied before the individual avatar tag preferences.
@@ -1642,11 +1593,6 @@ pub struct AudioSettings {
     pub voice_echo_cancellation: bool,
     pub voice_noise_suppression: u8,
     pub lip_sync: bool,
-    pub voice_visualizer: bool,
-    pub voice_visualizer_self: bool,
-    pub voice_visualizer_dot: bool,
-    pub voice_visualizers_in_calls: bool,
-    pub conversation_voice_indicator: bool,
     /// Volume 0..1 per channel (`AUDIO_CHANNELS`).
     pub volume: [f32; 7],
     /// The volume sliders follow a loudness curve instead of the gain
@@ -1725,11 +1671,6 @@ impl Default for AudioSettings {
             voice_echo_cancellation: true,
             voice_noise_suppression: 4,
             lip_sync: true,
-            voice_visualizer: true,
-            voice_visualizer_self: true,
-            voice_visualizer_dot: true,
-            voice_visualizers_in_calls: true,
-            conversation_voice_indicator: true,
             volume: [0.8, 0.5, 0.5, 0.5, 0.4, 0.5, 0.7],
             perceptual_volume: false,
             muted: [false; 7],
@@ -1785,9 +1726,6 @@ impl AudioSettings {
         if i == VOICE_CHANNEL { self.voice_enabled } else { self.enabled[i] }
     }
 
-    pub fn world_voice_visualizer(&self, own: bool, in_call: bool, mouselook: bool) -> bool {
-        self.voice_visualizer && (!in_call || self.voice_visualizers_in_calls) && (!own || (self.voice_visualizer_self && !mouselook))
-    }
     pub fn mic_processing(&self) -> aurora_audio::MicProcessing {
         aurora_audio::MicProcessing {
             automatic_gain: self.voice_automatic_gain,
@@ -1925,7 +1863,6 @@ impl Default for Settings {
             snapshot: Default::default(),
             dof: Default::default(),
             motion_blur: Default::default(),
-            loading_backdrop: true,
             mouse_sensitivity: 1.0,
             window_width: 1600,
             window_height: 900,
@@ -1933,7 +1870,6 @@ impl Default for Settings {
             window_y: None,
             window_maximized: false,
             window_display: None,
-            window_display_recovery: true,
             window_fullscreen: false,
             mfa_hash: String::new(),
             mfa_hash_for: None,
@@ -1956,9 +1892,6 @@ impl Default for Settings {
             typing_in_name_tags: true,
             floating_text_fade_distance: 8.0,
             floating_text_fade_range: 4.0,
-            floating_text_background: FloatingTextBackground::Off,
-            floating_text_background_opacity: 0.75,
-            floating_text_hover_highlight: false,
             flash_conversations_button: true,
             flash_conversations_nearby: true,
             flash_on_message: true,
@@ -2017,7 +1950,6 @@ impl Default for Settings {
             show_friend_name_tags: true,
             show_other_name_tags: true,
             profile_rights: true,
-            place_bar_stretch: true,
             system_island: SystemIsland::default(),
             show_name_tags: true,
             immersive_name_tags: false,
@@ -2744,7 +2676,6 @@ impl Settings {
         let finite = |v: f32, lo: f32, hi: f32, default: f32| if v.is_finite() { v.clamp(lo, hi) } else { default };
         self.floating_text_fade_distance = finite(self.floating_text_fade_distance, 0.0, 64.0, 8.0);
         self.floating_text_fade_range = finite(self.floating_text_fade_range, 0.25, 32.0, 4.0);
-        self.floating_text_background_opacity = finite(self.floating_text_background_opacity, 0.0, 1.0, 0.75);
         self.im_toast_seconds = self.im_toast_seconds.clamp(3.0, 60.0);
         if !self.notification_width.is_finite() || self.notification_width < 0.0 {
             self.notification_width = 0.0;
@@ -3891,19 +3822,16 @@ mod tests {
     }
 
     /// UTC, a clock time of the first version (#453), and an unknown name
-    /// come back as SLT, the rest of the island kept.
+    /// come back as SLT.
     #[test]
     fn a_saved_utc_clock_falls_back_to_slt() {
         let read = |json: &str| serde_json::from_str::<super::SystemIsland>(json).expect("system island");
-        let utc = read(r#"{"clock_zone":"Utc","clock_seconds":false}"#);
+        let utc = read(r#"{"clock_zone":"Utc"}"#);
         assert_eq!(utc.clock_zone, super::ClockZone::Slt);
-        assert!(!utc.clock_seconds);
         assert_eq!(read(r#"{"clock_zone":"Mars"}"#).clock_zone, super::ClockZone::Slt);
         assert_eq!(read(r#"{"clock_zone":"Local"}"#).clock_zone, super::ClockZone::Local);
-        assert_eq!(read("{}").clock_format, super::ClockFormat::Auto);
         let local = super::SystemIsland {
             clock_zone: super::ClockZone::Local,
-            ..Default::default()
         };
         assert_eq!(read(&serde_json::to_string(&local).expect("json")), local);
     }

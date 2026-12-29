@@ -20,9 +20,8 @@
 // See NOTICE.md.
 
 //! The bars' clock (#453): Second Life time or the computer's local time,
-//! which a left click on the clock switches, with or without its seconds,
-//! in 12 or 24 hours (`SystemIsland::clock_zone`, `clock_seconds`,
-//! `clock_format`). Local time carries its zone's abbreviation (CET in
+//! which a left click on the clock switches (`SystemIsland::clock_zone`),
+//! with its seconds, in the 12 or 24 hours of the system. Local time carries its zone's abbreviation (CET in
 //! winter, CEST in summer), else its offset (UTC+4). The system island's
 //! tooltip gives both times, with how far local time is from SLT.
 //!
@@ -45,10 +44,10 @@
 //! The Legacy Viewer's status bar shows SLT alone (LLStatusBar::
 //! updateClockDisplay); FSStatusBarTimeFormat picks 12 or 24 hours, the
 //! seconds and the time zone, by default the format of the viewer's
-//! language (24 hours in English and French). Aurora's Auto follows the
-//! system's regional format instead, the user's own 12 / 24 hours choice.
+//! language (24 hours in English and French). Here it follows the system's
+//! regional format, the user's own 12 / 24 hours choice.
 
-use crate::settings::{ClockFormat, ClockZone, SystemIsland};
+use crate::settings::{ClockZone, SystemIsland};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
@@ -574,31 +573,11 @@ fn posix_pattern_is_12h(pattern: &str) -> bool {
     false
 }
 
-/// Whether the clock writes 12 hours.
-fn twelve_hours(format: ClockFormat) -> bool {
-    match format {
-        ClockFormat::Auto => SYSTEM_12H.get().copied().unwrap_or(false),
-        ClockFormat::H12 => true,
-        ClockFormat::H24 => false,
-    }
-}
-
-/// Whether the chat's times are written in 12 hours this frame: the
-/// clock's format, published once per UI frame by the app
-/// (`set_chat_format`). The Legacy Viewer's chat follows Use24HourClock
-/// (FSFloaterNearbyChat's appendTime, LLFloaterIMSessionTab::appendTime);
-/// Aurora's chat follows the bars' clock, its one 12 / 24 hours setting.
-/// 24 hours until the first frame.
-static CHAT_12H: AtomicBool = AtomicBool::new(false);
-
-/// Publishes the clock's format for the chat's times (once per UI frame).
-pub(crate) fn set_chat_format(format: ClockFormat) {
-    CHAT_12H.store(twelve_hours(format), Ordering::Relaxed);
-}
-
-/// Whether the chat's times are written in 12 hours.
-pub(crate) fn chat_twelve_hours() -> bool {
-    CHAT_12H.load(Ordering::Relaxed)
+/// Whether the times are written in 12 hours: the bars' clock and the
+/// chat's (the Legacy Viewer's follow Use24HourClock, FSFloaterNearbyChat's
+/// appendTime, LLFloaterIMSessionTab::appendTime).
+pub(crate) fn twelve_hours() -> bool {
+    SYSTEM_12H.get().copied().unwrap_or(false)
 }
 
 /// Whether the clock shows local time this frame, published once per UI
@@ -664,7 +643,7 @@ pub(crate) fn hour_text(h: i64, m: i64, secs: &str, twelve: bool) -> String {
 /// without seconds nor zone: when the session's places were reached.
 pub(crate) fn time_of(s: SystemIsland, unix: i64) -> String {
     let unix = clock_timestamp(s.clock_zone, unix);
-    hours(unix, offset(s.clock_zone, unix), false, twelve_hours(s.clock_format))
+    hours(unix, offset(s.clock_zone, unix), false, twelve_hours())
 }
 
 /// The clock's text, now: the time and SLT, or local time and its zone.
@@ -674,7 +653,7 @@ pub(crate) fn text(s: SystemIsland) -> String {
         ClockZone::Slt => (offset(ClockZone::Slt, unix), "SLT".to_owned()),
         ClockZone::Local => local(unix),
     };
-    format!("{} {label}", hours(unix, offset, s.clock_seconds, twelve_hours(s.clock_format)))
+    format!("{} {label}", hours(unix, offset, true, twelve_hours()))
 }
 
 /// `secs` to the nearest whole minute: the grid's correction carries the
@@ -698,17 +677,17 @@ fn from_slt(diff: i64) -> String {
 }
 
 /// The tooltip's rows: SLT, then local time with how far it is from SLT.
-pub(crate) fn tip_values(s: SystemIsland) -> [String; 2] {
+pub(crate) fn tip_values() -> [String; 2] {
     let unix = now_unix();
     let grid = clock_timestamp(ClockZone::Slt, unix);
     let slt = offset(ClockZone::Slt, grid);
     let (local, label) = local(unix);
-    let twelve = twelve_hours(s.clock_format);
+    let twelve = twelve_hours();
     [
-        format!("{} SLT", hours(grid, slt, s.clock_seconds, twelve)),
+        format!("{} SLT", hours(grid, slt, true, twelve)),
         format!(
             "{} {label} ({})",
-            hours(unix, local, s.clock_seconds, twelve),
+            hours(unix, local, true, twelve),
             from_slt(round_to_minute(local - slt + (unix - grid)))
         ),
     ]

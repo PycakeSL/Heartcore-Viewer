@@ -231,7 +231,6 @@ pub struct ChatUi {
     layout_dragged: bool,
     /// Voice is enabled (calls possible), given every frame by the app.
     pub voice_on: bool,
-    pub conversation_voice_indicator: bool,
     /// The microphone in toggle mode (None: hold to talk), for the call's
     /// mute button.
     pub mic: Option<bool>,
@@ -942,10 +941,10 @@ fn message_color(line: &crate::world::ChatLine, p: &Palette, world: &World) -> C
 
 /// Time of a chat line, in Second Life time as the Legacy Viewer shows it
 /// and as the transcripts have it ("hour,datetime,slt"), in 12 or 24 hours
-/// as the bars' clock (`clock::chat_twelve_hours`). Empty for a line whose
+/// as the bars' clock (`clock::twelve_hours`). Empty for a line whose
 /// time is unknown (history without a timestamp).
 pub(crate) fn hhmm(t: std::time::SystemTime) -> String {
-    hhmm_in(t, super::bars::clock::chat_twelve_hours())
+    hhmm_in(t, super::bars::clock::twelve_hours())
 }
 
 /// `hhmm` in 24 hours whatever the clock, where the Legacy Viewer keeps 24

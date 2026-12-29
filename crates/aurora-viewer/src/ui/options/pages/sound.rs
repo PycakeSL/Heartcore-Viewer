@@ -556,11 +556,4 @@ fn voice(cx: &mut Cx) {
             |ui, s| noise_choice(ui, "voice_noise", &mut s.audio.voice_noise_suppression, SLIDER_W + 40.0),
         );
     });
-    cx.group(tr!("voice-indicators"), |cx| {
-        cx.toggle(tr!("voice-show-visualizers"), "", &field!(audio.voice_visualizer));
-        cx.toggle(tr!("voice-show-self"), "", &field!(audio.voice_visualizer_self));
-        cx.toggle(tr!("voice-show-dot"), "", &field!(audio.voice_visualizer_dot));
-        cx.toggle(tr!("voice-show-in-calls"), "", &field!(audio.voice_visualizers_in_calls));
-        cx.toggle(tr!("voice-show-conversation"), "", &field!(audio.conversation_voice_indicator));
-    });
 }

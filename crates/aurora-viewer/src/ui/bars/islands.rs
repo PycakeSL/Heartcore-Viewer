@@ -547,7 +547,6 @@ pub(super) fn system_part(
                 let s = st.system_island;
                 *action = BarAction::SystemIsland(crate::settings::SystemIsland {
                     clock_zone: clock::next(s.clock_zone),
-                    ..s
                 });
             }
             time
@@ -599,19 +598,15 @@ fn frame_rate(ui: &mut egui::Ui, p: &Palette, icons: &Icons, st: &StatusInfo, te
 
 /// The right click of a readout: on the frame rate, Firestorm's graphics and
 /// camera presets of the status bar (LLPanelPresetsPulldown,
-/// LLPanelPresetsCameraPulldown), on the clock, its format; then "Show the
+/// LLPanelPresetsCameraPulldown); then "Show the
 /// L$ balance" (#5426): Firestorm's whole status bar opens
 /// menu_hide_navbar.xml on a right click (LLStatusBar::handleRightMouseDown,
 /// indra/newview/llstatusbar.cpp), its "Show Currency Balance"
 /// (FSShowCurrencyBalanceInStatusbar) included, so a hidden balance comes
 /// back from a right click beside where it was.
 fn system_menu(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, action: &mut BarAction, item: Item) {
-    match item {
-        Item::Fps => graphics_menu(ui, p, st, action),
-        Item::Clock => clock_menu(ui, p, st, action),
-        _ => {}
-    }
-    if matches!(item, Item::Fps | Item::Clock) {
+    if item == Item::Fps {
+        graphics_menu(ui, p, st, action);
         menu::separator(ui, p);
     }
     super::balance_switch(ui, p, st, action);
@@ -634,28 +629,6 @@ fn graphics_menu(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, action: &mut B
                 movement: false,
                 toggle: false,
             };
-        }
-    });
-}
-
-fn clock_menu(ui: &mut egui::Ui, p: &Palette, st: &StatusInfo, action: &mut BarAction) {
-    use crate::settings::ClockFormat;
-    let s = st.system_island;
-    if menu::check(ui, p, "stopwatch", aurora_i18n::tr!("ui-bars-clock-seconds"), s.clock_seconds, true) {
-        *action = BarAction::SystemIsland(crate::settings::SystemIsland {
-            clock_seconds: !s.clock_seconds,
-            ..s
-        });
-    }
-    menu::submenu(ui, p, "clock-filled", aurora_i18n::tr!("ui-bars-clock-format"), true, |ui| {
-        for (format, label) in [
-            (ClockFormat::Auto, aurora_i18n::tr!("ui-options-clock-format-auto")),
-            (ClockFormat::H12, aurora_i18n::tr!("ui-options-clock-format-12")),
-            (ClockFormat::H24, aurora_i18n::tr!("ui-options-clock-format-24")),
-        ] {
-            if menu::check(ui, p, "clock-filled", label, s.clock_format == format, true) {
-                *action = BarAction::SystemIsland(crate::settings::SystemIsland { clock_format: format, ..s });
-            }
         }
     });
 }
@@ -763,7 +736,7 @@ fn tip_body(ui: &mut egui::Ui, p: &Palette, icons: &Icons, st: &StatusInfo, medi
         month = crate::ui::land::months()[month - 1]
     );
     let Readouts { ping, fps, .. } = readouts(st);
-    let [slt, local] = clock::tip_values(st.system_island);
+    let [slt, local] = clock::tip_values();
     tip_row(ui, p, icons, "clock-filled", aurora_i18n::tr!("ui-bars-tip-slt"), &slt, p.ink);
     tip_row(ui, p, icons, "home-filled", aurora_i18n::tr!("ui-bars-tip-local"), &local, p.ink);
     tip_row(ui, p, icons, "calendar-filled", aurora_i18n::tr!("ui-bars-tip-date"), &date, p.ink);
@@ -872,7 +845,7 @@ fn rate_text(kbps: f32) -> String {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::super::{IslandsLook, StatusInfo};
+    use super::super::StatusInfo;
     use super::*;
     use crate::ui::Panels;
 
@@ -917,7 +890,7 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn status(stretch: bool) -> StatusInfo<'static> {
+    pub(crate) fn status() -> StatusInfo<'static> {
         StatusInfo {
             location_hidden: false,
             show_huds: true,
@@ -962,7 +935,6 @@ pub(crate) mod tests {
             can_set_home: false,
             can_go_home: true,
             home_entry: true,
-            islands: IslandsLook { stretch },
             own_name: "Aurora Demo",
             own_pic: None,
             recent: Vec::new(),
@@ -1029,7 +1001,7 @@ pub(crate) mod tests {
     /// Two frames of the islands in a screen `width` wide (16:9), the
     /// pointer at `pointer`; the areas' rectangles by name, and what the
     /// last frame painted.
-    fn frames(width: f32, stretch: bool, pointer: Pos2) -> (egui::Context, Vec<egui::epaint::ClippedShape>) {
+    fn frames(width: f32, pointer: Pos2) -> (egui::Context, Vec<egui::epaint::ClippedShape>) {
         let ctx = egui::Context::default();
         let p = crate::theme::Theme::default().palette();
         let icons = Icons::default();
@@ -1038,7 +1010,7 @@ pub(crate) mod tests {
         let mut audio = settings.audio.clone();
         let mut audio_ui = crate::ui::audio::AudioUi::default();
         let mut notif = crate::ui::notifications::NotifUi::default();
-        let st = status(stretch);
+        let st = status();
         let mut shapes = Vec::new();
         for _ in 0..2 {
             let input = egui::RawInput {
@@ -1080,7 +1052,7 @@ pub(crate) mod tests {
             }
         }
         for width in [1280.0, 1536.0, 1920.0] {
-            let (ctx, shapes) = frames(width, true, Pos2::new(700.0, 400.0));
+            let (ctx, shapes) = frames(width, Pos2::new(700.0, 400.0));
             let system = ["bars_island_ping", "bars_island_fps"]
                 .iter()
                 .fold(control(&ctx, "bars_island_time"), |all, id| all.union(control(&ctx, id)));
@@ -1115,7 +1087,7 @@ pub(crate) mod tests {
         let p = crate::theme::Theme::default().palette();
         let icons = Icons::default();
         let settings = crate::settings::Settings::default();
-        let mut st = status(true);
+        let mut st = status();
         st.maturity = aurora_i18n::text("common-general");
         for font in crate::ui::widgets::alignment_tests::fonts() {
             for zoom in [1.0f32, 1.25, 1.5] {
@@ -1219,7 +1191,7 @@ pub(crate) mod tests {
     #[test]
     fn a_hidden_control_takes_no_room() {
         let ctx = egui::Context::default();
-        let mut st = status(true);
+        let mut st = status();
         let widths = |st: &StatusInfo| {
             let mut widths = (0.0, 0.0);
             let mut out = ctx.run_ui(Default::default(), |ui| {
@@ -1245,7 +1217,7 @@ pub(crate) mod tests {
     #[test]
     fn the_balance_keeps_its_width_while_it_ticks() {
         let ctx = egui::Context::default();
-        let mut st = status(true);
+        let mut st = status();
         let mut width = |balance: i32| {
             st.balance = Some(balance);
             let mut w = 0.0;
@@ -1266,7 +1238,7 @@ pub(crate) mod tests {
     #[test]
     fn the_readouts_hold_their_width() {
         let ctx = egui::Context::default();
-        let st = status(true);
+        let st = status();
         let width_at = |time: f64, item: Item, fps: f32, ping: u32| {
             let mut w = 0.0;
             let input = egui::RawInput {
@@ -1317,7 +1289,7 @@ pub(crate) mod tests {
     #[test]
     fn the_system_tooltip_and_menu_answer_the_pointer() {
         let ctx = egui::Context::default();
-        let st = status(true);
+        let st = status();
         frame_at(&ctx, &st, 0.0, vec![]);
         frame_at(&ctx, &st, 0.1, vec![]);
         let tip = || ctx.memory(|m| m.area_rect(Id::unique("bars_system_tip")));
@@ -1347,8 +1319,8 @@ pub(crate) mod tests {
         assert!(!open(), "no tooltip under the menu");
     }
 
-    /// The home button's right click offers Set Home to Here (instead of the
-    /// island's own menu), greyed where the region does not allow it.
+    /// The home button's right click offers Set Home to Here, greyed where
+    /// the region does not allow it.
     #[test]
     fn the_home_button_right_click_sets_home_here() {
         fn find(shape: &egui::Shape, text: &str) -> Option<Rect> {
@@ -1360,7 +1332,7 @@ pub(crate) mod tests {
         }
         for allowed in [true, false] {
             let ctx = egui::Context::default();
-            let mut st = status(true);
+            let mut st = status();
             st.can_set_home = allowed;
             frame_at(&ctx, &st, 0.0, vec![]);
             frame_at(&ctx, &st, 0.1, vec![]);
@@ -1402,11 +1374,6 @@ pub(crate) mod tests {
                 .iter()
                 .find_map(|c| find(&c.shape, label))
                 .expect("Set Home to Here in the menu");
-            let island_menu = aurora_i18n::tr!("ui-options-place-bar-stretch");
-            assert!(
-                shapes.iter().all(|c| find(&c.shape, island_menu).is_none()),
-                "not the island's menu"
-            );
             let at = row.center();
             frame_at(&ctx, &st, 0.4, vec![egui::Event::PointerMoved(at)]);
             frame_at(&ctx, &st, 0.45, vec![press(at, egui::PointerButton::Primary, true)]);

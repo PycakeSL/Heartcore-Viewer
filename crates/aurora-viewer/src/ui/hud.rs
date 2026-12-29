@@ -235,7 +235,7 @@ pub fn draw_attachments(ctx: &egui::Context, world: &World, scene: &Scene) {
         let c = o.text_color;
         let color = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
         let text = hover_text(world, o.full_id, true, &o.text);
-        super::floating_text::paint(&painter, text, point, 12.0 * scale, color, view.zoom, None);
+        super::floating_text::paint(&painter, text, point, 12.0 * scale, color, view.zoom);
     }
 }
 
@@ -264,53 +264,6 @@ struct ObjectText {
     screen: Pos2,
     text: String,
     color: Color32,
-    background: Option<Color32>,
-    highlighted: bool,
-}
-
-/// Whether the floating text of `idx` is the hovered linkset's (`root`):
-/// the root's, or every prim's when the root has none
-/// (LLViewerObject::setTextIsHighlighted).
-fn text_highlighted(world: &World, idx: usize, root: usize) -> bool {
-    idx == root || (world.objects.get(root).is_some_and(|r| r.text.is_empty()) && world.objects.linkset_root(idx) == root)
-}
-
-/// Worn: an attachment's text never has a background (LLHUDText::renderText:
-/// `getAttachmentState() == 0`).
-fn worn(world: &World, idx: usize) -> bool {
-    let objects = &world.objects;
-    let root = objects.linkset_root(idx);
-    objects
-        .get(root)
-        .and_then(|o| objects.parent_of(o))
-        .and_then(|p| objects.get(p))
-        .is_some_and(|p| p.is_avatar())
-}
-
-/// The background behind a floating text (FSHudTextShowBackground,
-/// LLHUDText::renderText): black, or white behind a dark text (luma 0.4 or
-/// less), at FSHudTextBackgroundOpacity times the text's fade. The
-/// highlighted text's is opaque, or at that opacity when only the hovered
-/// object has one.
-pub fn floating_text_background(settings: &crate::settings::Settings, highlighted: bool, fade: f32, text: [u8; 4]) -> Option<Color32> {
-    use crate::settings::FloatingTextBackground as Bg;
-    let mode = settings.floating_text_background;
-    let opacity = settings.floating_text_background_opacity;
-    let alpha = match (mode, highlighted) {
-        (Bg::Off, _) | (Bg::Hovered, false) => return None,
-        (Bg::Hovered, true) => opacity,
-        (Bg::All, true) => 1.0,
-        (Bg::All, false) => opacity * fade,
-    };
-    let [r, g, b, _] = text.map(|v| v as f32 / 255.0);
-    let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
-    // the Legacy Viewer's contrast rule: white behind a dark script text,
-    // black behind a light one
-    if 0.299 * r + 0.587 * g + 0.114 * b <= 0.4 {
-        Some(Color32::from_white_alpha(a))
-    } else {
-        Some(Color32::from_black_alpha(a))
-    }
 }
 
 /// What a name plate says about the avatar `o`. The states are those of
@@ -435,10 +388,10 @@ fn text_anchor(pos: Vec3, scale: Vec3, eye: Vec3) -> Vec3 {
 
 /// How opaque a floating text is `distance` metres from the camera
 /// (LLHUDText: whole up to FSHudTextFadeDistance, then fading over
-/// FSHudTextFadeRange); a highlighted text never fades.
-fn text_fade(settings: &crate::settings::Settings, distance: f32, highlighted: bool) -> f32 {
+/// FSHudTextFadeRange).
+fn text_fade(settings: &crate::settings::Settings, distance: f32) -> f32 {
     let (fade_distance, fade_range) = (settings.floating_text_fade_distance, settings.floating_text_fade_range);
-    if !highlighted && distance > fade_distance {
+    if distance > fade_distance {
         (1.0 - (distance - fade_distance) / fade_range).max(0.0)
     } else {
         1.0
@@ -463,18 +416,11 @@ pub fn draw(
     avatar_tags: AvatarTags,
     settings: &crate::settings::Settings,
     voice: &HashMap<uuid::Uuid, (f32, bool)>,
-    audio: &crate::settings::AudioSettings,
     complexity: Option<TagComplexity<'_>>,
     loading: Option<&HashMap<uuid::Uuid, f32>>,
     plates: PlateFrame<'_>,
-    hovered: Option<usize>,
 ) -> Vec<NameTag> {
     let painter = world_painter(ctx);
-    // FSHudTextUseHoverHighlight: the linkset under the pointer
-    // (LLToolPie::handleHover, LLViewerObject::setTextIsHighlighted)
-    let highlight_root = hovered
-        .filter(|_| settings.floating_text_hover_highlight)
-        .map(|idx| world.objects.linkset_root(idx));
     let mut texts: Vec<ObjectText> = Vec::new();
     let now = Instant::now();
     let now_s = ctx.input(|i| i.time);
@@ -550,19 +496,8 @@ pub fn draw(
                 distance: d,
                 // the distance fade
                 fade: (1.0 - (d - 40.0) / 24.0).clamp(0.35, 1.0),
-                content: plate_content(
-                    world,
-                    idx,
-                    o,
-                    in_voice.is_some()
-                        && audio.voice_visualizer_dot
-                        && audio.world_voice_visualizer(id == world.agent_id, world.calls.active.is_some(), false),
-                    complexity.as_ref(),
-                    too,
-                    settings,
-                    own_typing,
-                ),
-                voice: in_voice.filter(|_| audio.world_voice_visualizer(id == world.agent_id, world.calls.active.is_some(), false)),
+                content: plate_content(world, idx, o, in_voice.is_some(), complexity.as_ref(), too, settings, own_typing),
+                voice: in_voice,
                 loading: loading.and_then(|l| l.get(&id).copied()),
                 picture,
             });
@@ -575,26 +510,22 @@ pub fn draw(
             }
             // LLHUDText: fade from FSHudTextFadeDistance over
             // FSHudTextFadeRange (8 m and 4 m), anchored 0.6 x height above
-            // the object and pulled towards the camera by its radius; the
-            // highlighted text neither fades nor goes away with the distance
+            // the object and pulled towards the camera by its radius
             let (fade_distance, fade_range) = (settings.floating_text_fade_distance, settings.floating_text_fade_range);
             let c = o.text_color;
             if c[3] == 0 {
                 continue;
             }
-            let highlighted = highlight_root.is_some_and(|root| text_highlighted(world, idx, root));
             let anchor = text_anchor(pos, o.scale, eye);
             let d = anchor.distance(eye);
-            if !highlighted && d > fade_distance + fade_range {
+            if d > fade_distance + fade_range {
                 continue;
             }
-            let fade = text_fade(settings, d, highlighted);
+            let fade = text_fade(settings, d);
             let Some((sp, _)) = proj.project(anchor) else {
                 continue;
             };
-            // LLHUDText::renderText: the highlighted text at full opacity
-            let alpha = if highlighted { 255.0 } else { c[3] as f32 * fade };
-            let background = floating_text_background(settings, highlighted, fade, c).filter(|_| !worn(world, idx));
+            let alpha = c[3] as f32 * fade;
             texts.push(ObjectText {
                 id: o.full_id,
                 distance: d,
@@ -602,8 +533,6 @@ pub fn draw(
                 screen: sp,
                 text: hover_text(world, o.full_id, false, &o.text),
                 color: Color32::from_rgba_unmultiplied(c[0], c[1], c[2], alpha as u8),
-                background,
-                highlighted,
             });
         }
     }
@@ -613,21 +542,11 @@ pub fn draw(
     if cached > 256 && cached > 2 * world.objects.texted().count() {
         world.rlva.hover_texts.retain(|id| world.objects.index_of_uuid(id).is_some());
     }
-    // the floating texts under the name tags, far first; the highlighted
-    // one last, over everything (LLHUDObject's hud_object_further_away)
+    // the floating texts under the name tags, far first
     texts.sort_by(|a, b| b.distance.total_cmp(&a.distance));
-    let (highlighted, texts): (Vec<_>, Vec<_>) = texts.into_iter().partition(|t| t.highlighted);
     for t in texts {
         aurora_render::world_label_of(ctx, t.at, &("floating text", t.id));
-        super::floating_text::paint(
-            &painter,
-            t.text,
-            t.screen,
-            super::floating_text::WORLD_SIZE,
-            t.color,
-            1.0,
-            t.background,
-        );
+        super::floating_text::paint(&painter, t.text, t.screen, super::floating_text::WORLD_SIZE, t.color, 1.0);
     }
     ts = crate::frame_profile::step("tags_texts_paint", ts);
     // far first so near tags draw on top
@@ -638,21 +557,6 @@ pub fn draw(
     crate::frame_profile::step("tags_plates_paint", ts);
     // what else is painted for the world (the tracking beacon) stands nowhere
     aurora_render::world_label_at(ctx, None);
-    // the highlighted text, in front of the scene too (LLHUDText::render:
-    // no depth test while highlighted), timed with the other floating texts
-    let highlighted_paint = crate::frame_profile::Scope::new("tags_texts_paint");
-    for t in highlighted {
-        super::floating_text::paint(
-            &painter,
-            t.text,
-            t.screen,
-            super::floating_text::WORLD_SIZE,
-            t.color,
-            1.0,
-            t.background,
-        );
-    }
-    drop(highlighted_paint);
     name_tags
 }
 
@@ -843,7 +747,6 @@ mod tests {
                         AvatarTags::Shown,
                         settings,
                         &empty,
-                        &settings.audio,
                         None,
                         None,
                         PlateFrame {
@@ -853,7 +756,6 @@ mod tests {
                             demo_too_complex: None,
                             own_typing: false,
                         },
-                        None,
                     );
                 },
             );
@@ -926,7 +828,6 @@ mod tests {
                     AvatarTags::Shown,
                     settings,
                     &empty,
-                    &settings.audio,
                     None,
                     None,
                     PlateFrame {
@@ -936,7 +837,6 @@ mod tests {
                         demo_too_complex: None,
                         own_typing: false,
                     },
-                    None,
                 );
             });
             output.textures_delta.clear();
@@ -1093,33 +993,6 @@ mod tests {
         let up = Vec3::new(6.0, 3.0, 9.0);
         let pulled = tag_point(up, eye);
         assert!((pulled - eye).normalize().distance((up - eye).normalize()) < 1e-5);
-    }
-
-    #[test]
-    fn the_floating_text_background_follows_the_legacy_contrast_and_opacity() {
-        use crate::settings::{FloatingTextBackground as Bg, Settings};
-        let white = [255, 255, 255, 255];
-        let dark = [30, 30, 90, 255];
-        let mut s = Settings::default();
-        assert_eq!(floating_text_background(&s, true, 1.0, white), None, "off by default");
-        s.floating_text_background = Bg::Hovered;
-        assert_eq!(floating_text_background(&s, false, 1.0, white), None);
-        assert_eq!(floating_text_background(&s, true, 1.0, white), Some(Color32::from_black_alpha(191)));
-        s.floating_text_background = Bg::All;
-        assert_eq!(
-            floating_text_background(&s, false, 0.5, white),
-            Some(Color32::from_black_alpha(96)),
-            "faded with its text"
-        );
-        assert_eq!(
-            floating_text_background(&s, true, 0.5, white),
-            Some(Color32::from_black_alpha(255)),
-            "the highlighted one is opaque"
-        );
-        // luminance 0.4 or less: white behind
-        assert_eq!(floating_text_background(&s, false, 1.0, dark), Some(Color32::from_white_alpha(191)));
-        s.floating_text_background_opacity = 0.0;
-        assert_eq!(floating_text_background(&s, false, 1.0, white), Some(Color32::from_black_alpha(0)));
     }
 }
 

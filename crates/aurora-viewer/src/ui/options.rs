@@ -67,7 +67,6 @@ pub enum Capture {
 pub enum AudioSection {
     Voice,
     Processing,
-    Indicators,
 }
 
 #[derive(Clone, Copy)]
@@ -331,7 +330,6 @@ pub fn demo(st: &mut OptionsUi, value: &str) {
     let audio = match what {
         "voice" => Some(AudioSection::Voice),
         "processing" => Some(AudioSection::Processing),
-        "indicators" => Some(AudioSection::Indicators),
         _ => None,
     };
     if what == "auto-accept" || what == "proxy" {
@@ -770,7 +768,6 @@ impl OptionsUi {
             match section {
                 AudioSection::Voice => aurora_i18n::tr!("ui-options-enable-voice"),
                 AudioSection::Processing => aurora_i18n::tr!("voice-automatic-gain"),
-                AudioSection::Indicators => aurora_i18n::tr!("voice-show-visualizers"),
             },
         ));
     }

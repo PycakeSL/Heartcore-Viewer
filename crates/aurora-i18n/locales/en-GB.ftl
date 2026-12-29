@@ -386,9 +386,7 @@ import-mesh-account-denied = This account is not authorised to upload meshes.
 
 shape-meters = Metres
 
-voice-show-visualizers = Show voice visualisers
 
-voice-show-self = Show my own voice visualiser
 
 bridge-disabled = The Heartcore bridge is turned off in Preferences › Heartcore › Behaviour.
 

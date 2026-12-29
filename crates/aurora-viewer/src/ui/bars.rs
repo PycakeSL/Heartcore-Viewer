@@ -193,10 +193,6 @@ pub enum BarAction {
     /// World › Landmark this Place (World.CreateLandmark).
     CreateLandmark,
     LandmarkStar(StarAction),
-    /// The settings of the place island, from its right-click menu.
-    PlaceBar {
-        stretch: bool,
-    },
     /// A click in the favourites (`favorites.rs`).
     Favorite(favorites::FavAction),
     /// The clock's settings, a graphics or camera preset, and what else the
@@ -226,13 +222,6 @@ pub enum BarAction {
     WorldOverlays(crate::world::beacons::Overlays),
     ShowTransparency,
     OwnedLand,
-}
-
-/// How the islands of Aurora's top bar are set (Preferences › Interface).
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct IslandsLook {
-    /// The place island reaches the account island.
-    pub stretch: bool,
 }
 
 /// The frame rate the frames are held to, for the frame rate's colour: the
@@ -331,7 +320,6 @@ pub struct StatusInfo<'a> {
     /// The Teleport Home menu entry (LLWorldEnableTeleportHome): greyed
     /// under either @tplm or @tploc.
     pub home_entry: bool,
-    pub islands: IslandsLook,
     /// Our name and profile picture (the account island).
     pub own_name: &'a str,
     pub own_pic: Option<&'a egui::TextureHandle>,
