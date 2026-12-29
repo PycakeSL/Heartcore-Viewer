@@ -1,7 +1,8 @@
 //! The media plugins' pack over a real local HTTP server: byte integrity,
-//! archive validation, and packs a running viewer still uses.
+//! archive validation, and packs a running viewer still uses; and the list of
+//! the published versions.
 
-use aurora_updater::{Cancel, Failure, feed::Source, media_pack};
+use aurora_updater::{Cancel, Failure, feed::Source, media_pack, release};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
@@ -376,4 +377,32 @@ fn media_pack_is_refused_when_altered_incomplete_or_being_installed() {
     let outcome = run(media_pack::install(&server.source(), &pack, &root, &Cancel::default(), |_| {}));
     assert!(matches!(outcome, Err(Failure::Busy)), "install outcome: {outcome:?}");
     assert_eq!(hidden(&root), 0);
+}
+
+#[test]
+fn a_newer_version_is_found_in_the_list_of_releases() {
+    let version = |text| release::Version::of_build(text).expect("version");
+    let list = os(r#"[
+        {"tag_name": "media-plugins-1", "assets": [{"name": "Aurora-Media-Plugins-1-windows-x64.zip"}]},
+        {"tag_name": "v0.3.0", "draft": false, "assets": [{"name": "Heartcore-Viewer-0.3.0-windows-x64.zip"}]},
+        {"tag_name": "v0.2.0", "draft": false, "assets": [{"name": "Heartcore-Viewer-0.2.0-windows-x64.zip"}]}
+    ]"#);
+    let server = Server::new(HashMap::from([("/releases".to_owned(), list.into_bytes())]));
+    let source = server.source();
+    let newer = |current| run(release::newer(&source, version(current))).expect("answer");
+    assert_eq!(newer("0.2.0"), Some(version("0.3.0")));
+    assert_eq!(newer("0.3.0"), None, "the newest version is not told of itself");
+    assert_eq!(newer("0.4.0"), None);
+    // a server that answers something else is an error, never a version
+    let silent = Server::new(HashMap::new());
+    assert!(run(release::newer(&silent.source(), version("0.2.0"))).is_err());
+}
+
+#[test]
+#[ignore = "asks GitHub for Heartcore's releases"]
+fn the_published_versions_are_found() {
+    let version = release::Version::of_build("0.1.0").expect("version");
+    let found = run(release::newer(&Source::default(), version)).expect("answer");
+    println!("above 0.1.0: {found:?}");
+    assert!(found > Some(version));
 }

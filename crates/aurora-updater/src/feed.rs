@@ -1,12 +1,15 @@
 //! Where the media plugins are downloaded from: Heartcore's own releases on
 //! Windows, which hold an unmodified copy of the pack Aurora Viewer built,
 //! named by its size and SHA-256 (`media_pack::PACK`), or a test server of
-//! this computer.
+//! this computer. The list of these releases says which versions of the
+//! viewer are published (`release`).
 
 use anyhow::{Result, ensure};
 use reqwest::{Client, Url};
 use std::time::Duration;
 
+/// The list of Heartcore's releases, the newest first.
+const RELEASES: &str = "https://api.github.com/repos/PycakeSL/Heartcore-Viewer/releases?per_page=30";
 /// Heartcore's releases: only the media plugins' archive is read there,
 /// checked against the SHA-256 built in.
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
@@ -49,12 +52,17 @@ impl Source {
                 url.scheme() == "https"
                     && matches!(
                         url.host_str(),
-                        Some("github.com" | "release-assets.githubusercontent.com" | "objects.githubusercontent.com")
+                        Some("api.github.com" | "github.com" | "release-assets.githubusercontent.com" | "objects.githubusercontent.com")
                     ),
                 "untrusted download URL"
             );
         }
         Ok(())
+    }
+
+    /// Address of the list of releases (a test server's own address).
+    pub fn releases_url(&self) -> Result<Url> {
+        Ok(Url::parse(self.loopback.as_deref().unwrap_or(RELEASES))?)
     }
 
     /// Address of a file of the release `tag` (a test server serves it from
@@ -101,6 +109,8 @@ mod tests {
         let production = Source::default();
         let pack = production.asset_url("media-plugins-1", "pack.zip").expect("address");
         assert!(production.validate_url(&pack).is_ok(), "{pack}");
+        let list = production.releases_url().expect("address");
+        assert!(production.validate_url(list.as_str()).is_ok(), "{list}");
         for url in [
             "http://github.com/a",
             "https://example.org/a",

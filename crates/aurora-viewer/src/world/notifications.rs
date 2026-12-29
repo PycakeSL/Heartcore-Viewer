@@ -344,6 +344,9 @@ pub enum Data {
     Complexity {
         seconds: u32,
     },
+    /// A newer Heartcore is published (`app/new_version.rs`): its button
+    /// opens the download page.
+    NewVersion(aurora_updater::release::Version),
 }
 
 /// What the question of an experience shows besides the permissions.
@@ -515,7 +518,12 @@ impl Notification {
     /// Needs an answer (stays until answered).
     pub fn interactive(&self) -> bool {
         match &self.data {
-            Data::None | Data::Presence { .. } | Data::Message { .. } | Data::Delivery { .. } | Data::RegionMessage { .. } => false,
+            Data::None
+            | Data::Presence { .. }
+            | Data::Message { .. }
+            | Data::Delivery { .. }
+            | Data::RegionMessage { .. }
+            | Data::NewVersion(_) => false,
             Data::GroupNotice { .. } => self.offered_attachment().is_some(),
             _ => true,
         }
@@ -565,7 +573,8 @@ impl Notification {
             | Data::RegionMessage { .. }
             | Data::CallingCard { .. }
             | Data::Permissions { .. }
-            | Data::Delivery { .. } => false,
+            | Data::Delivery { .. }
+            | Data::NewVersion(_) => false,
             Data::Inventory { object, .. } => object.is_nil(),
             // closing the notice's toast declines its attachment
             // (LLToastGroupNotifyPanel::close, IOR_DECLINE)
@@ -1654,6 +1663,25 @@ mod tests {
         let gone = n.take_departures();
         assert_eq!(gone[0].outcome, Outcome::Declined);
         assert_eq!(gone[0].follow, Follow::Place("secondlife:///app/teleport/Aurora/128/130/25".into()));
+    }
+
+    /// A newer version is information with a way to its page: it asks for no
+    /// answer, folds into the bell like the others, and leaves the list once
+    /// read or opened.
+    #[test]
+    fn a_newer_version_waits_for_no_answer() {
+        let version = aurora_updater::release::Version::of_build("9.9.9").expect("version");
+        let mut n = Notifications::default();
+        for (answer, outcome) in [(Response::Dismiss, Outcome::Read), (Response::Accept, Outcome::Answered)] {
+            let id = n.push(Kind::Info, "Heartcore 9.9.9 is available", "", Data::NewVersion(version));
+            let card = n.list.iter().find(|x| x.id == id).expect("listed");
+            assert!(!card.interactive() && !card.stays_until_answered() && !card.close_declines() && !card.transient);
+            assert!(n.take_departures().is_empty());
+            let (commands, url) = n.respond(id, answer, |_| Uuid::nil(), Uuid::nil());
+            assert!(commands.is_empty() && url.is_none());
+            assert!(n.list.is_empty());
+            assert_eq!(n.take_departures()[0].outcome, outcome);
+        }
     }
 
     /// A Marketplace delivery is information with a way to the inventory:

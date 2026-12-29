@@ -10,8 +10,8 @@
 // is distributed here under GPL-3.0-or-later.
 // See NOTICE.md.
 
-//! Preferences › Language and links: the interface's language, how the
-//! new versions come, whether the `secondlife:` links of web pages open
+//! Preferences › Language and links: the interface's language, whether new
+//! versions are told of, whether the `secondlife:` links of web pages open
 //! in this viewer, the backup of the settings (`options/backup.rs`), and
 //! the removal of Aurora from this computer (`uninstall.rs`).
 
@@ -68,6 +68,13 @@ pub fn page(cx: &mut Cx) {
                     });
                 changed
             });
+    });
+    cx.group(tr!("ui-options-new-versions"), |cx| {
+        cx.toggle(
+            tr!("ui-options-new-version-notice"),
+            tr!("ui-options-new-version-notice-help"),
+            &field!(new_version_notice),
+        );
     });
     // the system's state, not a saved setting, so outside the page's reset;
     // the Legacy Viewer's installer asks it once

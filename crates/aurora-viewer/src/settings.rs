@@ -274,6 +274,10 @@ pub struct Settings {
     pub language: String,
     /// Firestorm LanguageIsPublic, exposed through llGetAgentLanguage.
     pub language_is_public: bool,
+    /// Say when a newer Heartcore is published (Preferences › Language and
+    /// links; `app/new_version.rs`): GitHub is asked once per launch. Off:
+    /// never asked.
+    pub new_version_notice: bool,
     /// The Legacy Viewer's FSBrowserHomePage: the page the built-in web browser (toolbar
     /// button) opens on (Preferences › Network and cache).
     pub browser_home_page: String,
@@ -1741,6 +1745,7 @@ impl Default for Settings {
             area_search: Default::default(),
             language: "default".into(),
             language_is_public: true,
+            new_version_notice: true,
             browser_home_page: crate::ui::web_browser::DEFAULT_HOME.into(),
             browser_behavior: BrowserBehavior::default(),
             show_stand_fly_panel: true,

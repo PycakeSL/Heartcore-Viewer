@@ -304,6 +304,7 @@ mod lost_textures;
 mod marketplace_listings;
 mod media_pack;
 mod nearby_media;
+mod new_version;
 mod object_actions;
 mod object_menu;
 mod object_menu_demo;
@@ -1037,6 +1038,8 @@ pub struct App {
     friends_only_account: uuid::Uuid,
     /// SLURLs from outside and the command line's login (app/external_links.rs).
     external: external_links::ExternalLinks,
+    /// Whether a newer Heartcore is published (app/new_version.rs).
+    new_version: new_version::NewVersion,
     /// AURORA_DEMO_LINK: a silence of the region to show, or a lost link.
     demo_link_health: Option<link_health::LinkHealthDemo>,
     demo_legacy_bump: Option<crate::demo::legacy_bump::LegacyBumpDemo>,
@@ -2269,6 +2272,7 @@ impl App {
             login_favorites: Default::default(),
             friends_only_account: uuid::Uuid::nil(),
             external: external_links::ExternalLinks::start(),
+            new_version: Default::default(),
             demo_link_health: link_health::LinkHealthDemo::from_env(),
             demo_legacy_bump: crate::demo::legacy_bump::LegacyBumpDemo::from_env(),
             demo_lookups: Vec::new(),
@@ -18843,6 +18847,7 @@ impl App {
                         }
                         continue;
                     }
+                    self.new_version_answer(id, &r);
                     let (cmds, url) = self.world.respond_notification(id, r);
                     for c in cmds {
                         if matches!(c, NetCommand::AcceptLure { .. }) {
@@ -23520,6 +23525,7 @@ impl ApplicationHandler for App {
         self.record_window_geometry(event_loop);
         self.attention_window();
         self.external_links();
+        self.follow_new_version();
         if self.gfx.as_ref().is_some_and(|g| !g.shown) {
             // Hidden windows may receive no RedrawRequested event. Keep
             // producing frames until a real presentation makes it visible,

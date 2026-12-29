@@ -53,7 +53,7 @@ pub const PACK: Pack = Pack {
 };
 
 /// The system part of the archive's name.
-const SYSTEM: &str = if cfg!(target_os = "linux") {
+pub(crate) const SYSTEM: &str = if cfg!(target_os = "linux") {
     "linux-x64"
 } else if cfg!(target_os = "macos") {
     "macos-universal"

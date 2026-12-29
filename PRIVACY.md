@@ -1,8 +1,8 @@
 # Privacy
 
-The people who make Heartcore Viewer receive nothing from it. It has no update
-check, no statistics, no crash or bug report and no advertising, and Heartcore
-has no server.
+The people who make Heartcore Viewer receive nothing from it. It has no
+statistics, no crash or bug report and no advertising, and Heartcore has no
+server.
 
 This page says what the viewer sends to others because Second Life or
 something you open needs it, and what it keeps on your computer.
@@ -37,6 +37,9 @@ Each of these sees your IP address, as any website does:
   previews off.
 - **Web pages** you open in the viewer's browser follow their own rules, and
   may leave cookies there.
+- **GitHub**, at each start: the list of Heartcore's versions, to tell you when
+  a newer one is out. It sees which version you have; nothing is downloaded or
+  installed. Preferences › Language and links turns this off.
 - **GitHub**, once: the web and media support, after the viewer has asked you.
 - **The drand time network** (`api.drand.sh` and `drand.cloudflare.com`), only
   if you use Time lock: the real time when you open its window, lock something

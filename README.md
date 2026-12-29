@@ -27,7 +27,8 @@ Lab or the Firestorm project. Please do not report its problems to them.
 Windows 10 or 11, 64-bit, and a graphics card with Vulkan: the zip of the
 [releases page](https://github.com/PycakeSL/Heartcore-Viewer/releases). Unzip
 it where you like and start `heartcore-viewer.exe`; there is no installer and
-no automatic update.
+no automatic update: Heartcore says when a new version is out, and its button
+opens that page.
 
 This software is not provided or supported by Linden Lab, the makers of Second
 Life. What it sends, to whom, and what it keeps on your computer:

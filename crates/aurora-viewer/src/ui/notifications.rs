@@ -698,6 +698,7 @@ pub(super) fn card(
                     buttons.push((aurora_i18n::tr!("ui-notifications-decline").into(), Response::Decline, false));
                 }
                 Data::Url(_) => buttons.push((aurora_i18n::tr!("ui-notifications-open-link").into(), Response::OpenUrl, true)),
+                Data::NewVersion(_) => buttons.push((aurora_i18n::tr!("new-version-page").into(), Response::Accept, true)),
                 Data::Delivery { .. } => {
                     buttons.push((aurora_i18n::tr!("ui-notifications-show-in-inventory").into(), Response::Open, true));
                 }

@@ -1,14 +1,16 @@
 //! Downloads the media plugins (SLPlugin, CEF, LibVLC or GStreamer) the web
 //! pages and the streams need: an archive of an exact size and SHA-256,
-//! unpacked into the user's data folder ([`media_pack`]).
+//! unpacked into the user's data folder ([`media_pack`]). Also asks whether
+//! a newer Heartcore is published ([`release`]).
 //!
-//! Heartcore has no update check and does not replace its own files: this
+//! Heartcore does not download its own versions nor replace its files: this
 //! crate keeps the name it has in Aurora Viewer, whose updater it was, so
 //! that changes are still merged easily.
 
 pub mod feed;
 pub mod media_pack;
 pub(crate) mod package;
+pub mod release;
 mod tree;
 
 use std::sync::{

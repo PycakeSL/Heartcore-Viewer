@@ -27,6 +27,10 @@ This page is the list the rules of [AGENTS.md](../AGENTS.md) refer to
   releases a lock, and no restriction blocks its window. A small second program,
   the Unlocker, opens locks without the viewer. Not wanted: a secret code maker,
   locking for someone else, a condition of time spent in the viewer.
+- **Notice of a new version** (Preferences › Language and links, on): at each
+  start it asks GitHub which versions of Heartcore are published, and a card
+  opens the download page when there is a newer one. Not wanted: downloading or
+  installing it from the viewer, and an update that blocks the login.
 
 ## Removed from Aurora
 
@@ -190,7 +194,7 @@ drops its changes to them.
 | The quality card under the frame rate | it opened when the mouse rested on the number; a right click on the number has the same choices |
 | Conversation thumbnails' settings | the thumbnails always show, in a column under the notifications' button, flash for a new message and list in a "+N" square the ones that do not fit |
 | Toolbar buttons that did nothing yet | Flickr, Primfeed, Discord, Phototools' camera |
-| Aurora's update check, crash and bug reports, news feed | they belong to Aurora; the crash window stays, on this computer only |
+| Aurora's updater, crash and bug reports, news feed | they belong to Aurora; the crash window stays, on this computer only, and Heartcore's own notice of a new version installs nothing |
 | NVIDIA DLSS | with its Ray Reconstruction, frame generation, Reflex, the installer in Preferences and the setup scripts; FSR and its frame generation stay for every card, MetalFX on a Mac |
 
 ## Its own things on the grid

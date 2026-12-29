@@ -11,8 +11,8 @@
 
 What to know about this code:
 
-- it has no update check and sends no report: a new version is on the
-  [releases page](https://github.com/PycakeSL/Heartcore-Viewer/releases), and
+- it sends no report and never updates itself: it only says that a new version
+  is on the [releases page](https://github.com/PycakeSL/Heartcore-Viewer/releases), and
   a fix of Aurora's reaches Heartcore only when someone merges it (`git fetch upstream`, AGENTS.md,
   section 5). Look at Aurora's releases for security fixes;
 - on Windows it downloads the media plugins from its own releases, with their
