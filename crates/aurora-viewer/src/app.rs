@@ -12273,7 +12273,6 @@ impl App {
             ui::inventory::marquee_demo_input(&ctx, self.frame_count, &self.world.inventory, &self.inventory_ui, &mut raw);
             self.gesture_demo_input(&mut raw);
             self.suggest_demo_input(&mut raw);
-            self.double_click_menu_demo_input(&mut raw);
             raw.events.extend(ui::menu::search_demo_events(&ctx, self.frame_count));
             raw.events.extend(ui::texture_picker::demo_events(&ctx));
             raw.events.extend(ui::widgets::demo::events(&ctx, self.frame_count));
@@ -15539,9 +15538,6 @@ impl App {
                 self.options_ui.open_auto_replies();
             }
             BarAction::ToggleFly => self.toggle_fly(),
-            BarAction::SetDoubleClick(choice) => {
-                self.set_double_click(choice);
-            }
             BarAction::ToggleMouselook => self.toggle_mouselook(),
             BarAction::SitGround => self.toggle_ground_sit(),
             BarAction::StandUp => self.send(NetCommand::OneShotControl(control::STAND_UP)),
@@ -15628,11 +15624,6 @@ impl App {
                 self.settings.quickjump = !self.settings.quickjump;
                 self.settings.save();
                 log::info!("quickjump: {}", self.settings.quickjump);
-            }
-            BarAction::ToggleQuietSnapshots => {
-                self.settings.snapshot.sound = !self.settings.snapshot.sound;
-                self.settings.save();
-                log::info!("quiet snapshots: {}", !self.settings.snapshot.sound);
             }
             BarAction::AnimationSpeed(speed) => {
                 self.scene.animation_speed = speed.clamp(0.1, 2.0);
@@ -17515,11 +17506,8 @@ impl App {
                         picks: self.toolbar_ui.picks_active,
                         gaming_mode: self.gaming_mode.on,
                     },
-                    double_click: self.double_click_action(),
-                    quickjump: self.settings.quickjump,
                     friends_only: self.world.friends_only(),
                     fly_override: self.world.fly_override,
-                    quiet_snapshots: !self.settings.snapshot.sound,
                     animation_speed: self.scene.animation_speed,
                     slow_motion_animations: self.scene.slow_motion_animations,
                     release_keys: release_keys::enabled(&self.world),
@@ -17607,7 +17595,7 @@ impl App {
                 // one (hidden interface, mouselook chat)
                 tb = crate::frame_profile::step("bars_status", tb);
                 self.toolbar_ui.fly_override_active = status.fly_override;
-                self.toolbar_ui.quickjump_active = status.quickjump;
+                self.toolbar_ui.quickjump_active = self.settings.quickjump;
                 self.audio_ui.media_button = None;
                 self.audio_ui.media_button_hovered = false;
                 // the bar its buttons go to

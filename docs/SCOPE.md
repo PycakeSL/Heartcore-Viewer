@@ -175,6 +175,7 @@ drops its changes to them.
 | Extra chat settings: the duration asked at each snooze, the moderators' two text styles, emotes grouped with messages, the unread count in the window title, blocked residents' chat folded or greyed, whose payment opens a conversation | a snooze lasts the time of Preferences › Chat, moderators are in bold when highlighted, an emote stands alone, blocked residents' chat never shows, a friend who pays you opens their conversation |
 | Extra layout settings: the clock's seconds and 12 / 24 hours, the highlight and the background of floating texts, the width of the place bar, the last view on the loading screens, bringing the window back after a display change | the clock shows its seconds in the 12 or 24 hours of Windows, floating texts are drawn plain and fade with the distance, the place bar fills its room, the last view shows blurred while loading, the window always comes back |
 | Switches of the voice indicators | the waves over the heads, the dot of the name tags and the mark of a conversation in a call always show |
+| Quickjump, Double-click on the ground and Quiet photos in the menus | they repeated Preferences; the settings stay there, and Quickjump keeps its toolbar button |
 | RLVa self-test | the test of development builds that wore its own objects on the grid and wrote a report, with its menu entry; the automatic tests of the RLVa rules stay |
 | Region console of estate managers | the estate and region tools of Region / Estate |
 | Rendering types (switches that stop drawing the water, the sky, the avatars…) | "Hide particles" in World › Show more, and derender |
@@ -228,4 +229,6 @@ window and the water's switches, wet avatars, the sectors of the world map, the
 video options of the chat, keyword alerts, the colors of the interface, the
 fonts of the PC, the AO's preview, the tiles of Inspect and Area Search, the
 views of the inventory, the animation speed, the OBJ and glTF export, the extras
-of the uploads and the crash reports.
+of the uploads, the crash reports, the LSL preprocessor, the conversation log,
+the color marks of the avatars, the beacons, the muffled sounds, and the choice
+of each interface sound with the L$ threshold of the payment sounds.

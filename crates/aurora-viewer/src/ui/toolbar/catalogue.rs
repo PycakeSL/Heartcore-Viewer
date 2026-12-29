@@ -138,6 +138,7 @@ const RETIRED: &[&str] = &[
     "edit_particles",
     "movelock_options",
     "menu:common-me/movelock-options",
+    "menu:common-advanced/quiet",
     "menu:common-build/ui-bars-edit-particles",
     "menu:toolbar-interface-edit",
     "menu:toolbar-title",
@@ -230,6 +231,8 @@ const RETIRED_PREFIXES: &[&str] = &[
     "menu:common-build/import-types",
     // Inventory and Gestures are in Me
     "menu:common-contents",
+    // the four choices are in Preferences
+    "menu:common-me/ui-options-double-click-ground",
     "menu:common-world/ui-options-hover-tips",
     "menu:vehicle-menu",
 ];

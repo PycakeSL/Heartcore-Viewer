@@ -59,16 +59,6 @@ impl DoubleClick {
             DoubleClick::Teleport => aurora_i18n::tr!("ui-options-double-click-teleport"),
         }
     }
-
-    /// The Tabler icon of the choice in the wolf menu.
-    pub fn icon(self) -> &'static str {
-        match self {
-            DoubleClick::Nothing => "hand-stop",
-            DoubleClick::Walk => "walk",
-            DoubleClick::Run => "run",
-            DoubleClick::Teleport => "map-pin-filled",
-        }
-    }
 }
 
 /// Two presses of the left button make a double click within the system's

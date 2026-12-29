@@ -119,10 +119,9 @@ pub enum BarAction {
     /// The toolbar's HUDs button: Show HUDs switched.
     ToggleHuds,
     ToggleMoveLock,
-    /// Me › Quickjump (Self.toggleIgnorePreJump, FSIgnoreFinishAnimation).
+    /// The toolbar's Quickjump (Self.toggleIgnorePreJump,
+    /// FSIgnoreFinishAnimation).
     ToggleQuickjump,
-    /// Advanced › Quiet photos (PlayModeUISndSnapshot).
-    ToggleQuietSnapshots,
     /// Advanced › Animation Speed: global session-only keyframe rate.
     AnimationSpeed(f32),
     /// Advanced › Animation Speed: local-avatar slow motion.
@@ -183,9 +182,6 @@ pub enum BarAction {
     ShowBalance(bool),
     /// "L$ received" and "L$ spent" under the balance, from its menu.
     BalanceRows(super::balance_gains::Shown),
-    /// Me › Double-click on the ground (Firestorm's "DoubleClick Teleport"
-    /// of its movement menu, Advanced.SetDoubleClickAction).
-    SetDoubleClick(crate::autopilot::DoubleClick),
     /// World › SL Marketplace (FSLoadSLMarketplace).
     Marketplace,
     /// Me › Marketplace listings (menu_viewer.xml "MarketplaceListings").
@@ -288,17 +284,10 @@ pub struct StatusInfo<'a> {
     /// The keys of World › Environment's shortcuts, by `Panels::time_of_day`
     /// (0 Use shared environment; the legacy midday has none).
     pub env_keys: [String; 6],
-    /// What a double click on the ground does (Me › Double-click on the ground).
-    pub double_click: crate::autopilot::DoubleClick,
-    /// Quickjump is on (Me › Quickjump).
-    pub quickjump: bool,
     /// Show Friends Only is on (World › Show Friends only).
     pub friends_only: bool,
     /// The fly override is on (Me › Fly override).
     pub fly_override: bool,
-    /// Photos are taken without the shutter sound nor the snapshot
-    /// animation (Advanced › Quiet photos).
-    pub quiet_snapshots: bool,
     pub animation_speed: f32,
     pub slow_motion_animations: bool,
     /// A script holds a control and no RLVa lock forbids letting it go:
@@ -892,7 +881,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         if menu::command(ui, p, "fly_override").toolbar_command_check("fly_override", st.fly_override) {
             *action = BarAction::ToggleFlyOverride;
         }
-        // Firestorm keeps its double-click teleport beside its movement
         let locked = ui
             .ctx()
             .data(|d| d.get_temp::<bool>(egui::Id::unique("movelock_requested")))
@@ -900,31 +888,8 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
         if menu::command(ui, p, "movelock-title").check("lock-filled", aurora_i18n::tr!("movelock-title"), locked, true) {
             *action = BarAction::ToggleMoveLock;
         }
-        // menu_viewer.xml: Avatar › Movement › Quickjump, after Movelock
-        if menu::command(ui, p, "quickjump").toolbar_command_check("quickjump", st.quickjump) {
-            *action = BarAction::ToggleQuickjump;
-        }
         let ao_open = panels.ao;
         command_entry(ui, p, panels, action, "ao", Some(ao_open));
-        // Firestorm keeps its double-click teleport beside its movement
-        // entries (Avatar › Movement): the four choices of the preference
-        menu::command(ui, p, "ui-options-double-click-ground").submenu(
-            "hand-click",
-            aurora_i18n::tr!("ui-options-double-click-ground"),
-            true,
-            |ui| {
-                for choice in crate::autopilot::DoubleClick::ALL {
-                    if menu::command(ui, p, format!("double-click-{}", choice.icon())).check(
-                        choice.icon(),
-                        choice.label(),
-                        st.double_click == choice,
-                        true,
-                    ) {
-                        *action = BarAction::SetDoubleClick(choice);
-                    }
-                }
-            },
-        );
         health_menu(ui, p, &st.health);
         // Heartcore's own (docs/TIMELOCK.md)
         if menu::command(ui, p, "timelock-title").check("clock-filled", aurora_i18n::tr!("timelock-title"), panels.time_lock, true) {
@@ -1374,11 +1339,6 @@ fn main_menus(ui: &mut egui::Ui, p: &Palette, panels: &mut Panels, st: &StatusIn
                     &mut panels.debug_settings,
                 )
             });
-            // Advanced › Quiet Snapshots (PlayModeUISndSnapshot)
-            let quiet = aurora_i18n::tr!("photo-quiet-snapshots");
-            if menu::command(ui, p, "quiet").check("camera-off", quiet, st.quiet_snapshots, true) {
-                *action = BarAction::ToggleQuietSnapshots;
-            }
             menu::command(ui, p, "ui-bars-animation-speed").submenu(
                 "player-play-filled",
                 aurora_i18n::tr!("ui-bars-animation-speed"),

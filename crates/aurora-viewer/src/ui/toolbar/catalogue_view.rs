@@ -128,11 +128,11 @@ pub(super) fn alias(command: &str) -> Option<&'static str> {
         "menu:common-me/ui-experiences-title" => "experiences",
         "menu:common-me/common-stand-up" => "stand_up",
         "menu:common-me/fly_override" => "fly_override",
-        "menu:common-me/quickjump" => "quickjump",
         "menu:common-build/entry-box" => "build",
         "menu:common-build/entry-pencil-filled" => "build_edit",
         "menu:common-build/entry-mountain-filled" => "build_land",
-        // an entry of earlier versions, kept for the bars that saved it
+        // entries of earlier versions, kept for the bars that saved them
+        "menu:common-me/quickjump" => "quickjump",
         "menu:common-build/import-menu" => "import",
         "menu:common-me/picks" => "picks",
         "menu:common-me/ao" => "ao",

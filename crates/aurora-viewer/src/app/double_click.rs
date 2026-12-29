@@ -400,41 +400,6 @@ impl App {
         aurora_render::world_label_at(ctx, None);
     }
 
-    /// AURORA_DEMO_DOUBLECLICK=menu[,y]: the wolf menu opened at frame 540,
-    /// Me hovered at 560 and the "Double-click on the ground" entry (`y`
-    /// points from the top of the window) at 580: capture frame 620.
-    pub(super) fn double_click_menu_demo_input(&mut self, raw: &mut egui::RawInput) {
-        let Ok(v) = std::env::var("AURORA_DEMO_DOUBLECLICK") else {
-            return;
-        };
-        let mut parts = v.split(',');
-        if parts.next().map(str::trim) != Some("menu") {
-            return;
-        }
-        let y: f32 = parts.next().and_then(|s| s.trim().parse().ok()).unwrap_or(207.0);
-        raw.focused = true;
-        let mouse = match self.frame_count {
-            540 => Some((egui::pos2(14.0, 11.0), Some(true))),
-            541 => Some((egui::pos2(14.0, 11.0), Some(false))),
-            560 => Some((egui::pos2(100.0, 38.0), None)),
-            // across the Me submenu to the entry
-            570 => Some((egui::pos2(240.0, 38.0), None)),
-            580 => Some((egui::pos2(240.0, y), None)),
-            _ => None,
-        };
-        if let Some((pos, pressed)) = mouse {
-            raw.events.push(egui::Event::PointerMoved(pos));
-            if let Some(pressed) = pressed {
-                raw.events.push(egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
-                });
-            }
-        }
-    }
-
     /// AURORA_DEMO_RT_WALK=1: our avatar, heavy and hatted
     /// (`demo::rt_walk_events`), walks 8 m from frame 700 and the log says at
     /// frame 940 whether the ray tracer followed it: at each frame, how far

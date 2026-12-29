@@ -972,7 +972,7 @@ pub struct Settings {
     /// The crouch key stays down until pressed again (FSCrouchToggle, off).
     pub crouch_toggle: bool,
     /// Quickjump: jump and land without waiting for the pre-jump and landing
-    /// animations (FSIgnoreFinishAnimation, off; Me › Quickjump too).
+    /// animations (FSIgnoreFinishAnimation, off; the toolbar's button too).
     pub quickjump: bool,
     /// The fly override's caution was shown (the Legacy Viewer's
     /// FirstUseFlyOverride notification, once ever). The override itself is

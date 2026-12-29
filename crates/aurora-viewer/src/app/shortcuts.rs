@@ -63,9 +63,9 @@ impl App {
         self.settings.save();
     }
 
-    /// Me › Double-click on the ground, and the line the Legacy Viewer
-    /// writes to the nearby chat.
-    pub(super) fn set_double_click(&mut self, choice: DoubleClick) {
+    /// The action of a double click on the ground, and the line the Legacy
+    /// Viewer writes to the nearby chat.
+    fn set_double_click(&mut self, choice: DoubleClick) {
         self.settings.double_click = choice;
         self.settings.save();
         self.world
